@@ -197,3 +197,16 @@ def test_replay_and_verify_refuse_another_engine(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="allow-other-engine"):
         replay(load_archive(str(tmp_path)), "w")
     assert replay(load_archive(str(tmp_path)), "w", allow_other_engine=True)
+
+
+@pytest.mark.parametrize("engine, policy", [(cauda_equina, "mri_all"), (spondylodiscitis, "mri_now")])
+def test_replay_shows_any_scenario(tmp_path, capsys, engine, policy):
+    """The inspection output works for every scenario's records (their allocation fields differ)."""
+    from gleitzeit_simulator.replay import show
+    from gleitzeit_simulator.scenarios import policies
+    start, steps = _world(engine, 5, policies(engine)[policy], patients=2, spacing_min=0)
+    write_archive(str(tmp_path), [{"id": "w", "start_state": start, "steps": steps}], engine.__name__)
+    show(load_archive(str(tmp_path)), "w", hidden=True)
+    out = capsys.readouterr().out
+    assert "-> p1" in out or "-> p2" in out                 # an allocation was shown
+    assert "under the engine that recorded them" in out

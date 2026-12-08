@@ -116,9 +116,9 @@ def show(archive: Dict, wid: str, hidden: bool = False, allow_other_engine: bool
             print(line)
             if hidden:
                 print(f"  {pid} truth    {json.dumps(s['state_before']['patients'][pid].get('hidden'))}")
-        for a in s["allocations"]:
-            print(f"  {a.get('resource', 'resource')} -> {a['patient']}: unit {a.get('unit')} at "
-                  f"{_hours(a['start']).strip()}, rank {a.get('rank')} of {a.get('competing')}")
+        for a in s["allocations"]:          # scenarios name their fields differently - show them all
+            rest = ", ".join(f"{k} {v}" for k, v in a.items() if k not in ("resource", "patient", "rule"))
+            print(f"  {a.get('resource', 'allocation')} -> {a.get('patient')}: {rest}")
         for e in s["events"]:
             if e["kind"] not in QUIET_EVENTS or hidden:
                 rest = {k: v for k, v in e.items() if k not in ("at", "kind")}
