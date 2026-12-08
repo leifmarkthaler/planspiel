@@ -23,40 +23,35 @@ agents - ends in the same final state hash.
 """
 import argparse
 import json
+import sys
 import os
 
 import gleitzeit as gz
 
-CES = os.path.dirname(os.path.abspath(__file__))
 
 
 @gz.task(timeout=60)
-def admit(seed, patients, ces_path, spacing_min=30, mri_units=None):
+def admit(seed, patients, spacing_min=30, mri_units=None):
     """The world's start: state 0 and who decides first."""
-    import sys
-    sys.path.insert(0, ces_path)
-    from ces import engine
+    from gleitzeit_simulator.scenarios import spondylodiscitis as engine
     state = engine.initial_state(seed, patients=patients, spacing_min=spacing_min, mri_units=mri_units)
     return {"state": state, "pending": [{"patient": pid, "observation": engine.observe(state, pid)}
                                         for pid in state["pending"]], "record": None, "done": False}
 
 
 @gz.task(timeout=60)
-def decide(item, policy, ces_path):
+def decide(item, policy):
     """An agent - it sees one patient's observation, nothing else."""
-    import sys
-    sys.path.insert(0, ces_path)
-    from ces.policies import POLICIES
+    from gleitzeit_simulator.scenarios.spondylodiscitis_policies import POLICIES
     return {"patient": item["patient"], "action": POLICIES[policy](item["observation"])}
 
 
 @gz.task(timeout=60)
-def advance(previous, decisions, ces_path):
+def advance(previous, decisions):
     """The engine: one decision moment's consequences (pure - running it twice
     gives the same result, so a redelivered task changes nothing)."""
-    import sys
-    sys.path.insert(0, ces_path)
-    from ces import core, engine
+    from gleitzeit_simulator import core
+    from gleitzeit_simulator.scenarios import spondylodiscitis as engine
     actions = {d["patient"]: d["action"] for d in decisions if d}
     state, observations, record = core.step(previous["state"], actions, engine)
     return {"state": state, "pending": [{"patient": pid, "observation": o} for pid, o in observations.items()],
@@ -107,20 +102,20 @@ def model_decision(item, model):
     return read_action(item, reply)
 
 
-def course(previous, agent, ces_path):
+def course(previous, agent):
     """agent: a scripted policy (mri_now, mri_12h, no_mri) or "ollama:<model>"."""
     if agent.startswith("ollama:"):
         model = agent.split(":", 1)[1]
         decisions = gz.map(lambda item: model_decision(item, model), due(previous), name="decide")
     else:
-        decisions = gz.map(lambda item: decide(item, agent, ces_path), due(previous), name="decide")
-    return advance(previous, decisions, ces_path)
+        decisions = gz.map(lambda item: decide(item, agent), due(previous), name="decide")
+    return advance(previous, decisions)
 
 
 @gz.workflow
-def encounter(seed, policy, ces_path, patients=1, spacing_min=30, mri_units=None):
-    start = admit(seed, patients, ces_path, spacing_min, mri_units)
-    return gz.loop(lambda previous: course(previous, policy, ces_path),
+def encounter(seed, policy, patients=1, spacing_min=30, mri_units=None):
+    start = admit(seed, patients, spacing_min, mri_units)
+    return gz.loop(lambda previous: course(previous, policy),
                    start=start, until="done == True", max_iterations=90, name="course")
 
 
@@ -142,12 +137,10 @@ def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=No
     the state's hash). Returns (the runs' ids, all records in order, the
     final state)."""
     import asyncio
-    import sys
-    sys.path.insert(0, CES)
-    from ces import core
-    from branch import encounter_from, task_results
+    from gleitzeit_simulator import core
+    from gleitzeit_simulator.branch import encounter_from, task_results
 
-    run = encounter.run(seed, agent, CES, patients, spacing_min, mri_units, timeout=1800)
+    run = encounter.run(seed, agent, patients, spacing_min, mri_units, timeout=1800)
     runs, records = [run.workflow_id], []
     while True:
         if run.status != "completed":
@@ -157,15 +150,14 @@ def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=No
         state = run.result["state"]
         if state["done"] or len(runs) >= max_runs:
             return runs, records, state
-        run = encounter_from.run(state, agent, CES, run.workflow_id, state["decisions"], core.digest(state),
+        run = encounter_from.run(state, agent, run.workflow_id, state["decisions"], core.digest(state),
                                  "continuation", timeout=1800)
         runs.append(run.workflow_id)
 
 
 if __name__ == "__main__":
-    import sys
-    sys.path.insert(0, CES)
-    from ces import core, engine
+    from gleitzeit_simulator import core
+    from gleitzeit_simulator.scenarios import spondylodiscitis as engine
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--policy", "--agent", dest="policy", default="mri_now",

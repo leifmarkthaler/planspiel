@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gleitzeit-simulator"
+version = "0.1.0.dev0"
+description = "Reproducible stochastic discrete-event simulation for the evaluation of clinical AI agents"
+readme = "README.md"
+requires-python = ">=3.11"
+# A Gleitzeit extension: worlds run, branch and are recorded as Gleitzeit runs.
+# The simulation kernel itself (core, identity, scenarios) imports nothing from
+# Gleitzeit - tests/test_core.py checks that - so archived experiments can be
+# verified without a running Gleitzeit, Redis or a model.
+dependencies = ["gleitzeit>=0.5"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"gleitzeit_simulator" = ["page_template.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

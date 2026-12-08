@@ -29,7 +29,7 @@ import sys
 import gleitzeit as gz
 from gleitzeit.client import GleitzeitClient
 
-from workflow import CES, course, encounter
+from gleitzeit_simulator.workflow import course, encounter
 
 API = os.environ.get("GLEITZEIT_API_URL", "http://localhost:8000")
 
@@ -44,21 +44,19 @@ def lineage(branch_of, after_decision, checkpoint_hash, policy, kind="branch"):
 
 
 @gz.task(timeout=60)
-def resume(checkpoint, origin, ces_path):
+def resume(checkpoint, origin):
     """The checkpoint as this run's starting point (after the lineage is recorded)."""
-    import sys
-    sys.path.insert(0, ces_path)
-    from ces import engine
+    from gleitzeit_simulator.scenarios import spondylodiscitis as engine
     return {"state": checkpoint, "record": None, "done": checkpoint["done"], "origin": origin["checkpoint_hash"],
             "pending": [{"patient": pid, "observation": engine.observe(checkpoint, pid)}
                         for pid in checkpoint["pending"]]}
 
 
 @gz.workflow
-def encounter_from(checkpoint, policy, ces_path, branch_of, after_decision, checkpoint_hash, kind="branch"):
+def encounter_from(checkpoint, policy, branch_of, after_decision, checkpoint_hash, kind="branch"):
     origin = lineage(branch_of, after_decision, checkpoint_hash, policy, kind)
-    start = resume(checkpoint, origin, ces_path)
-    return gz.loop(lambda previous: course(previous, policy, ces_path),
+    start = resume(checkpoint, origin)
+    return gz.loop(lambda previous: course(previous, policy),
                    start=start, until="done == True", max_iterations=90, name="course")
 
 
@@ -88,8 +86,8 @@ def records_of(results):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, CES)
-    from ces import core, engine
+    from gleitzeit_simulator import core
+    from gleitzeit_simulator.scenarios import spondylodiscitis as engine
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--of", help="the original run (default: run one now)")
@@ -101,7 +99,7 @@ if __name__ == "__main__":
 
     original = args.of
     if not original:
-        run = encounter.run(args.seed, args.policy, CES, timeout=600)
+        run = encounter.run(args.seed, args.policy, timeout=600)
         assert run.status == "completed", run.status
         original = run.workflow_id
     before = asyncio.run(task_results(original))
@@ -112,7 +110,7 @@ if __name__ == "__main__":
 
     branches = {}
     for policy in args.policies:
-        r = encounter_from.run(checkpoint, policy, CES, original, args.after, checkpoint_hash, timeout=600)
+        r = encounter_from.run(checkpoint, policy, original, args.after, checkpoint_hash, timeout=600)
         assert r.status == "completed", (policy, r.status)
         results = asyncio.run(task_results(r.workflow_id))
         records = records_of(results)

@@ -1,4 +1,8 @@
+.DS_Store
 exports/
 __pycache__/
 .pytest_cache/
 *.pyc
+*.egg-info/
+dist/
+build/

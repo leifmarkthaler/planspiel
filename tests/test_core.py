@@ -7,8 +7,9 @@ import time
 
 import pytest
 
-from ces import core, engine
-from ces.policies import POLICIES
+from gleitzeit_simulator import core
+from gleitzeit_simulator.scenarios import spondylodiscitis as engine
+from gleitzeit_simulator.scenarios.spondylodiscitis_policies import POLICIES
 
 
 def world(policy="mri_now", seed=7, patients=1):
@@ -276,3 +277,16 @@ def test_more_scanners_never_mean_longer_waits(seed):
         waits.append(sum(a["slot_start"] - a["ordered_at"] for r in records for a in r["allocations"]))
     assert waits[0] >= waits[1] >= waits[2]
     assert waits[2] == 0                        # three scanners, three patients: nobody waits
+
+
+def test_the_kernel_does_not_import_gleitzeit():
+    """The simulation kernel stays free of Gleitzeit: a fresh interpreter that
+    imports it must not load gleitzeit (identity looks Gleitzeit up only to
+    record its version - in a separate check)."""
+    import subprocess
+    import sys
+    code = ("import sys; import gleitzeit_simulator.core, gleitzeit_simulator.scenarios.spondylodiscitis, "
+            "gleitzeit_simulator.scenarios.spondylodiscitis_policies; "
+            "print('gleitzeit' in sys.modules)")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
+    assert out == "False"

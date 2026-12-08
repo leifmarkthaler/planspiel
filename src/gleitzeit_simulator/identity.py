@@ -23,7 +23,7 @@ import platform
 import subprocess
 from typing import Dict, Optional
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the CES repository
+ROOT = os.path.dirname(os.path.abspath(__file__))     # inside the package's repository (git -C works from any subfolder)
 SOURCE = (".py", ".toml", ".cfg", ".ini", ".json", ".md")             # what counts for the diff hash
 
 

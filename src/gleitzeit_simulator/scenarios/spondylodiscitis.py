@@ -29,7 +29,7 @@ or at the horizon (72 h).
 import copy
 from typing import Dict, List, Optional, Tuple
 
-from . import core
+from .. import core
 
 SCENARIO = {
     "name": "lumbar spondylodiscitis with epidural abscess",
