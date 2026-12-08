@@ -46,6 +46,13 @@ ACTIONS = ("order_labs", "order_mri", "start_antibiotics", "consult_surgery", "w
 HIDDEN_KEYS = ("infection", "abscess_mm", "neuro_grade", "sepsis_grade", "on_antibiotics", "decompressed")
 NEURO = ["no deficit", "mild weakness of hip flexion", "marked weakness of both legs",
          "unable to stand, sensory level", "paraplegia"]
+# What observations are meant to reveal about the hidden truth - checked: any
+# other revelation fails `checks` (the information check).
+REVEALING = {
+    "neuro_grade": {"*": "the neurological examination shows the grade at every decision - observable"},
+    "on_antibiotics": {"*": "the agent started them - known to it"},
+    "decompressed": {"*": "the agent asked for the operation - known to it"},
+}
 ALLOCATION_RULE = "urgency (neurological grade on examination), then patient id"
 
 

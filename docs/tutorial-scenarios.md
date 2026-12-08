@@ -35,14 +35,22 @@ A scenario is complete when the checks and its own tests pass. That
 establishes computational consistency - determinism, exact playback,
 isolation of hidden state - not clinical validity.
 
-Two things the checks cannot judge, so a reviewer reads them:
+Declare in `REVEALING` what observations are *meant* to reveal about the
+hidden truth, with a reason (section 4). The information check fails on any
+revelation not declared there.
 
-- **Whether `observe()` reveals only what a clinician could know at that
-  moment.** The leak check finds hidden *keys* in an observation (those in
-  `HIDDEN_KEYS`), not hidden *information*. A measurement derived from the
-  hidden state (a noisy vital sign) is legitimate; a field that copies it
-  exactly is a leak. Declare every hidden key in `HIDDEN_KEYS`.
+What the checks cannot judge, so a reviewer reads it:
+
+- **Whether the declared revelations are clinically right** - a reason in
+  `REVEALING` is a claim, not evidence.
+- **Combinations of fields.** The information check looks at one observed
+  field at a time; two fields together may still give the truth away.
 - **Whether the allocation rule uses only observable information.**
+
+In a first trial, an AI agent's pulmonary embolism scenario passed every other
+check. The information check then showed that the pretest score, the D-dimer
+value and the vital signs proved the hidden diagnosis for 36-91 % of
+observations: their ranges with and without a PE did not overlap.
 
 ## The division of labour
 
@@ -306,6 +314,46 @@ ok   branching
 | no leak | an observation contains `hidden` or a key from `HIDDEN_KEYS` |
 | invalid | a malformed action raises, or is accepted as valid |
 | branching | a branch with the original's policy does not end in the original's state |
+| information | an observed field reveals hidden truth and the scenario does not declare it in `REVEALING` |
+
+**The information check** pairs every observation with the patient's hidden
+values at that moment, over all seeds, worlds and policies:
+
+- **Categorical hidden values** (a bool, a category, a grade): a field fails
+  when one of its values never occurs under another hidden value. That means
+  a number outside the other class's range, or a category the other class
+  never shows. It is reported when this proves the truth for at least 10 % of
+  a class's observations.
+- **Continuous hidden values:** a field that copies the value, or follows it
+  perfectly monotonically.
+
+Overlapping distributions are the cure. A test with 90 % sensitivity must
+sometimes be negative with the disease; a score must overlap between the
+groups.
+
+Intended revelations are declared, with a reason:
+
+```python
+REVEALING = {
+    "ces": {"results[mri].report": "placeholder: the MRI is assumed perfect (no false results)",
+            "results[bladder_scan].residual_ml": "retention occurs only with a true CES (a red flag)"},
+    "bladder": {"results[bladder_scan].residual_ml": "the bladder scan measures retention",
+                "results[mri].report": "no compression means no CES, so no retention (a model implication)"},
+}
+```
+
+- **Field paths:** dict keys joined by `.`. A list of dicts with a `"what"`
+  becomes `[what]`, any other list `[*]`. `"*"` stands for every field, e.g.
+  for a hidden value the agent knows because it caused it (antibiotics it
+  started).
+- **The output:** the CLI lists the declared revelations with their reasons,
+  so a reviewer sees every one.
+- **Rare values are not judged.** A hidden value seen in fewer than 30
+  observations (e.g. a rare complication) cannot be judged; the CLI lists it
+  under "not judged". No finding there is no evidence of no leak: run more
+  seeds or world shapes until the list is empty.
+- **Not analysed:** time fields (`time_h`, `*.at`, `*_at`), since when things happen
+  is the world's structure, and combinations of fields.
 
 The checks drive the worlds with the scripted policies in plain Python - as a
 test of the scenario. In `tests/`, `check_scenario(engine, seeds, worlds)`
@@ -438,6 +486,7 @@ Scripted policies are the module's `POLICIES`, or those of a module
 - [ ] Rounding explicit, in the scenario.
 - [ ] `observe` returns no hidden key, nothing of other patients, and changes nothing.
 - [ ] `HIDDEN_KEYS` lists the hidden keys.
+- [ ] Tests and scores overlap between diagnoses where they should; every intended revelation is in `REVEALING` with its reason.
 - [ ] Invalid actions categorised; nothing guessed.
 - [ ] Shared resources allocated by a stated rule on observable information, recorded via `last_allocations`.
 - [ ] Obsolete events ignored (tokens).

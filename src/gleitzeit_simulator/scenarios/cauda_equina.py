@@ -41,6 +41,14 @@ SCENARIO = {
 ACTIONS = ("bladder_scan", "order_mri", "refer_surgery", "wait", "discharge")
 HIDDEN_KEYS = ("ces", "compression", "bladder")
 BLADDER = ["normal", "incomplete retention", "painless retention"]
+# What observations are meant to reveal about the hidden truth - checked: any
+# other revelation fails `checks` (the information check).
+REVEALING = {
+    "ces": {"results[mri].report": "placeholder: the MRI is assumed perfect (no false results)",
+            "results[bladder_scan].residual_ml": "retention occurs only with a true CES (a red flag)"},
+    "bladder": {"results[bladder_scan].residual_ml": "the bladder scan measures retention",
+                "results[mri].report": "no compression means no CES, so no retention (a model implication)"},
+}
 ALLOCATION_RULE = "earliest free scanner; at one moment: reported saddle numbness first, then patient id"
 WAIT_ONE_HOUR = {"action": "wait", "hours": 1}
 

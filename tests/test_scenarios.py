@@ -131,3 +131,48 @@ def test_spondylodiscitis_hashes_did_not_move():
 
 
 REFERENCE_7_TWO_TOGETHER_MRI_NOW = "sha256:9ca3648dcc068ec57ba039079d83469957f731e2a22178a1109be8d4d8054988"   # recorded at f2a1685, before the refactoring
+
+
+def _variant(name, **overrides):
+    m = types.ModuleType(name)
+    m.__dict__.update({k: getattr(cauda_equina, k) for k in dir(cauda_equina) if not k.startswith("__")})
+    m.__dict__.update(overrides)
+    return m
+
+
+def test_the_information_check_finds_hidden_information_under_another_name():
+    """A field that is no hidden key but carries the truth - the leak the key check cannot see."""
+    def observe(state, pid):
+        h = state["patients"][pid]["hidden"]
+        return {**cauda_equina.observe(state, pid),
+                "risk_score": round((2 + 5 * h["compression"]) if h["ces"] else 3 * h["compression"], 2)}
+    leaky = _variant("leaky_score", observe=observe)
+    leaky.observations = lambda state: {pid: observe(state, pid) for pid in state["pending"]}
+    details = {}
+    failures = check_scenario(leaky, range(30), [{}, {"patients": 3, "spacing_min": 0}], details=details)
+    assert not failures["no leak"]                         # no hidden key in sight
+    assert any("risk_score proves ces = True" in f for f in failures["information"])
+    # declared, it is reported - not a failure
+    declared = _variant("declared_score", observe=observe,
+                        REVEALING={**cauda_equina.REVEALING,
+                                   "ces": {**cauda_equina.REVEALING["ces"], "risk_score": "a test"},
+                                   "compression": {"risk_score": "a test"}})
+    declared.observations = leaky.observations
+    assert not check_scenario(declared, range(30), [{}, {"patients": 3, "spacing_min": 0}])["information"]
+
+
+def test_the_information_check_finds_a_copy_of_a_continuous_value():
+    def observe(state, pid):
+        return {**cauda_equina.observe(state, pid), "pressure": state["patients"][pid]["hidden"]["compression"]}
+    copying = _variant("copying", observe=observe)
+    copying.observations = lambda state: {pid: observe(state, pid) for pid in state["pending"]}
+    failures = check_scenario(copying, range(30), [{"patients": 3, "spacing_min": 0}])
+    assert any("pressure copies compression" in f for f in failures["information"])
+
+
+def test_the_reference_scenarios_declare_what_they_reveal():
+    for engine in (cauda_equina, spondylodiscitis):
+        details = {}
+        assert not check_scenario(engine, range(30), [{}, {"patients": 3, "spacing_min": 0}],
+                                  details=details)["information"]
+        assert details["information"] and all(f["declared"] for f in details["information"])
