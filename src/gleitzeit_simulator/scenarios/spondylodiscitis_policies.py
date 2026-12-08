@@ -44,3 +44,15 @@ POLICIES = {
     "mri_12h": make(mri_delay_h=12),
     "no_mri": make(mri=False),
 }
+
+
+def resolve(spec: str, decision: int) -> Callable[[Dict], Dict]:
+    """A policy by name - or a switching one, "A>B@k": policy A for decision
+    moments 1..k, B from k+1 on. A full rerun with "A>B@k" is the counterfactual
+    a branch from the checkpoint after decision k computes - the batch runner
+    compares the two."""
+    if ">" in spec:
+        first, rest = spec.split(">", 1)
+        then, at = rest.rsplit("@", 1)
+        return POLICIES[first] if decision <= int(at) else POLICIES[then]
+    return POLICIES[spec]

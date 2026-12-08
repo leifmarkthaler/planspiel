@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""
+Batch experiments in Gleitzeit - the runner for the pilot (P0.6).
+
+    python -m gleitzeit_simulator.experiment experiments/pilot-smoke.yaml [--out DIR]
+
+An experiment (YAML, checked by the pydantic model `Experiment` below):
+
+    name: pilot-smoke
+    seeds: {start: 0, stop: 10}          # or a list: seeds: [3, 7, 11]
+    worlds:                              # every combination is one world configuration
+      patients: [1, 2]
+      spacing_min: [30, 0]               # 0: patients arrive together (they compete for the MRI)
+      mri_units: [1, 2]
+    agents: [mri_now, mri_12h, no_mri]   # each world x each agent = one original run
+    branching:                           # optional, per original run of these agents
+      of_agents: [mri_now]
+      depths: [0.2, 0.5, 0.8]            # fraction of the original's decision moments
+      alternatives: [no_mri]             # the original's own policy is added (convergence)
+    concurrency: 8                       # Gleitzeit runs at once
+    max_moments: 90                      # decision moments per run (see workflow.MAX_MOMENTS)
+
+Every world runs as Gleitzeit runs (one per world, continued if its loop
+reaches max_moments). The experiments:
+
+  E1 exact playback        every run: the kernel re-executes its recorded actions
+                           from its start state - every step's hash must match
+  E2 branch vs. full rerun per original, depth k, alternative B: a branch from the
+                           checkpoint after decision k (Gleitzeit) and a full rerun
+                           from the start with "A>B@k" must end in the same state;
+                           the same policy must end in the original's state
+  E3 isolation             the original's records and verified history are the
+                           same before and after its branches
+  E4 efficiency            per method (full rerun, checkpoint branch, playback):
+                           wall time, decision moments executed, agent calls,
+                           recorded bytes
+  E5 contention            worlds with 2+ patients: never more scans than scanners
+                           at a time, a scanner's slots a full slot apart; how
+                           often patients really competed
+
+Every expected agreement is 100 %; a discrepancy is a defect, not variance.
+Output (DIR, default experiments/out/<name>-<time>):
+  experiment.yaml   the experiment as run, with the engine identity
+  runs.jsonl        one line per Gleitzeit run (world, agent, method, hashes, timing)
+  checks.json       E1-E5, each with n, passed, failures
+  summary.md        the tables
+  archive/          every world (state snapshots + records) - verify.py checks it
+"""
+import argparse
+import asyncio
+import itertools
+import json
+import os
+import sys
+import time
+from datetime import datetime, timezone
+from typing import Dict, List, Optional, Union
+
+import yaml
+from pydantic import BaseModel, Field, field_validator
+
+from . import core
+from .archive import write_archive
+from .identity import engine_identity
+from .scenarios import spondylodiscitis as engine
+from .scenarios.spondylodiscitis_policies import POLICIES
+from .verify import verify
+
+SCENARIO_MODULE = "gleitzeit_simulator.scenarios.spondylodiscitis"
+
+
+# ---------------------------------------------------------------- the experiment description
+
+class SeedRange(BaseModel):
+    start: int = 0
+    stop: int
+
+
+class Worlds(BaseModel):
+    patients: List[int] = [1]
+    spacing_min: List[int] = [30]
+    mri_units: List[int] = [1]
+
+
+class Branching(BaseModel):
+    of_agents: List[str]
+    depths: List[float] = [0.2, 0.5, 0.8]
+    alternatives: List[str] = []
+
+    @field_validator("depths")
+    @classmethod
+    def _fractions(cls, v):
+        if not all(0 < d < 1 for d in v):
+            raise ValueError("depths are fractions between 0 and 1")
+        return v
+
+
+class Experiment(BaseModel):
+    name: str
+    seeds: Union[SeedRange, List[int]]
+    worlds: Worlds = Worlds()
+    agents: List[str] = Field(min_length=1)
+    branching: Optional[Branching] = None
+    concurrency: int = Field(default=8, ge=1)
+    max_moments: int = Field(default=90, ge=1)
+    options: Optional[Dict] = None             # a model agent's sampling settings
+
+    @field_validator("agents")
+    @classmethod
+    def _known(cls, v):
+        unknown = [a for a in v if not a.startswith("ollama:") and a not in POLICIES]
+        if unknown:
+            raise ValueError(f"unknown agents {unknown} - scripted: {sorted(POLICIES)} or ollama:<model>")
+        return v
+
+    def seed_list(self) -> List[int]:
+        return list(self.seeds) if isinstance(self.seeds, list) else list(range(self.seeds.start, self.seeds.stop))
+
+    def world_configs(self) -> List[Dict]:
+        w = self.worlds
+        return [{"seed": s, "patients": p, "spacing_min": sp, "mri_units": u}
+                for s, p, sp, u in itertools.product(self.seed_list(), w.patients, w.spacing_min, w.mri_units)
+                if not (p == 1 and sp == 0)]          # one patient: spacing does not matter
+
+
+def world_id(cfg: Dict, agent: str) -> str:
+    return f"s{cfg['seed']}-p{cfg['patients']}-sp{cfg['spacing_min']}-u{cfg['mri_units']}-{agent.replace(':', '_')}"
+
+
+# ---------------------------------------------------------------- running through Gleitzeit
+
+class Runner:
+    def __init__(self, exp: Experiment):
+        from .branch import encounter_from
+        from .workflow import encounter
+        self.exp, self.encounter, self.encounter_from = exp, encounter, encounter_from
+        self.gate = asyncio.Semaphore(exp.concurrency)
+        self.rows: List[Dict] = []
+
+    async def _submit(self, fn, *args):
+        async with self.gate:
+            t0 = time.perf_counter()
+            run = await fn.run_async(*args, timeout=3600)
+            return run, time.perf_counter() - t0
+
+    @staticmethod
+    def _steps(run) -> List[Dict]:
+        results, out, i = run.results, [], 1
+        while f"advance#{i}" in results:
+            out.append(results[f"advance#{i}"])
+            i += 1
+        return out
+
+    async def world(self, cfg: Dict, agent: str) -> Dict:
+        """An original world - one Gleitzeit run, continued while its loop
+        reaches max_moments before the world ends."""
+        e = self.exp
+        run, wall = await self._submit(self.encounter, cfg["seed"], agent, cfg["patients"], cfg["spacing_min"],
+                                       cfg["mri_units"], e.options, e.max_moments)
+        start = run.results["admit"]["state"]
+        runs, steps, walls = [run], self._steps(run), [wall]
+        while run.ok and steps and not steps[-1]["done"]:
+            state = steps[-1]["state"]
+            run, wall = await self._submit(self.encounter_from, state, agent, run.workflow_id, state["decisions"],
+                                           core.digest(state), "continuation", e.options, e.max_moments)
+            runs.append(run)
+            walls.append(wall)
+            steps += self._steps(run)
+        return self._record(world_id(cfg, agent), cfg, agent, "original", runs, start, steps, sum(walls))
+
+    async def branch(self, original: Dict, k: int, alt: str) -> Dict:
+        """From the original's state after decision k, policy `alt` - a new run."""
+        e = self.exp
+        checkpoint = original["steps"][k - 1]["state"]
+        run, wall = await self._submit(self.encounter_from, checkpoint, alt, original["runs"][0], k,
+                                       core.digest(checkpoint), "branch", e.options, e.max_moments)
+        steps = self._steps(run)
+        rec = self._record(f"{original['id']}/k{k}-{alt}", original["config"], alt, "checkpoint_branch", [run],
+                           checkpoint, steps, wall)
+        rec.update(parent=original["id"], after_decision=k)
+        return rec
+
+    async def full_rerun(self, original: Dict, k: int, alt: str) -> Dict:
+        """The same counterfactual from the start: the original's policy up to k, then `alt`."""
+        e, cfg = self.exp, original["config"]
+        spec = f"{original['agent']}>{alt}@{k}"
+        run, wall = await self._submit(self.encounter, cfg["seed"], spec, cfg["patients"], cfg["spacing_min"],
+                                       cfg["mri_units"], e.options, e.max_moments)
+        rec = self._record(f"{original['id']}/full-k{k}-{alt}", cfg, spec, "full_rerun", [run],
+                           run.results["admit"]["state"], self._steps(run), wall)
+        rec.update(compares_to=f"{original['id']}/k{k}-{alt}")
+        return rec
+
+    def _record(self, wid, cfg, agent, method, runs, start, steps, wall) -> Dict:
+        records = [s["record"] for s in steps]
+        final = steps[-1]["state"] if steps else start
+        row = {"id": wid, "config": cfg, "agent": agent, "method": method,
+               "runs": [r.workflow_id for r in runs], "statuses": [r.status for r in runs],
+               "ok": all(r.ok for r in runs) and bool(steps) and final["done"],
+               "start_hash": core.digest(start), "final_hash": core.digest(final),
+               "moments": len(records), "agent_calls": sum(len(r["decided"]) for r in records),
+               "recorded_bytes": len(core.canonical(records)) + sum(len(core.canonical(s["state"])) for s in steps),
+               "wall_s": round(wall, 3),
+               "start": start, "steps": steps}
+        self.rows.append(row)
+        return row
+
+
+# ---------------------------------------------------------------- the checks
+
+def playback_check(row: Dict) -> Optional[str]:
+    """E1 - None if the kernel reproduces every recorded step."""
+    state, t0 = row["start"], time.perf_counter()
+    for i, step in enumerate(row["steps"], 1):
+        state, _, again = core.step(state, step["record"]["applied_actions"], engine)
+        if again["resulting_state_hash"] != step["record"]["resulting_state_hash"]:
+            return f"{row['id']}: step {i} replays to another state"
+    row["playback_s"] = round(time.perf_counter() - t0, 4)
+    return None if core.digest(state) == row["final_hash"] else f"{row['id']}: final state differs"
+
+
+def contention_check(row: Dict) -> Optional[str]:
+    """E5 - scanner invariants on the world's final state."""
+    final = row["steps"][-1]["state"] if row["steps"] else row["start"]
+    mri = final["resources"]["mri"]
+    slot = final["scenario"]["mri"]["slot_every_h"] * 60
+    for unit in range(len(mri["next_free"])):
+        starts = sorted(b["start"] for b in mri["bookings"] if b["unit"] == unit)
+        if any(b - a < slot for a, b in zip(starts, starts[1:])):
+            return f"{row['id']}: scanner {unit} booked twice within a slot"
+    from collections import Counter
+    if max(Counter(b["start"] for b in mri["bookings"]).values(), default=0) > len(mri["next_free"]):
+        return f"{row['id']}: more scans at one time than scanners"
+    return None
+
+
+def wilson(passed: int, n: int, z: float = 1.96):
+    if n == 0:
+        return None
+    p = passed / n
+    d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d
+    h = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / d
+    return [round(max(0.0, c - h), 4), round(min(1.0, c + h), 4)]
+
+
+def check(name: str, results: List[Optional[str]]) -> Dict:
+    failures = [r for r in results if r]
+    n = len(results)
+    return {"check": name, "n": n, "passed": n - len(failures), "wilson95": wilson(n - len(failures), n),
+            "failures": failures[:50]}
+
+
+# ---------------------------------------------------------------- an experiment
+
+async def run_experiment(exp: Experiment, out: str) -> Dict:
+    from .branch import history, task_results
+    runner = Runner(exp)
+    t_start = time.perf_counter()
+    configs = exp.world_configs()
+    originals = await asyncio.gather(*(runner.world(c, a) for c in configs for a in exp.agents))
+
+    # E3 before: what the originals that will be branched look like now
+    b = exp.branching
+    to_branch = [o for o in originals if b and o["agent"] in b.of_agents and o["ok"]]
+    before = {o["id"]: (await history(o["runs"][0]), core.digest(await task_results(o["runs"][0])))
+              for o in to_branch}
+
+    pairs = []
+    jobs = []
+    for o in to_branch:
+        n = o["moments"]
+        # the requested depth (the efficiency table groups by it); k: the decision moment it lands on
+        depths = {d: max(1, min(n - 1, round(d * n))) for d in b.depths} if n > 1 else {}
+        for d, k in depths.items():
+            for alt in [o["agent"]] + [a for a in b.alternatives if a != o["agent"]]:
+                jobs.append((o, k, alt, d))
+    results = await asyncio.gather(*(asyncio.gather(runner.branch(o, k, alt), runner.full_rerun(o, k, alt))
+                                     for o, k, alt, _ in jobs))
+    for (o, k, alt, d), (br, full) in zip(jobs, results):
+        pairs.append({"original": o, "k": k, "alt": alt, "branch": br, "full": full, "depth": d})
+
+    after = {o["id"]: (await history(o["runs"][0]), core.digest(await task_results(o["runs"][0])))
+             for o in to_branch}
+    wall_total = round(time.perf_counter() - t_start, 1)
+
+    # the checks
+    rows = runner.rows
+    checks = [
+        check("runs completed (world ended, every Gleitzeit run succeeded)",
+              [None if r["ok"] else f"{r['id']}: {r['statuses']}" for r in rows]),
+        check("E1 exact playback", [playback_check(r) for r in rows]),
+        check("E2 branch = full rerun (same final state)",
+              [None if p["branch"]["final_hash"] == p["full"]["final_hash"] else
+               f"{p['branch']['id']}: branch and full rerun differ" for p in pairs]),
+        check("E2 same policy converges (branch = original)",
+              [None if p["branch"]["final_hash"] == p["original"]["final_hash"] else
+               f"{p['branch']['id']}: differs from the original" for p in pairs if p["alt"] == p["original"]["agent"]]),
+        check("E2 branch starts from the checkpoint",
+              [None if p["branch"]["start_hash"] == p["original"]["steps"][p["k"] - 1]["record"]["resulting_state_hash"]
+               else f"{p['branch']['id']}: wrong start" for p in pairs]),
+        check("E3 original untouched by its branches",
+              [None if before[i] == after[i] and after[i][0].get("verified") else f"{i}: changed"
+               for i in before]),
+        check("E5 scanner invariants",
+              [contention_check(r) for r in rows if r["config"]["patients"] >= 2]),
+    ]
+    competed = sum(1 for r in rows if r["config"]["patients"] >= 2
+                   for s in r["steps"] for a in s["record"]["allocations"] if a["competing"] >= 2)
+
+    # E4 efficiency per depth
+    efficiency = []
+    for depth in sorted({p["depth"] for p in pairs}):
+        sel = [p for p in pairs if p["depth"] == depth]
+        def mean(xs):
+            return round(sum(xs) / len(xs), 4) if xs else None
+        efficiency.append({
+            "depth": depth, "n": len(sel),
+            # per pair: what the branch costs relative to the full rerun (robust to load)
+            "branch_over_full": {"moments": mean([p["branch"]["moments"] / p["full"]["moments"] for p in sel]),
+                                 "agent_calls": mean([p["branch"]["agent_calls"] / max(1, p["full"]["agent_calls"])
+                                                      for p in sel]),
+                                 "wall_s": mean([p["branch"]["wall_s"] / p["full"]["wall_s"] for p in sel])},
+            "full_rerun": {"wall_s": mean([p["full"]["wall_s"] for p in sel]),
+                           "moments": mean([p["full"]["moments"] for p in sel]),
+                           "agent_calls": mean([p["full"]["agent_calls"] for p in sel]),
+                           "recorded_bytes": mean([p["full"]["recorded_bytes"] for p in sel])},
+            "checkpoint_branch": {"wall_s": mean([p["branch"]["wall_s"] for p in sel]),
+                                  "moments": mean([p["branch"]["moments"] for p in sel]),
+                                  "agent_calls": mean([p["branch"]["agent_calls"] for p in sel]),
+                                  "recorded_bytes": mean([p["branch"]["recorded_bytes"] for p in sel])},
+            "playback": {"wall_s": mean([p["full"].get("playback_s", 0) for p in sel]),
+                         "moments": mean([p["full"]["moments"] for p in sel]), "agent_calls": 0},
+        })
+
+    # archive + independent verification
+    archive_dir = os.path.join(out, "archive")
+    worlds = []
+    for r in rows:
+        w = {"id": r["id"].replace("/", "__"), "label": r["id"], "runs": r["runs"],
+             "kind": "branch" if r["method"] == "checkpoint_branch" else "original",
+             "parent": ({"world": r["parent"].replace("/", "__"), "after_decision": r["after_decision"]}
+                        if r["method"] == "checkpoint_branch" else None),
+             "start_state": r["start"], "steps": [(s["record"], s["state"]) for s in r["steps"]]}
+        worlds.append(w)
+    write_archive(archive_dir, worlds, SCENARIO_MODULE, note=f"experiment {exp.name}")
+    verification = verify(archive_dir, replay=True)
+
+    summary = {"experiment": exp.name, "engine": engine_identity(), "worlds": len(originals),
+               "gleitzeit_runs": sum(len(r["runs"]) for r in rows), "wall_total_s": wall_total,
+               "checks": checks, "contention_events": competed, "efficiency": efficiency,
+               "archive": {"path": archive_dir, "verified": verification["verified"],
+                           "checked": verification["checked"], "failures": verification["failures"][:20]}}
+    with open(os.path.join(out, "runs.jsonl"), "w") as f:
+        for r in rows:
+            f.write(json.dumps({k: v for k, v in r.items() if k not in ("start", "steps")}, sort_keys=True) + "\n")
+    with open(os.path.join(out, "checks.json"), "w") as f:
+        json.dump(summary, f, indent=1)
+    with open(os.path.join(out, "summary.md"), "w") as f:
+        f.write(markdown(summary))
+    return summary
+
+
+def markdown(s: Dict) -> str:
+    lines = [f"# Experiment {s['experiment']}", "",
+             f"Engine {s['engine']['commit']} (dirty: {s['engine']['dirty']}), Gleitzeit "
+             f"{s['engine']['gleitzeit']['version']} {s['engine']['gleitzeit'].get('commit') or ''}.",
+             f"{s['worlds']} original worlds, {s['gleitzeit_runs']} Gleitzeit runs, {s['wall_total_s']} s.", "",
+             "| Check | n | passed | 95 % CI |", "|---|---|---|---|"]
+    for c in s["checks"]:
+        lines.append(f"| {c['check']} | {c['n']} | {c['passed']} | {c['wilson95']} |")
+    lines += ["", f"Contention: {s['contention_events']} MRI allocations with competing patients.", "",
+              "Wall times are measured under load (runs share the workers) - the ratios of decision moments",
+              "and agent calls are the robust measure.", "",
+              "| Depth | n | full rerun: moments / agent calls / s | checkpoint branch: moments / agent calls / s "
+              "| branch / full: moments, agent calls, s | playback: s |",
+              "|---|---|---|---|---|---|"]
+    for e in s["efficiency"]:
+        f, b, p, r = e["full_rerun"], e["checkpoint_branch"], e["playback"], e["branch_over_full"]
+        lines.append(f"| {e['depth']} | {e['n']} | {f['moments']} / {f['agent_calls']} / {f['wall_s']} | "
+                     f"{b['moments']} / {b['agent_calls']} / {b['wall_s']} | "
+                     f"{r['moments']}, {r['agent_calls']}, {r['wall_s']} | {p['wall_s']} |")
+    a = s["archive"]
+    lines += ["", f"Archive: {a['path']} - verified {a['verified']} ({a['checked']})."]
+    for c in s["checks"]:
+        for x in c["failures"]:
+            lines.append(f"- FAIL {c['check']}: {x}")
+    return "\n".join(lines) + "\n"
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run a Gleitzeit Simulator experiment.")
+    parser.add_argument("experiment", help="the experiment's YAML file")
+    parser.add_argument("--out", default=None)
+    args = parser.parse_args()
+    with open(args.experiment) as f:
+        raw = yaml.safe_load(f)
+    exp = Experiment.model_validate(raw)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out = args.out or os.path.join("experiments", "out", f"{exp.name}-{stamp}")
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, "experiment.yaml"), "w") as f:
+        yaml.safe_dump({**raw, "_engine": engine_identity()}, f, sort_keys=False)
+    summary = asyncio.run(run_experiment(exp, out))
+    print(markdown(summary))
+    failed = [c for c in summary["checks"] if c["passed"] != c["n"]] or not summary["archive"]["verified"]
+    sys.exit(1 if failed else 0)

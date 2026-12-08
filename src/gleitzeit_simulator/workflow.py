@@ -43,8 +43,8 @@ def admit(seed, patients, spacing_min=30, mri_units=None):
 def decide(item, policy):
     """An agent - it sees one patient's observation, nothing else."""
     from gleitzeit_simulator.agents import scripted_provenance
-    from gleitzeit_simulator.scenarios.spondylodiscitis_policies import POLICIES
-    return {"patient": item["patient"], "action": POLICIES[policy](item["observation"]),
+    from gleitzeit_simulator.scenarios.spondylodiscitis_policies import resolve
+    return {"patient": item["patient"], "action": resolve(policy, item.get("decision", 1))(item["observation"]),
             "provenance": scripted_provenance(policy)}
 
 
@@ -64,9 +64,11 @@ def advance(previous, decisions):
 
 @gz.task(timeout=60)
 def due(previous):
-    """Who decides at this moment ({patient, observation} each) - a task of its
-    own: a map's items are a task's result (and so the run records who decided)."""
-    return previous["pending"]
+    """Who decides at this moment ({patient, observation} each, plus the number
+    of this decision moment - a counter, not hidden state) - a task of its own:
+    a map's items are a task's result (and so the run records who decided)."""
+    n = previous["state"]["decisions"] + 1
+    return [{**item, "decision": n} for item in previous["pending"]]
 
 
 @gz.task(timeout=60)
