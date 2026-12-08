@@ -41,12 +41,12 @@ def h(minutes) -> float:
 
 def load(run_id: str) -> Dict:
     """A run's task results, its records in order, its lineage (if any)."""
-    results = asyncio.run(task_results(run_id))
+    results, ids = asyncio.run(task_results(run_id, with_ids=True))
     records, i = [], 1
     while f"advance#{i}" in results:
         records.append((i, results[f"advance#{i}"]))
         i += 1
-    return {"id": run_id, "results": results, "records": records, "lineage": results.get("lineage")}
+    return {"id": run_id, "results": results, "ids": ids, "records": records, "lineage": results.get("lineage")}
 
 
 def timeline(state: Dict) -> Dict:
@@ -130,7 +130,10 @@ def add_run(g: Graph, run: Dict, kind: str, scenario: str, agent: str):
         did = g.node(f"decision:{run['id']}:{n}", "Decision", run=run["id"], round=n, decision=r["decision"],
                      actions=json.dumps(r["applied_actions"], sort_keys=True),
                      proposed=json.dumps(r["proposed_actions"], sort_keys=True),
-                     invalid=json.dumps(r["invalid_actions"], sort_keys=True), action_hash=r["action_hash"])
+                     invalid=json.dumps(r["invalid_actions"], sort_keys=True), action_hash=r["action_hash"],
+                     agents=json.dumps(r.get("agents"), sort_keys=True), task_id=run.get("ids", {}).get(f"advance#{n}"),
+                     engine_commit=(r.get("engine") or {}).get("commit"), engine_dirty=(r.get("engine") or {}).get("dirty"),
+                     scenario_hash=r.get("scenario_hash"))
         g.edge(rid, did, "CONTAINS")
         g.edge(before, did, "DECIDED_IN")
         g.edge(did, after, "LED_TO", clock_h=h(r["clock"]))
@@ -149,8 +152,12 @@ def add_run(g: Graph, run: Dict, kind: str, scenario: str, agent: str):
             call = run["results"].get(f"agent#{n}[{i}]")
             if call is not None:
                 cid = g.node(f"modelcall:{run['id']}:{n}:{i}", "ModelCall", patient=pid,
-                             model=call.get("model"), answer=(call.get("response") or "")[:300],
-                             tokens_in=call.get("prompt_eval_count"), tokens_out=call.get("eval_count"))
+                             model=call.get("model"), model_digest=call.get("model_digest"),
+                             options=json.dumps(call.get("options"), sort_keys=True),
+                             model_parameters=json.dumps(call.get("model_parameters"), sort_keys=True),
+                             answer=(call.get("response") or "")[:300],
+                             tokens_in=call.get("prompt_eval_count"), tokens_out=call.get("eval_count"),
+                             task_id=run.get("ids", {}).get(f"agent#{n}[{i}]"))
                 g.edge(cid, did, "PROPOSED")
 
 

@@ -53,21 +53,23 @@ def resume(checkpoint, origin):
 
 
 @gz.workflow
-def encounter_from(checkpoint, policy, branch_of, after_decision, checkpoint_hash, kind="branch"):
+def encounter_from(checkpoint, policy, branch_of, after_decision, checkpoint_hash, kind="branch", options=None):
     origin = lineage(branch_of, after_decision, checkpoint_hash, policy, kind)
     start = resume(checkpoint, origin)
-    return gz.loop(lambda previous: course(previous, policy),
+    return gz.loop(lambda previous: course(previous, policy, options),
                    start=start, until="done == True", max_iterations=90, name="course")
 
 
-async def task_results(workflow_id):
-    """{task name: result} of a run's completed tasks (live or archived)."""
+async def task_results(workflow_id, with_ids=False):
+    """{task name: result} of a run's completed tasks (live or archived); with
+    `with_ids` also {task name: Gleitzeit task id}."""
     async with GleitzeitClient(API) as c:
-        out = {}
+        out, ids = {}, {}
         for t in await c.get_workflow_tasks(workflow_id):
             if t.get("status") == "completed":
                 out[t["name"]] = await c.get_task_result(t["task_id"], workflow_id)
-        return out
+                ids[t["name"]] = t["task_id"]
+        return (out, ids) if with_ids else out
 
 
 async def history(workflow_id):

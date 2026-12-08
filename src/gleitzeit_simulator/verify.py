@@ -16,7 +16,9 @@ No Gleitzeit, no Redis, no model, not even this package. It checks:
   - branch ancestry: a branch or continuation starts from a state of its
     parent world - the parent's state after the stated decision;
   - versions: every record names its engine (commit, dirty, diff hash) and its
-    scenario; the scenario hash matches the snapshots' scenario.
+    scenario; the scenario hash matches the snapshots' scenario;
+  - agents: where a record names its agents, every deciding patient has one
+    (a model with its digest and settings, or a scripted policy).
 Level 2 (`--replay`) re-executes each world from its start snapshot with the
 recorded applied actions - it needs the simulator kernel (no Gleitzeit) at the
 recorded engine version - and requires every resulting hash to match.
@@ -99,6 +101,9 @@ def verify(archive: str, replay: bool = False) -> dict:
                     fail(f"{where}: {key} {r[key][:19]} has no snapshot")
             if r.get("action_hash") != digest(r.get("applied_actions")):
                 fail(f"{where}: action hash does not match the applied actions")
+            agents = r.get("agents")
+            if agents is not None and any(not (agents.get(p) or {}).get("agent") for p in r.get("decided", [])):
+                fail(f"{where}: a deciding patient has no recorded agent")
             engine = r.get("engine") or {}
             if "commit" not in engine or "dirty" not in engine or (engine.get("dirty") and not engine.get("diff_hash")):
                 fail(f"{where}: engine identity incomplete")

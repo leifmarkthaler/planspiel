@@ -42,8 +42,10 @@ def admit(seed, patients, spacing_min=30, mri_units=None):
 @gz.task(timeout=60)
 def decide(item, policy):
     """An agent - it sees one patient's observation, nothing else."""
+    from gleitzeit_simulator.agents import scripted_provenance
     from gleitzeit_simulator.scenarios.spondylodiscitis_policies import POLICIES
-    return {"patient": item["patient"], "action": POLICIES[policy](item["observation"])}
+    return {"patient": item["patient"], "action": POLICIES[policy](item["observation"]),
+            "provenance": scripted_provenance(policy)}
 
 
 @gz.task(timeout=60)
@@ -54,6 +56,8 @@ def advance(previous, decisions):
     from gleitzeit_simulator.scenarios import spondylodiscitis as engine
     actions = {d["patient"]: d["action"] for d in decisions if d}
     state, observations, record = core.step(previous["state"], actions, engine)
+    # who decided, per patient: model, digest, settings, prompt and answer hashes - or the policy
+    record["agents"] = {d["patient"]: d.get("provenance") for d in decisions if d}
     return {"state": state, "pending": [{"patient": pid, "observation": o} for pid, o in observations.items()],
             "record": record, "done": state["done"]}
 
@@ -79,43 +83,39 @@ def prompt(item):
 
 
 @gz.task(timeout=60)
-def read_action(item, reply):
-    """The model's answer as an action. Not repaired into something else: an
-    answer that is not a known action goes to the engine as it is - the engine
-    records it as invalid and lets the patient wait an hour."""
-    import json
-    import re
+def read_action(item, request, reply):
+    """The model's answer as an action - not repaired into something else: an
+    answer that is not a known action goes to the engine as it is (recorded
+    as invalid, the patient waits an hour) - with its provenance."""
+    from gleitzeit_simulator.agents import model_provenance, parse_action
     text = (reply or {}).get("response", "") if isinstance(reply, dict) else str(reply)
-    try:
-        found = re.search(r"\{.*\}", text, re.S)
-        action = json.loads(found.group(0)) if found else {"action": None}
-        if not isinstance(action, dict):
-            action = {"action": None}
-    except ValueError:
-        action = {"action": None}
-    action = {k: v for k, v in action.items() if k in ("action", "hours")}
-    return {"patient": item["patient"], "action": action, "raw": text[:500]}
+    return {"patient": item["patient"], "action": parse_action(text),
+            "provenance": model_provenance(reply, request)}
 
 
-def model_decision(item, model):
-    reply = gz.ollama(prompt(item), model, format="json", think=False, timeout=300, name="agent")
-    return read_action(item, reply)
+def model_decision(item, model, options=None):
+    request = prompt(item)
+    extra = {"options": options} if options else {}
+    reply = gz.ollama(request, model, format="json", think=False, timeout=300, name="agent", **extra)
+    return read_action(item, request, reply)
 
 
-def course(previous, agent):
-    """agent: a scripted policy (mri_now, mri_12h, no_mri) or "ollama:<model>"."""
+def course(previous, agent, options=None):
+    """agent: a scripted policy (mri_now, mri_12h, no_mri) or "ollama:<model>";
+    options: the model's sampling settings (temperature, seed, ...) - given
+    explicitly for experiments, else the model's own defaults apply (recorded)."""
     if agent.startswith("ollama:"):
         model = agent.split(":", 1)[1]
-        decisions = gz.map(lambda item: model_decision(item, model), due(previous), name="decide")
+        decisions = gz.map(lambda item: model_decision(item, model, options), due(previous), name="decide")
     else:
         decisions = gz.map(lambda item: decide(item, agent), due(previous), name="decide")
     return advance(previous, decisions)
 
 
 @gz.workflow
-def encounter(seed, policy, patients=1, spacing_min=30, mri_units=None):
+def encounter(seed, policy, patients=1, spacing_min=30, mri_units=None, options=None):
     start = admit(seed, patients, spacing_min, mri_units)
-    return gz.loop(lambda previous: course(previous, policy),
+    return gz.loop(lambda previous: course(previous, policy, options),
                    start=start, until="done == True", max_iterations=90, name="course")
 
 
@@ -128,7 +128,7 @@ def records_of(results):
     return out
 
 
-def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=None):
+def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=None, options=None):
     """A whole world - in one run, or several: a Gleitzeit run holds at most
     90 decision moments here (a loop: at most 100 iterations, a run at most
     200 graph commits - each moment is two: the iteration and its map). When
@@ -140,7 +140,7 @@ def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=No
     from gleitzeit_simulator import core
     from gleitzeit_simulator.branch import encounter_from, task_results
 
-    run = encounter.run(seed, agent, patients, spacing_min, mri_units, timeout=1800)
+    run = encounter.run(seed, agent, patients, spacing_min, mri_units, options, timeout=1800)
     runs, records = [run.workflow_id], []
     while True:
         if run.status != "completed":
@@ -151,7 +151,7 @@ def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=No
         if state["done"] or len(runs) >= max_runs:
             return runs, records, state
         run = encounter_from.run(state, agent, run.workflow_id, state["decisions"], core.digest(state),
-                                 "continuation", timeout=1800)
+                                 "continuation", options, timeout=1800)
         runs.append(run.workflow_id)
 
 
@@ -166,10 +166,14 @@ if __name__ == "__main__":
     parser.add_argument("--patients", type=int, default=1)
     parser.add_argument("--together", action="store_true", help="the patients arrive at the same time")
     parser.add_argument("--mri-units", type=int, default=None, help="scanners (default: the scenario's 1)")
+    parser.add_argument("--options", default=None,
+                        help='a model agent\'s sampling settings as JSON, e.g. \'{"temperature": 0, "seed": 1}\'')
     args = parser.parse_args()
     spacing = 0 if args.together else 30
 
-    runs, records, final = run_world(args.seed, args.policy, args.patients, spacing_min=spacing, mri_units=args.mri_units)
+    options = json.loads(args.options) if args.options else None
+    runs, records, final = run_world(args.seed, args.policy, args.patients, spacing_min=spacing,
+                                     mri_units=args.mri_units, options=options)
     chain = all(b["previous_state_hash"] == a["resulting_state_hash"] for a, b in zip(records, records[1:]))
     replayed = core.playback(engine.initial_state(args.seed, patients=args.patients, spacing_min=spacing,
                                                   mri_units=args.mri_units), records, engine)
