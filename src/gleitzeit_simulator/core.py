@@ -80,6 +80,35 @@ def pop(state: Dict) -> Tuple[int, Dict]:
     return at, event
 
 
+# ---------------------------------------------------------------- a new world
+
+
+def new_state(seed: int, scenario: Dict, horizon_min: int, **extra) -> Dict:
+    """The fields every world has (`step` relies on them); a scenario adds
+    `patients`, `resources` and whatever else it needs. `scenario` is its
+    parameters - it must have a `version`; its hash goes into every record."""
+    if "version" not in scenario:
+        raise ValueError("the scenario's parameters need a 'version'")
+    return {"schema_version": SCHEMA_VERSION, "scenario": scenario, "seed": seed, "clock": 0,
+            "horizon": horizon_min, "seq": 0, "queue": [], "rng": {}, "decisions": 0, "pending": [],
+            "done": False, "end": None, "patients": {}, "resources": {}, **extra}
+
+
+def first_moment(state: Dict, engine) -> Dict:
+    """Run the events up to the first decision moment (e.g. the first arrivals)
+    - the end of a scenario's initial_state. Changes and returns `state`."""
+    while state["queue"]:
+        at, event = pop(state)
+        state["clock"] = at
+        who = engine.handle(state, event)
+        if who and who not in state["pending"]:
+            state["pending"].append(who)
+        if state["pending"] and not (state["queue"] and state["queue"][0][0] == at):
+            break
+    state["pending"].sort()
+    return state
+
+
 # ---------------------------------------------------------------- one step
 
 
@@ -127,12 +156,16 @@ def step(state: Dict, actions: Dict[str, Dict], engine) -> Tuple[Dict, Dict, Dic
         s["pending"] = []
     s["pending"].sort()
     # this step's allocations go into its record, not the state - before the state is hashed
-    allocations = s["resources"]["mri"].pop("last_allocations", [])
+    allocations = [a for name in sorted(s.get("resources", {}))
+                   for a in s["resources"][name].pop("last_allocations", [])]
+    after = digest(s)
     observations = {pid: engine.observe(s, pid) for pid in s["pending"]}
+    if digest(s) != after:
+        raise AssertionError("observe() changed the state - it must work on a copy (draws included)")
     record = {
         "decision": s["decisions"],
         "previous_state_hash": before,
-        "resulting_state_hash": digest(s),
+        "resulting_state_hash": after,
         "observation_hashes": {pid: digest(o) for pid, o in observations.items()},
         "decided": due,
         "proposed_actions": {pid: actions.get(pid) for pid in due},

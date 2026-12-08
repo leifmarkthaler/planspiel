@@ -29,6 +29,7 @@ import sys
 import gleitzeit as gz
 from gleitzeit.client import GleitzeitClient
 
+from gleitzeit_simulator.scenarios import DEFAULT
 from gleitzeit_simulator.workflow import course, encounter
 
 API = os.environ.get("GLEITZEIT_API_URL", "http://localhost:8000")
@@ -44,20 +45,22 @@ def lineage(branch_of, after_decision, checkpoint_hash, policy, kind="branch"):
 
 
 @gz.task(timeout=60)
-def resume(checkpoint, origin):
+def resume(checkpoint, origin, scenario="spondylodiscitis"):
     """The checkpoint as this run's starting point (after the lineage is recorded)."""
-    from gleitzeit_simulator.scenarios import spondylodiscitis as engine
-    return {"state": checkpoint, "record": None, "done": checkpoint["done"], "origin": origin["checkpoint_hash"],
+    from gleitzeit_simulator.scenarios import load
+    engine = load(scenario)
+    return {"state": checkpoint, "scenario": scenario, "record": None, "done": checkpoint["done"],
+            "origin": origin["checkpoint_hash"],
             "pending": [{"patient": pid, "observation": engine.observe(checkpoint, pid)}
                         for pid in checkpoint["pending"]]}
 
 
 @gz.workflow
 def encounter_from(checkpoint, policy, branch_of, after_decision, checkpoint_hash, kind="branch", options=None,
-                   max_moments=90):
+                   max_moments=90, scenario=DEFAULT):
     origin = lineage(branch_of, after_decision, checkpoint_hash, policy, kind)
-    start = resume(checkpoint, origin)
-    return gz.loop(lambda previous: course(previous, policy, options),
+    start = resume(checkpoint, origin, scenario)
+    return gz.loop(lambda previous: course(previous, policy, options, scenario),
                    start=start, until="done == True", max_iterations=max_moments, name="course")
 
 
@@ -77,6 +80,34 @@ async def history(workflow_id):
     async with GleitzeitClient(API) as c:
         h = await c.get_workflow_history(workflow_id, verify=True)
         return {"verified": h.get("verified"), "versions": len(h.get("versions") or [])}
+
+
+async def world_steps(workflow_ids):
+    """A world's start state and [(record, resulting state)] from its runs (an
+    original and its continuations, or a branch), in order."""
+    start, steps = None, []
+    for wid in workflow_ids:
+        results = await task_results(wid)
+        if start is None:
+            start = (results.get("admit") or results.get("resume"))["state"]
+        i = 1
+        while f"advance#{i}" in results:
+            steps.append((results[f"advance#{i}"]["record"], results[f"advance#{i}"]["state"]))
+            i += 1
+    return start, steps
+
+
+def archive_runs(path, worlds, scenario=DEFAULT, note=""):
+    """Write Gleitzeit runs as an archive (archive.py's format - verify.py and
+    replay.py read it without Gleitzeit). worlds: [{"id", "runs": [workflow
+    ids], "kind": "original" | "branch", "parent": None | {"world", "after_decision"}}]."""
+    from gleitzeit_simulator.archive import write_archive
+    from gleitzeit_simulator.scenarios import load
+    built = []
+    for w in worlds:
+        start, steps = asyncio.run(world_steps(w["runs"]))
+        built.append({**w, "label": w.get("label", w["id"]), "start_state": start, "steps": steps})
+    return write_archive(path, built, load(scenario).__name__, note=note)
 
 
 def records_of(results):

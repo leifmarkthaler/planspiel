@@ -287,7 +287,8 @@ def test_the_kernel_does_not_import_gleitzeit():
     import sys
     code = ("import sys; import gleitzeit_simulator.core, gleitzeit_simulator.scenarios.spondylodiscitis, "
             "gleitzeit_simulator.scenarios.spondylodiscitis_policies, "
-            "gleitzeit_simulator.agents, gleitzeit_simulator.verify, gleitzeit_simulator.archive; "
+            "gleitzeit_simulator.agents, gleitzeit_simulator.verify, gleitzeit_simulator.archive, "
+            "gleitzeit_simulator.scenarios.cauda_equina, gleitzeit_simulator.checks, gleitzeit_simulator.replay; "
             "print('gleitzeit' in sys.modules)")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
     assert out == "False"

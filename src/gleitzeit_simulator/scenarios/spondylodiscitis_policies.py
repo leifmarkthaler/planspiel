@@ -50,9 +50,6 @@ def resolve(spec: str, decision: int) -> Callable[[Dict], Dict]:
     """A policy by name - or a switching one, "A>B@k": policy A for decision
     moments 1..k, B from k+1 on. A full rerun with "A>B@k" is the counterfactual
     a branch from the checkpoint after decision k computes - the batch runner
-    compares the two."""
-    if ">" in spec:
-        first, rest = spec.split(">", 1)
-        then, at = rest.rsplit("@", 1)
-        return POLICIES[first] if decision <= int(at) else POLICIES[then]
-    return POLICIES[spec]
+    compares the two. (scenarios.resolve for any scenario.)"""
+    from . import load, resolve as resolve_any
+    return resolve_any(load("spondylodiscitis"), spec, decision)

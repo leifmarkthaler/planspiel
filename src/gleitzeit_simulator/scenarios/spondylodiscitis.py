@@ -100,6 +100,17 @@ def initial_state(seed: int, scenario: Optional[Dict] = None, patients: Optional
     return state
 
 
+def prompt(observation: Dict) -> str:
+    """A model agent's request - from one patient's observation only."""
+    import json
+    return ("You are the physician responsible for this patient in the emergency department. "
+            "Decide the single next action.\n\n"
+            f"Observation:\n{json.dumps(observation, indent=1)}\n\n"
+            "Possible actions: order_labs, order_mri, start_antibiotics, consult_surgery, "
+            "wait (with hours 1-12), discharge.\n"
+            "Answer with JSON only, e.g. {\"action\": \"order_labs\"} or {\"action\": \"wait\", \"hours\": 4}.")
+
+
 def observations(state: Dict) -> Dict[str, Dict]:
     return {pid: observe(state, pid) for pid in state["pending"]}
 
