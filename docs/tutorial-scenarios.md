@@ -327,6 +327,11 @@ values at that moment, over all seeds, worlds and policies:
 - **Continuous hidden values:** a field that copies the value, or follows it
   perfectly monotonically.
 
+Passing the information check does not prove that the observations keep the
+diagnosis uncertain. It finds single fields with disjoint ranges, and copies.
+It does not find information spread over several fields, or effects too rare
+for the samples. Its sensitivity has not been measured beyond one example.
+
 Overlapping distributions are the cure. A test with 90 % sensitivity must
 sometimes be negative with the disease; a score must overlap between the
 groups.
@@ -436,6 +441,17 @@ end: all patients discharged at 5.00 h
 
 4 decisions replayed; every state and every observation matches the record.
 ```
+
+Both `verify.py --replay` and `replay.py` refuse an archive recorded by other
+engine code than the installed one (another commit, or other uncommitted
+changes). Check out the recorded commit (the records name it) to replay it;
+`--allow-other-engine` replays anyway and says so, since that is a different
+experiment.
+
+Run anything you want to replay later **from a clean commit.** A run from a
+tree with uncommitted changes records only their hash, not the changes, so
+it can never be replayed exactly. The batch runner refuses such a tree unless
+given `--allow-dirty`.
 
 The replay re-executes every step from the archived start state with the
 recorded actions:

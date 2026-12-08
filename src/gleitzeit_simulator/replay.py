@@ -11,7 +11,8 @@ Replay an archived world for inspection - without Gleitzeit.
 
 Runs are made in Gleitzeit; inspecting them needs only the archive and the
 kernel. Every step is re-executed from the archived start state with the
-recorded actions (the scenario module the manifest names), and checked on the
+recorded actions (the scenario module the manifest names) - only by the engine
+code that recorded it (else refused; --allow-other-engine) - and checked on the
 way: the resulting state must have the recorded hash, and what each agent saw
 must hash to the recorded observation hash - the observations are not stored,
 the replay recomputes them, the record proves they are the ones the agents got.
@@ -45,11 +46,23 @@ def _records(archive: Dict, wid: str) -> List[Dict]:
         return [json.loads(line) for line in f if line.strip()]
 
 
-def replay(archive: Dict, wid: str) -> List[Dict]:
+def replay(archive: Dict, wid: str, allow_other_engine: bool = False) -> List[Dict]:
     """Every decision of a world, re-executed and checked: what each agent saw,
-    what was proposed and applied, what followed, the state after it."""
+    what was proposed and applied, what followed, the state after it. Refuses
+    records made by other engine code than the installed one, unless
+    `allow_other_engine` (a replay under other code is a different experiment)."""
     if wid not in archive["worlds"]:
         raise KeyError(f"no world {wid!r} - see the list without a world")
+    if not allow_other_engine:
+        from .identity import engine_identity, same_engine
+        here = engine_identity()
+        for r in _records(archive, wid):
+            if not same_engine(r.get("engine"), here):
+                raise ValueError(f"world {wid} decision {r['decision']} was recorded by engine "
+                                 f"{(r.get('engine') or {}).get('commit')} "
+                                 f"(dirty: {(r.get('engine') or {}).get('dirty')}), installed is "
+                                 f"{here.get('commit')} (dirty: {here.get('dirty')}) - check out the "
+                                 f"recorded commit, or --allow-other-engine")
     engine, w = archive["engine"], archive["worlds"][wid]
     state = _state(archive, w["start_state"])
     seen = engine.observations(state)
@@ -83,9 +96,9 @@ def _act(a: Optional[Dict]) -> str:
     return f"{a['action']} {a['hours']} h" if "hours" in a else str(a.get("action"))
 
 
-def show(archive: Dict, wid: str, hidden: bool = False) -> None:
+def show(archive: Dict, wid: str, hidden: bool = False, allow_other_engine: bool = False) -> None:
     engine = archive["engine"]
-    steps = replay(archive, wid)
+    steps = replay(archive, wid, allow_other_engine)
     w = archive["worlds"][wid]
     print(f"{w['label']}  ({w['kind']}" + (f", from {w['parent']['world']} after decision "
                                          f"{w['parent']['after_decision']}" if w.get("parent") else "") + ")")
@@ -114,7 +127,9 @@ def show(archive: Dict, wid: str, hidden: bool = False) -> None:
     print(f"\nend: {final.get('end')} at {_hours(final['clock']).strip()}")
     for pid in sorted(final["patients"]):
         print(f"  {pid} {json.dumps(engine.outcome(final, pid))}")
-    print(f"\n{len(steps)} decisions replayed; every state and every observation matches the record.")
+    print(f"\n{len(steps)} decisions replayed; every state and every observation matches the record"
+          + (" - under OTHER engine code than recorded (--allow-other-engine)." if allow_other_engine else
+             ", under the engine that recorded them."))
 
 
 def diff(archive: Dict, a: str, b: str) -> Dict:
@@ -150,6 +165,8 @@ if __name__ == "__main__":
     parser.add_argument("--at", type=int, help="print the full state after this decision")
     parser.add_argument("--diff", metavar="OTHER", help="where this world and OTHER part")
     parser.add_argument("--json", action="store_true", help="the replay as JSON")
+    parser.add_argument("--allow-other-engine", action="store_true",
+                        help="replay records made by other engine code than the installed one")
     args = parser.parse_args()
     archive = load_archive(args.archive)
     if not args.world:
@@ -159,14 +176,14 @@ if __name__ == "__main__":
     if args.diff:
         print(json.dumps(diff(archive, args.world, args.diff), indent=1))
     elif args.at is not None:
-        steps = replay(archive, args.world)
+        steps = replay(archive, args.world, args.allow_other_engine)
         match = [s for s in steps if s["decision"] == args.at]
         if not match:
             sys.exit(f"world {args.world} has no decision {args.at}")
         print(json.dumps(match[0]["state_after"], indent=1, sort_keys=True))
     elif args.json:
-        steps = replay(archive, args.world)
+        steps = replay(archive, args.world, args.allow_other_engine)
         print(json.dumps([{k: v for k, v in s.items() if k not in ("state_before", "state_after")} for s in steps],
                          indent=1))
     else:
-        show(archive, args.world, hidden=args.hidden)
+        show(archive, args.world, hidden=args.hidden, allow_other_engine=args.allow_other_engine)

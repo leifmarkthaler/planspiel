@@ -20,8 +20,10 @@ No Gleitzeit, no Redis, no model, not even this package. It checks:
   - agents: where a record names its agents, every deciding patient has one
     (a model with its digest and settings, or a scripted policy).
 Level 2 (`--replay`) re-executes each world from its start snapshot with the
-recorded applied actions - it needs the simulator kernel (no Gleitzeit) at the
-recorded engine version - and requires every resulting hash to match.
+recorded applied actions - it needs the simulator kernel (no Gleitzeit) - and
+requires every resulting hash to match. It refuses unless the installed engine
+is the one that recorded the archive (same commit, same uncommitted changes;
+`--allow-other-engine` replays anyway and says so in `replay_engine`).
 
 Archive layout (written by gleitzeit_simulator.archive):
   manifest.json              format, scenario module, worlds (id, label, kind,
@@ -52,7 +54,7 @@ def state_file(archive: str, state_hash: str) -> str:
     return os.path.join(archive, "states", state_hash.split(":", 1)[1] + ".json")
 
 
-def verify(archive: str, replay: bool = False) -> dict:
+def verify(archive: str, replay: bool = False, allow_other_engine: bool = False) -> dict:
     failures, checked = [], {"states": 0, "worlds": 0, "records": 0, "replayed_steps": 0}
 
     def fail(msg):
@@ -134,6 +136,29 @@ def verify(archive: str, replay: bool = False) -> dict:
             fail(f"world {wid}: starts in {w['start_state'][:19]}, the parent's state after decision "
                  f"{parent['after_decision']} is {p_hashes[at[0] + 1][:19]}")
 
+    engine_check = None
+    if replay and not failures:
+        import importlib
+        from gleitzeit_simulator import core
+        from gleitzeit_simulator.identity import engine_identity, same_engine
+        # the replay runs the INSTALLED engine - it proves the archive only if that is the
+        # engine that recorded it (same commit, same uncommitted changes)
+        here = engine_identity()
+        recorded = []
+        for _, records in trajectories.values():
+            for r in records:
+                e = {k: (r.get("engine") or {}).get(k) for k in ("commit", "dirty", "diff_hash")}
+                if e not in recorded:
+                    recorded.append(e)
+        same = all(same_engine(e, here) for e in recorded)
+        engine_check = {"installed": {k: here.get(k) for k in ("commit", "dirty", "diff_hash")},
+                        "recorded": recorded, "same": same, "allowed_other": bool(allow_other_engine and not same)}
+        if not same and not allow_other_engine:
+            fail(f"replay refused: the archive was recorded by engine {[e['commit'] for e in recorded]} "
+                 f"(dirty: {[e['dirty'] for e in recorded]}), the installed engine is {here.get('commit')} "
+                 f"(dirty: {here.get('dirty')}) - check out the recorded commit, or pass --allow-other-engine "
+                 f"(a replay under other code is a different experiment)")
+            replay = False
     if replay and not failures:
         import importlib
         from gleitzeit_simulator import core
@@ -147,14 +172,19 @@ def verify(archive: str, replay: bool = False) -> dict:
                     fail(f"world {wid} step {i + 1}: replay gives {again['resulting_state_hash'][:19]}, "
                          f"recorded {r['resulting_state_hash'][:19]}")
                     break
-    return {"verified": not failures, "failures": failures, "checked": checked}
+    result = {"verified": not failures, "failures": failures, "checked": checked}
+    if engine_check is not None:
+        result["replay_engine"] = engine_check
+    return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Verify an archived Gleitzeit Simulator experiment.")
     parser.add_argument("archive")
     parser.add_argument("--replay", action="store_true", help="also re-execute every world (needs the kernel)")
+    parser.add_argument("--allow-other-engine", action="store_true",
+                        help="replay even if the installed engine is not the one that recorded the archive")
     args = parser.parse_args()
-    result = verify(args.archive, replay=args.replay)
+    result = verify(args.archive, replay=args.replay, allow_other_engine=args.allow_other_engine)
     print(json.dumps(result, indent=1))
     sys.exit(0 if result["verified"] else 1)

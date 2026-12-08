@@ -39,6 +39,8 @@ reaches max_moments). The experiments:
                            often patients really competed
 
 Every expected agreement is 100 %; a discrepancy is a defect, not variance.
+It refuses to run with uncommitted changes in the simulator (--allow-dirty for a
+trial): an archive is replayable later only from a recorded commit.
 Output (DIR, default experiments/out/<name>-<time>):
   experiment.yaml   the experiment as run, with the engine identity
   runs.jsonl        one line per Gleitzeit run (world, agent, method, hashes, timing)
@@ -392,7 +394,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run a Gleitzeit Simulator experiment.")
     parser.add_argument("experiment", help="the experiment's YAML file")
     parser.add_argument("--out", default=None)
+    parser.add_argument("--allow-dirty", action="store_true",
+                        help="run with uncommitted changes - the archive then cannot be replayed later "
+                             "(only their hash is recorded, not the changes): for trials, not results")
     args = parser.parse_args()
+    identity_now = engine_identity()
+    if identity_now["dirty"] and not args.allow_dirty:
+        sys.exit("the simulator has uncommitted changes - an archive recorded now could not be replayed "
+                 "later (verify --replay needs the recorded code). Commit first, or --allow-dirty for a trial.")
     with open(args.experiment) as f:
         raw = yaml.safe_load(f)
     exp = Experiment.model_validate(raw)

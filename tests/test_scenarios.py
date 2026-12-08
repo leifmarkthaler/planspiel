@@ -176,3 +176,24 @@ def test_the_reference_scenarios_declare_what_they_reveal():
         assert not check_scenario(engine, range(30), [{}, {"patients": 3, "spacing_min": 0}],
                                   details=details)["information"]
         assert details["information"] and all(f["declared"] for f in details["information"])
+
+
+def test_replay_and_verify_refuse_another_engine(tmp_path, monkeypatch):
+    """A replay proves an archive only under the engine that recorded it."""
+    from gleitzeit_simulator import identity
+    from gleitzeit_simulator.verify import verify
+    start, steps = _world(cauda_equina, 176, cauda_equina.POLICIES["mri_all"], patients=2, spacing_min=0)
+    write_archive(str(tmp_path), [{"id": "w", "start_state": start, "steps": steps}],
+                  "gleitzeit_simulator.scenarios.cauda_equina")
+    assert verify(str(tmp_path), replay=True)["replay_engine"]["same"]
+    other = {**identity.engine_identity(), "commit": "0" * 40}
+    monkeypatch.setattr(identity, "engine_identity", lambda: other)
+    refused = verify(str(tmp_path), replay=True)
+    assert not refused["verified"] and "replay refused" in refused["failures"][0]
+    assert refused["checked"]["replayed_steps"] == 0
+    allowed = verify(str(tmp_path), replay=True, allow_other_engine=True)
+    assert allowed["verified"] and allowed["replay_engine"]["allowed_other"]
+    assert verify(str(tmp_path))["verified"]                  # level 1 does not need the engine
+    with pytest.raises(ValueError, match="allow-other-engine"):
+        replay(load_archive(str(tmp_path)), "w")
+    assert replay(load_archive(str(tmp_path)), "w", allow_other_engine=True)

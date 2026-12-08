@@ -29,7 +29,8 @@ policies. Then, per hidden value:
   categorical (bool, str, an int with few values): an observed value that never
       occurs under another hidden value proves this one - a number outside the
       other values' range, a category the others never show. Reported when it
-      proves the truth for >= 5 % of a class's observations.
+      proves the truth for >= 10 % of a class's observations (REVEALS), with at
+      least 30 observations per class (MIN_SAMPLES).
   continuous: an observed field that equals the hidden value (a copy under
       another name) or follows it perfectly monotonically.
 
@@ -42,7 +43,10 @@ a treatment the agent itself ordered. A scenario declares them:
 (field paths: dict keys joined by ".", a list of dicts with a "what" as
 [what], any other list as [*]; "*" for every field). Declared revelations are
 listed with their reason; an undeclared one fails. So a reviewer sees every
-one of them. Not analysed: time fields (time_h, *.at, *_at) - when things happen is
+one of them. Passing is no proof that the observations keep the diagnosis
+uncertain: it finds single fields with disjoint ranges and copies, not
+information spread over several fields, nor effects too rare for the samples.
+Not analysed: time fields (time_h, *.at, *_at) - when things happen is
 the world's structure - and combinations of fields (one field at a time).
 """
 import argparse
