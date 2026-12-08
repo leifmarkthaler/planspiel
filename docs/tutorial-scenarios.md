@@ -9,6 +9,41 @@ Gleitzeit, and inspects the runs afterwards without Gleitzeit.
 > delay); they are not calibrated or reviewed, and nothing it produces is
 > clinical evidence.
 
+## Creating scenarios with AI coding agents
+
+When an AI coding agent (or a person) implements a new scenario:
+
+1. Read this tutorial and `src/gleitzeit_simulator/scenarios/cauda_equina.py`.
+2. Write down the clinical assumptions first: hidden state, observable
+   findings, available actions, shared resources, outcome measures.
+3. Implement the scenario as an independent module with the interface below.
+4. Keep every clinical parameter in `SCENARIO`, with a `version`.
+5. Implement at least three scripted policies that represent different
+   decision strategies.
+6. Run `python -m gleitzeit_simulator.checks <scenario>` across several seeds
+   and every world shape it will run with (e.g. one patient; several arriving
+   together; more than one unit of each shared resource).
+7. Add scenario-specific invariant tests in `tests/` (e.g. a resource never
+   double-booked, a treatment applied at most once, the allocation rule
+   followed), plus a test that calls `check_scenario`.
+8. Do not modify the kernel (`core.py`) or other scenarios to accommodate a
+   scenario unless explicitly asked to.
+9. Mark every clinical number as illustrative unless it comes from a cited,
+   reviewed source; say which.
+
+A scenario is complete when the checks and its own tests pass. That
+establishes computational consistency - determinism, exact playback,
+isolation of hidden state - not clinical validity.
+
+Two things the checks cannot judge, so a reviewer reads them:
+
+- **Whether `observe()` reveals only what a clinician could know at that
+  moment.** The leak check finds hidden *keys* in an observation (those in
+  `HIDDEN_KEYS`), not hidden *information*. A measurement derived from the
+  hidden state (a noisy vital sign) is legitimate; a field that copies it
+  exactly is a leak. Declare every hidden key in `HIDDEN_KEYS`.
+- **Whether the allocation rule uses only observable information.**
+
 ## The division of labour
 
 | | Where | Needs Gleitzeit |
