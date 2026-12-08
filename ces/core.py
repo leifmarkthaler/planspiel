@@ -1,0 +1,183 @@
+"""
+CES core - a checkpoint-native discrete-event simulation of one clinical encounter.
+
+    (state', observation, record) = step(state, action)
+
+- The state is plain JSON (dicts, lists, numbers, strings): it can be stored,
+  hashed, sent through Gleitzeit (`${previous}`) and restored at any point. No
+  generators, no objects, no hidden state between steps.
+- `step` is pure: it never changes its input, it reads no clock and no global
+  random generator. Same state + same action -> same result, byte for byte.
+- Random numbers come from keyed streams: a draw is a hash of (seed, stream
+  name, counter), the counters live in the state. Branches that do the same
+  thing draw the same numbers (common random numbers); a change in one stream
+  does not shift another.
+- Time is virtual (minutes since admission). Events wait in a priority queue
+  in the state, ordered by (time, priority, sequence number).
+- One step = one decision: the agent's action is applied, then every event is
+  processed until the next moment someone has to decide (a result is released,
+  a reassessment is due) - or the encounter ends.
+- The agent sees an observation built from what was measured and reported -
+  never the hidden disease state.
+
+The clinical model (engine.py) is illustrative: parameters are placeholders
+until reviewed, not validated physiology.
+"""
+
+import copy
+import hashlib
+import heapq
+import json
+from typing import Any, Dict, List, Tuple
+
+from .identity import engine_identity, same_engine
+
+SCHEMA_VERSION = 1
+# The engine's version is its git commit (+ a hash of uncommitted changes) -
+# identity.engine_identity(); a hand-kept number was not bumped once.
+
+# ---------------------------------------------------------------- hashing and random streams
+
+
+def canonical(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def digest(value: Any) -> str:
+    return "sha256:" + hashlib.sha256(canonical(value)).hexdigest()
+
+
+def draw(state: Dict, stream: str) -> float:
+    """A uniform number in [0, 1) from the keyed stream `stream` - advances its counter."""
+    counters = state["rng"]
+    n = counters.get(stream, 0)
+    counters[stream] = n + 1
+    h = hashlib.sha256(f"{state['seed']}|{stream}|{n}".encode()).digest()
+    return int.from_bytes(h[:8], "big") / 2 ** 64
+
+
+def gauss(state: Dict, stream: str, mu: float = 0.0, sigma: float = 1.0) -> float:
+    """Normal via Box-Muller from two draws of the same stream."""
+    import math
+    u1 = max(draw(state, stream), 1e-12)
+    u2 = draw(state, stream)
+    return mu + sigma * math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
+
+
+# ---------------------------------------------------------------- the event queue
+
+
+def schedule(state: Dict, at: int, kind: str, priority: int = 5, **payload) -> None:
+    """An event at virtual minute `at` (never before now). Ties: priority, then order of scheduling."""
+    if at < state["clock"]:
+        raise ValueError(f"event {kind} at {at} is before now ({state['clock']})")
+    state["seq"] += 1
+    heapq.heappush(state["queue"], [at, priority, state["seq"], {"kind": kind, **payload}])
+
+
+def pop(state: Dict) -> Tuple[int, Dict]:
+    at, _priority, _seq, event = heapq.heappop(state["queue"])
+    return at, event
+
+
+# ---------------------------------------------------------------- one step
+
+
+def step(state: Dict, actions: Dict[str, Dict], engine) -> Tuple[Dict, Dict, Dict]:
+    """Apply the actions of the patients who had to decide ({patient: action}),
+    run the events up to the next decision. Returns (the new state, the
+    observations of the patients who decide next - {patient: observation},
+    the transition record). The input state is not changed.
+
+    Several patients may decide at the same virtual moment; their actions are
+    applied in patient order, and shared resources are allocated by the
+    engine's rule - never by who happened to answer first."""
+    before = digest(state)
+    s = copy.deepcopy(state)
+    if s.get("done"):
+        raise ValueError("the world has ended")
+    due = list(s["pending"])
+    applied, problems = {}, {}
+    for pid in due:
+        applied[pid], problem = engine.validate(s, pid, actions.get(pid))
+        if problem:
+            problems[pid] = problem
+    s["decisions"] += 1
+    engine.apply(s, applied)
+    s["pending"] = []
+    processed: List[Dict] = []
+    while s["queue"] and not s.get("done"):
+        at, event = pop(s)
+        if at < s["clock"]:
+            raise AssertionError("the clock would run backwards")      # invariant
+        s["clock"] = at
+        decides = engine.handle(s, event)
+        processed.append({"at": at, **event})
+        if decides and decides not in s["pending"]:
+            s["pending"].append(decides)
+        if s["clock"] >= s["horizon"]:
+            s["done"], s["end"] = True, s.get("end") or "horizon"
+        if s["pending"] and not (s["queue"] and s["queue"][0][0] == at):
+            break                          # everyone who decides at this moment is collected
+    if engine.finished(s) and not s.get("done"):
+        s["done"], s["end"] = True, "all patients discharged"
+    if not s["queue"] and not s.get("done"):
+        s["done"], s["end"] = True, "no more events"
+    if s.get("done"):
+        s["pending"] = []
+    s["pending"].sort()
+    # this step's allocations go into its record, not the state - before the state is hashed
+    allocations = s["resources"]["mri"].pop("last_allocations", [])
+    observations = {pid: engine.observe(s, pid) for pid in s["pending"]}
+    record = {
+        "decision": s["decisions"],
+        "previous_state_hash": before,
+        "resulting_state_hash": digest(s),
+        "observation_hashes": {pid: digest(o) for pid, o in observations.items()},
+        "decided": due,
+        "proposed_actions": {pid: actions.get(pid) for pid in due},
+        "applied_actions": applied,
+        "action_hash": digest(applied),
+        "invalid_actions": problems,
+        "allocations": allocations,
+        "processed_events": processed,
+        "clock": s["clock"],
+        "engine": engine_identity(),
+        "schema_version": SCHEMA_VERSION,
+        "scenario_version": s["scenario"]["version"],
+        "scenario_hash": digest(s["scenario"]),
+    }
+    return s, observations, record
+
+
+def run(state: Dict, policy, engine, max_decisions: int = 200) -> Tuple[Dict, List[Dict]]:
+    """Run a world with a policy (observation -> action, the same for every
+    patient) - without Gleitzeit, for tests and as the baseline. Returns
+    (final state, records)."""
+    observations = engine.observations(state)
+    records = []
+    for _ in range(max_decisions):
+        if state.get("done"):
+            break
+        state, observations, record = step(state, {pid: policy(o) for pid, o in observations.items()}, engine)
+        records.append(record)
+    return state, records
+
+
+def playback(start: Dict, records: List[Dict], engine, allow_other_engine: bool = False) -> Dict:
+    """Exact playback: the recorded applied actions again, no agent - must end
+    in the recorded final state (same hash). Refuses records made by other
+    engine code (commit or uncommitted changes) unless `allow_other_engine`:
+    a playback under different code is a different experiment."""
+    if not allow_other_engine:
+        here = engine_identity()
+        for record in records:
+            if not same_engine(record.get("engine"), here):
+                raise ValueError(f"decision {record['decision']} was made by engine {record.get('engine')} - "
+                                 f"this is {here}; pass allow_other_engine=True to replay anyway")
+    state = start
+    for record in records:
+        state, _, again = step(state, record["applied_actions"], engine)
+        if again["resulting_state_hash"] != record["resulting_state_hash"]:
+            raise AssertionError(f"playback diverged at decision {record['decision']}")
+    return state

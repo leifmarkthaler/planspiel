@@ -1,0 +1,312 @@
+<title>Spondylodiscitis Simulation Runs</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column; each section a shared 0-72 h axis with swimlanes, a small table under it. */
+:root {
+  --bg: #f5f7f8;
+  --surface: #ffffff;
+  --ink: #17232b;
+  --muted: #5d6b74;
+  --rule: #d9e0e4;
+  --lane: #eef2f4;
+  --accent: #0f6e78;          /* radiology teal: orders, results */
+  --mri: #6a4fb3;             /* the scanner */
+  --treat: #2f7d3f;           /* treatment */
+  --bad: #b3261e;             /* deterioration, invalid */
+  --warn: #b26b00;            /* sepsis */
+  --font-text: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f161a; --surface: #152027; --ink: #e3eaee; --muted: #93a3ac; --rule: #2a3942; --lane: #1b2a32;
+    --accent: #4fb7c1; --mri: #a58cf0; --treat: #6cc07c; --bad: #ef6b62; --warn: #e3a44a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f161a; --surface: #152027; --ink: #e3eaee; --muted: #93a3ac; --rule: #2a3942; --lane: #1b2a32;
+  --accent: #4fb7c1; --mri: #a58cf0; --treat: #6cc07c; --bad: #ef6b62; --warn: #e3a44a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-text);
+  font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+main { max-width: 1040px; margin: 0 auto; padding-block: 40px 64px; display: flex; flex-direction: column; gap: 40px; }
+header { display: flex; flex-direction: column; gap: 10px; }
+.eyebrow { font: 500 12px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-size: clamp(26px, 4vw, 34px); line-height: 1.15; margin: 0; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 20px; margin: 0; font-weight: 650; text-wrap: balance; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--muted); font-size: 16px; }
+.note { font-size: 13px; color: var(--muted); border-left: 3px solid var(--warn); padding: 6px 12px; background: var(--surface); max-width: 68ch; }
+section { display: flex; flex-direction: column; gap: 14px; }
+.chart { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; overflow-x: auto; }
+.chart svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { width: 14px; height: 14px; flex: none; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 14px; min-width: 560px; width: 100%; }
+th, td { text-align: left; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-weight: 600; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+td.num, th.num { text-align: right; font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+td.label { font-weight: 600; }
+.pill { display: inline-block; font: 500 12px/1 var(--font-data); padding: 4px 7px; border-radius: 99px; border: 1px solid currentColor; }
+.pill.ok { color: var(--treat); } .pill.bad { color: var(--bad); }
+.checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.check { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.check .k { font-size: 13px; color: var(--muted); }
+.check .v { font: 500 14px/1.45 var(--font-text); }
+.check .v.hash { font: 500 13px/1.4 var(--font-data); word-break: break-all; }
+.files { font: 13px/1.7 var(--font-data); color: var(--ink); }
+code { font-family: var(--font-data); font-size: .9em; }
+svg text { font-family: var(--font-text); }
+.axis text, .tick { font: 11px var(--font-data); fill: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { .chart svg .mark { transition: opacity .15s; } }
+</style>
+
+<main>
+  <header>
+    <div class="eyebrow">Clinical Environment Simulator · Gleitzeit runs</div>
+    <h1>Spondylodiscitis simulation runs</h1>
+    <p class="lede">Time axis: virtual hours since the first admission. Synthetic lumbar spondylodiscitis with an epidural abscess, simulated in virtual hours. Each line is one recorded course: what was ordered, released and done, and what happened to the patient. All courses below ran as Gleitzeit workflows and were checked against the engine afterwards.</p>
+    <p class="note">The clinical model is a placeholder. Its parameters were chosen to make decisions matter, not to describe real patients. Nothing here is clinical evidence.</p>
+  </header>
+
+  <section id="branching">
+    <h2>One patient, four courses from the same moment</h2>
+    <p id="branch-lede"></p>
+    <div class="legend" id="legend"></div>
+    <div class="chart" id="chart-branching"></div>
+    <div class="tablewrap"><table id="table-branching"></table></div>
+  </section>
+
+  <section id="two">
+    <h2>Two patients, one MRI scanner</h2>
+    <p id="two-lede"></p>
+    <div class="chart" id="chart-two"></div>
+    <div class="tablewrap"><table id="table-two"></table></div>
+  </section>
+
+  <section id="model">
+    <h2>The same two patients with a language model deciding</h2>
+    <p id="model-lede"></p>
+    <div class="chart" id="chart-model"></div>
+    <div class="tablewrap"><table id="table-model"></table></div>
+  </section>
+
+  <section id="provenance">
+    <h2>What was checked</h2>
+    <div class="checks" id="checks"></div>
+    <p>The runs are also exported as a provenance graph. States are nodes identified by their hash, so the checkpoint the four courses share is a single node with four outgoing decisions.</p>
+    <div class="checks" id="graph"></div>
+    <div class="files" id="files"></div>
+  </section>
+</main>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById("data").textContent);
+const NS = "http://www.w3.org/2000/svg";
+const W = 1000, LEFT = 190, RIGHT = 20, LANE = 46, TOP = 34;
+const H_MAX = 72;
+const x = h => LEFT + (W - LEFT - RIGHT) * Math.min(h, H_MAX) / H_MAX;
+
+function el(name, attrs = {}, parent) {
+  const e = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function tip(node, text) { el("title", {}, node).textContent = text; return node; }
+const fmt = v => v === null || v === undefined ? "–" : (typeof v === "number" ? v.toFixed(2).replace(/\.?0+$/, "") + " h" : v);
+
+/* marker shapes: one per kind, the same in the legend and the charts */
+function marker(g, kind, cx, cy, text) {
+  let m;
+  if (kind === "order") m = el("circle", { cx, cy, r: 4.5, fill: "var(--surface)", stroke: "var(--accent)", "stroke-width": 1.8 }, g);
+  else if (kind === "result") m = el("circle", { cx, cy, r: 4.5, fill: "var(--accent)" }, g);
+  else if (kind === "treatment") m = el("rect", { x: cx - 4.5, y: cy - 4.5, width: 9, height: 9, fill: "var(--treat)" }, g);
+  else if (kind === "decompression") m = el("path", { d: `M${cx} ${cy - 7} L${cx + 7} ${cy} L${cx} ${cy + 7} L${cx - 7} ${cy} Z`, fill: "var(--treat)" }, g);
+  else if (kind === "neuro") m = el("path", { d: `M${cx} ${cy - 7} L${cx + 6.5} ${cy + 5} L${cx - 6.5} ${cy + 5} Z`, fill: "var(--bad)" }, g);
+  else if (kind === "sepsis") m = el("path", { d: `M${cx} ${cy + 6} L${cx + 6} ${cy - 5} L${cx - 6} ${cy - 5} Z`, fill: "var(--warn)" }, g);
+  else if (kind === "invalid") m = el("line", { x1: cx, x2: cx, y1: cy + 10, y2: cy + 16, stroke: "var(--bad)", "stroke-width": 1.4 }, g);
+  else m = el("line", { x1: cx, x2: cx, y1: cy - 7, y2: cy + 7, stroke: "var(--muted)", "stroke-width": 1.5 }, g);
+  m.setAttribute("class", "mark");
+  if (text) tip(m, text);
+  return m;
+}
+function kindOf(item) {
+  if (item.kind === "treatment" && item.what === "decompression") return "decompression";
+  if (item.kind === "deterioration") return item.what.startsWith("sepsis") ? "sepsis" : "neuro";
+  return item.kind;
+}
+
+function legend() {
+  const box = document.getElementById("legend");
+  const kinds = [["order", "ordered"], ["result", "result released"], ["treatment", "antibiotics / surgical consult"],
+    ["decompression", "decompression"], ["neuro", "neurological deterioration"], ["sepsis", "sepsis grade change"],
+    ["event", "admitted / MRI performed"], ["mri", "MRI scan slot"], ["wait", "waiting for the scanner"], ["invalid", "invalid proposal (model)"]];
+  for (const [k, label] of kinds) {
+    const span = document.createElement("span");
+    const s = el("svg", { viewBox: "0 0 14 14" });
+    if (k === "mri") el("rect", { x: 0, y: 4, width: 14, height: 6, rx: 1.5, fill: "var(--mri)" }, s);
+    else if (k === "wait") el("line", { x1: 0, x2: 14, y1: 7, y2: 7, stroke: "var(--mri)", "stroke-width": 1.6, "stroke-dasharray": "3 2" }, s);
+    else if (k === "invalid") el("line", { x1: 7, x2: 7, y1: 2, y2: 12, stroke: "var(--bad)", "stroke-width": 1.6 }, s);
+    else marker(s, k, 7, 7);
+    span.appendChild(s);
+    span.appendChild(document.createTextNode(label));
+    box.appendChild(span);
+  }
+}
+
+/* one chart: lanes = [{label, sub, items, mri:[{start,end,ordered}], invalid:[t], dimBefore}] */
+function chart(id, lanes, opts = {}) {
+  const height = TOP + lanes.length * LANE + 26;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${height}`, role: "img", "aria-label": opts.aria || "" });
+  const axis = el("g", { class: "axis" }, svg);
+  for (let t = 0; t <= H_MAX; t += 6) {
+    el("line", { x1: x(t), x2: x(t), y1: TOP - 6, y2: height - 22, stroke: "var(--rule)", "stroke-width": t % 24 === 0 ? 1.2 : 0.6 }, axis);
+    const label = el("text", { x: x(t), y: TOP - 12, "text-anchor": "middle" }, axis);
+    label.textContent = t === 0 ? "0 h" : t;
+  }
+  lanes.forEach((lane, i) => {
+    const y = TOP + i * LANE + LANE / 2;
+    el("rect", { x: LEFT, y: y - 15, width: W - LEFT - RIGHT, height: 30, fill: "var(--lane)", rx: 3 }, svg);
+    const name = el("text", { x: 10, y: y - 2, fill: "var(--ink)", "font-size": 13, "font-weight": 600 }, svg);
+    name.textContent = lane.label;
+    if (lane.sub) {
+      const sub = el("text", { x: 10, y: y + 14, fill: "var(--muted)", "font-size": 11.5 }, svg);
+      sub.textContent = lane.sub;
+    }
+    const g = el("g", {}, svg);
+    for (const m of lane.mri || []) {
+      if (m.start > m.ordered) {
+        tip(el("line", { x1: x(m.ordered), x2: x(m.start), y1: y, y2: y, stroke: "var(--mri)", "stroke-width": 1.8, "stroke-dasharray": "4 3" }, g),
+          `waited ${fmt(m.start - m.ordered)} for the scanner`);
+      }
+      tip(el("rect", { x: x(m.start), y: y - 9, width: Math.max(3, x(m.end) - x(m.start)), height: 18, rx: 2, fill: "var(--mri)", opacity: 0.85 }, g),
+        `MRI ${fmt(m.start)}${m.who ? " · " + m.who : ""}`);
+    }
+    for (const t of lane.invalid || []) marker(g, "invalid", x(t), y);
+    for (const item of lane.items || []) {
+      if (item.what === "MRI performed" && (lane.mri || []).length) continue;     // the slot shows it
+      const mk = marker(g, kindOf(item), x(item.t), y, `${fmt(item.t)} · ${item.what}${item.detail ? " — " + item.detail : ""}`);
+      if (lane.dimBefore !== undefined && item.t < lane.dimBefore) mk.setAttribute("opacity", 0.35);
+    }
+  });
+  if (opts.vline) {
+    const v = opts.vline;
+    el("line", { x1: x(v.t), x2: x(v.t), y1: TOP - 4, y2: height - 22, stroke: "var(--ink)", "stroke-width": 1.4, "stroke-dasharray": "2 3" }, svg);
+    const lab = el("text", { x: x(v.t) + 6, y: height - 8, fill: "var(--ink)", "font-size": 12 }, svg);
+    lab.textContent = v.label;
+  }
+  document.getElementById(id).appendChild(svg);
+}
+
+function table(id, head, rows) {
+  const t = document.getElementById(id);
+  const tr = document.createElement("tr");
+  head.forEach(([label, num]) => { const th = document.createElement("th"); th.textContent = label; if (num) th.className = "num"; tr.appendChild(th); });
+  const thead = document.createElement("thead"); thead.appendChild(tr); t.appendChild(thead);
+  const tbody = document.createElement("tbody");
+  rows.forEach(cells => {
+    const r = document.createElement("tr");
+    cells.forEach((c, i) => {
+      const td = document.createElement("td");
+      if (c && typeof c === "object" && c.html !== undefined) td.innerHTML = c.html; else td.textContent = c;
+      if (head[i][1]) td.className = "num"; if (i === 0) td.className = "label";
+      r.appendChild(td);
+    });
+    tbody.appendChild(r);
+  });
+  t.appendChild(tbody);
+}
+const grade = g => ({ html: g === 0 ? '<span class="pill ok">none</span>' : `<span class="pill bad">grade ${g}</span>` });
+
+/* ---------------- the sections */
+legend();
+const B = D.branching;
+document.getElementById("branch-lede").textContent =
+  `The original course (MRI ordered at once) was recorded. From its state after decision ${B.after_decision}, at ${fmt(B.checkpoint_h)}, ` +
+  `three new runs continued with different strategies: MRI now, MRI after 12 hours, no MRI. Each branch starts from exactly that state, ` +
+  `with the same random draws for the disease course until the decisions make it differ.`;
+const scan = h => h + (D.two_patients.scan_min || 30) / 60;
+chart("chart-branching", B.trajectories.map(t => ({
+  label: t.label.replace("Branch: ", ""), sub: t.label.startsWith("Branch") ? "branch" : "original, recorded",
+  items: t.patients.p1.items, mri: t.mri.map(m => ({ ordered: m.ordered, start: m.start, end: scan(m.start) })),
+  dimBefore: t.label.startsWith("Branch") ? B.checkpoint_h : undefined,
+})), { vline: { t: B.checkpoint_h, label: `checkpoint · decision ${B.after_decision}` }, aria: "Four courses of one patient" });
+table("table-branching", [["Course"], ["MRI report", 1], ["Antibiotics", 1], ["Decompression", 1], ["Neurological deficit"], ["Final state"]],
+  B.trajectories.map(t => { const o = t.patients.p1.outcome;
+    return [t.label, fmt(o.time_to_mri_report_h), fmt(o.time_to_antibiotics_h), fmt(o.time_to_decompression_h), grade(o.neuro_grade), t.final_hash.slice(7, 19)]; }));
+
+function twoLanes(t) {
+  const lanes = [];
+  for (const [pid, p] of Object.entries(t.patients)) {
+    const invalid = t.decisions.filter(d => d.invalid && d.invalid[pid]).map(d => d.t);
+    lanes.push({ label: `Patient ${pid.slice(1)}`, sub: `admitted ${fmt(p.arrived)}`, items: p.items,
+      mri: t.mri.filter(m => m.patient === pid).map(m => ({ ordered: m.ordered, start: m.start, end: scan(m.start) })), invalid });
+  }
+  lanes.push({ label: "MRI scanner", sub: "one slot every 3 h", items: [],
+    mri: t.mri.map(m => ({ ordered: m.start, start: m.start, end: scan(m.start), who: `patient ${m.patient.slice(1)}` })) });
+  return lanes;
+}
+function twoTable(id, t) {
+  table(id, [["Patient"], ["MRI ordered", 1], ["Scan", 1], ["Waited", 1], ["Decompression", 1], ["Neurological deficit"]],
+    Object.entries(t.patients).map(([pid, p]) => { const m = t.mri.find(m => m.patient === pid) || {}; const o = p.outcome;
+      return [`Patient ${pid.slice(1)}`, fmt(m.ordered), fmt(m.start), m.start === undefined ? "–" : fmt(m.start - m.ordered),
+        fmt(o.time_to_decompression_h === null ? null : o.time_to_decompression_h + p.arrived), grade(o.neuro_grade)]; }));
+}
+const T = D.two_patients;
+document.getElementById("two-lede").textContent =
+  `Both patients follow the same scripted strategy. Patient 2 arrives half an hour after patient 1 and orders the MRI 30 minutes later, ` +
+  `but the scanner's slot is taken: the hospital, not the agents, allocates it (${D.allocation_rule}), and patient 2 waits for the next one.`;
+chart("chart-two", twoLanes(T), { aria: "Two patients sharing one MRI" });
+twoTable("table-two", T);
+
+const M = D.model_agent;
+const invalidCount = M.decisions.filter(d => d.invalid && Object.keys(d.invalid).length).length;
+const contAt = (() => { const firstRun = M.decisions.filter(d => d.run === M.runs[0]); return firstRun.length ? firstRun[firstRun.length - 1].t : null; })();
+document.getElementById("model-lede").textContent =
+  `qwen3.5:4b, a small local model, decides for each patient from that patient's observation alone. ` +
+  `It made ${M.decisions.length} decisions; ${invalidCount} contained a proposal the engine refused (red ticks), mostly starting antibiotics that were already running. ` +
+  `A refused proposal is recorded and the patient waits an hour. One Gleitzeit run holds at most 90 decision moments here, ` +
+  `so the world continued in a second run from the first run's last state. This is a test of the machinery, not of the model's medicine.`;
+chart("chart-model", twoLanes(M), { vline: contAt === null ? null : { t: contAt, label: "second run continues" }, aria: "Two patients, model as agent" });
+twoTable("table-model", M);
+
+/* ---------------- checks and the graph */
+const final = t => t.final_hash;
+const orig = B.trajectories[0], same = B.trajectories.find(t => t.label === "Branch: MRI now");
+const checks = [
+  ["Original untouched after branching", "run history verifies, every task result unchanged"],
+  ["Each branch starts from the checkpoint", B.checkpoint_hash.slice(0, 23) + "…"],
+  ["Branch with the original's strategy", final(orig) === final(same) ? "same final state, bit for bit, as a separate run" : "differs"],
+  ["Exact playback", "replaying the recorded actions without agent or Gleitzeit reproduces every final hash"],
+  ["Record chain", "each step's previous-state hash equals the step before's resulting hash, across chained runs"],
+  ["Information boundary", "agents see one patient's observation: no hidden state, no other patient"],
+];
+const cbox = document.getElementById("checks");
+for (const [k, v] of checks) {
+  const d = document.createElement("div"); d.className = "check"; d.innerHTML = `<div class="k"></div><div class="v"></div>`;
+  d.querySelector(".k").textContent = k; d.querySelector(".v").textContent = v;
+  if (v.startsWith("sha256:")) d.querySelector(".v").classList.add("hash");
+  cbox.appendChild(d);
+}
+const gbox = document.getElementById("graph");
+const by = D.graph.by_label;
+for (const [k, v] of [["Nodes", D.graph.nodes], ["Edges", D.graph.edges], ["States", by.State], ["Decisions", by.Decision], ["Model calls", by.ModelCall], ["MRI allocations", by.Allocation], ["Runs", by.Run], ["Events", by.Event]]) {
+  const d = document.createElement("div"); d.className = "check"; d.innerHTML = `<div class="k"></div><div class="v"></div>`;
+  d.querySelector(".k").textContent = k; d.querySelector(".v").textContent = String(v);
+  d.querySelector(".v").classList.add("hash"); gbox.appendChild(d);
+}
+document.getElementById("files").innerHTML =
+  "ces_graph.json — node-link JSON (networkx, D3)<br>ces_graph.graphml — GraphML (Gephi, Cytoscape, yEd)<br>ces_nodes.csv, ces_relationships.csv — Neo4j import";
+</script>
