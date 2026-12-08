@@ -112,11 +112,16 @@ def course(previous, agent, options=None):
     return advance(previous, decisions)
 
 
+MAX_MOMENTS = 90     # per run: Gleitzeit's defaults allow 100 loop iterations, 200 graph versions
+                     # (two per moment) - raise with GLEITZEIT_MAX_LOOP_ITERATIONS and
+                     # GLEITZEIT_MAX_COMMITS_PER_RUN on the server, then pass max_moments
+
+
 @gz.workflow
-def encounter(seed, policy, patients=1, spacing_min=30, mri_units=None, options=None):
+def encounter(seed, policy, patients=1, spacing_min=30, mri_units=None, options=None, max_moments=MAX_MOMENTS):
     start = admit(seed, patients, spacing_min, mri_units)
     return gz.loop(lambda previous: course(previous, policy, options),
-                   start=start, until="done == True", max_iterations=90, name="course")
+                   start=start, until="done == True", max_iterations=max_moments, name="course")
 
 
 def records_of(results):
@@ -128,7 +133,8 @@ def records_of(results):
     return out
 
 
-def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=None, options=None):
+def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=None, options=None,
+              max_moments=MAX_MOMENTS, statuses=None):
     """A whole world - in one run, or several: a Gleitzeit run holds at most
     90 decision moments here (a loop: at most 100 iterations, a run at most
     200 graph commits - each moment is two: the iteration and its map). When
@@ -140,10 +146,14 @@ def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=No
     from gleitzeit_simulator import core
     from gleitzeit_simulator.branch import encounter_from, task_results
 
-    run = encounter.run(seed, agent, patients, spacing_min, mri_units, options, timeout=1800)
+    run = encounter.run(seed, agent, patients, spacing_min, mri_units, options, max_moments, timeout=1800)
     runs, records = [run.workflow_id], []
     while True:
-        if run.status != "completed":
+        # completed_with_warnings: the loop reached max_moments before the world
+        # ended (Gleitzeit says so since 0.5.1) - the next run continues it
+        if statuses is not None:
+            statuses.append(run.status)
+        if run.status not in ("completed", "completed_with_warnings"):
             raise RuntimeError(f"run {run.workflow_id}: {run.status}")
         part = records_of(asyncio.run(task_results(run.workflow_id)))
         records += part
@@ -151,7 +161,7 @@ def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=No
         if state["done"] or len(runs) >= max_runs:
             return runs, records, state
         run = encounter_from.run(state, agent, run.workflow_id, state["decisions"], core.digest(state),
-                                 "continuation", options, timeout=1800)
+                                 "continuation", options, max_moments, timeout=1800)
         runs.append(run.workflow_id)
 
 
@@ -166,19 +176,23 @@ if __name__ == "__main__":
     parser.add_argument("--patients", type=int, default=1)
     parser.add_argument("--together", action="store_true", help="the patients arrive at the same time")
     parser.add_argument("--mri-units", type=int, default=None, help="scanners (default: the scenario's 1)")
+    parser.add_argument("--max-moments", type=int, default=MAX_MOMENTS,
+                        help="decision moments per run (more needs raised Gleitzeit limits on the server)")
     parser.add_argument("--options", default=None,
                         help='a model agent\'s sampling settings as JSON, e.g. \'{"temperature": 0, "seed": 1}\'')
     args = parser.parse_args()
     spacing = 0 if args.together else 30
 
     options = json.loads(args.options) if args.options else None
+    statuses = []
     runs, records, final = run_world(args.seed, args.policy, args.patients, spacing_min=spacing,
-                                     mri_units=args.mri_units, options=options)
+                                     mri_units=args.mri_units, options=options, max_moments=args.max_moments,
+                                     statuses=statuses)
     chain = all(b["previous_state_hash"] == a["resulting_state_hash"] for a, b in zip(records, records[1:]))
     replayed = core.playback(engine.initial_state(args.seed, patients=args.patients, spacing_min=spacing,
                                                   mri_units=args.mri_units), records, engine)
     print(json.dumps({
-        "runs": runs,
+        "runs": runs, "run_statuses": statuses,
         "world_ended": final["done"], "end": final["end"], "clock_h": round(final["clock"] / 60, 2),
         "decision_moments": len(records),
         "outcomes": {pid: engine.outcome(final, pid) for pid in sorted(final["patients"])},

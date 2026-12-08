@@ -53,11 +53,12 @@ def resume(checkpoint, origin):
 
 
 @gz.workflow
-def encounter_from(checkpoint, policy, branch_of, after_decision, checkpoint_hash, kind="branch", options=None):
+def encounter_from(checkpoint, policy, branch_of, after_decision, checkpoint_hash, kind="branch", options=None,
+                   max_moments=90):
     origin = lineage(branch_of, after_decision, checkpoint_hash, policy, kind)
     start = resume(checkpoint, origin)
     return gz.loop(lambda previous: course(previous, policy, options),
-                   start=start, until="done == True", max_iterations=90, name="course")
+                   start=start, until="done == True", max_iterations=max_moments, name="course")
 
 
 async def task_results(workflow_id, with_ids=False):
