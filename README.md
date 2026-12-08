@@ -21,3 +21,5 @@ implementation.
 
     pip install -e ".[test]"
     pytest
+
+Licensed under the Apache License 2.0 (see LICENSE).
