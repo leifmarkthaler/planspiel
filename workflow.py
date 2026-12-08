@@ -31,12 +31,12 @@ CES = os.path.dirname(os.path.abspath(__file__))
 
 
 @gz.task(timeout=60)
-def admit(seed, patients, ces_path):
+def admit(seed, patients, ces_path, spacing_min=30, mri_units=None):
     """The world's start: state 0 and who decides first."""
     import sys
     sys.path.insert(0, ces_path)
     from ces import engine
-    state = engine.initial_state(seed, patients=patients)
+    state = engine.initial_state(seed, patients=patients, spacing_min=spacing_min, mri_units=mri_units)
     return {"state": state, "pending": [{"patient": pid, "observation": engine.observe(state, pid)}
                                         for pid in state["pending"]], "record": None, "done": False}
 
@@ -118,8 +118,8 @@ def course(previous, agent, ces_path):
 
 
 @gz.workflow
-def encounter(seed, policy, ces_path, patients=1):
-    start = admit(seed, patients, ces_path)
+def encounter(seed, policy, ces_path, patients=1, spacing_min=30, mri_units=None):
+    start = admit(seed, patients, ces_path, spacing_min, mri_units)
     return gz.loop(lambda previous: course(previous, policy, ces_path),
                    start=start, until="done == True", max_iterations=90, name="course")
 
@@ -133,7 +133,7 @@ def records_of(results):
     return out
 
 
-def run_world(seed, agent, patients=1, max_runs=10):
+def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=None):
     """A whole world - in one run, or several: a Gleitzeit run holds at most
     90 decision moments here (a loop: at most 100 iterations, a run at most
     200 graph commits - each moment is two: the iteration and its map). When
@@ -147,7 +147,7 @@ def run_world(seed, agent, patients=1, max_runs=10):
     from ces import core
     from branch import encounter_from, task_results
 
-    run = encounter.run(seed, agent, CES, patients, timeout=1800)
+    run = encounter.run(seed, agent, CES, patients, spacing_min, mri_units, timeout=1800)
     runs, records = [run.workflow_id], []
     while True:
         if run.status != "completed":
@@ -172,11 +172,15 @@ if __name__ == "__main__":
                         help="a scripted policy (mri_now, mri_12h, no_mri) or ollama:<model>")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--patients", type=int, default=1)
+    parser.add_argument("--together", action="store_true", help="the patients arrive at the same time")
+    parser.add_argument("--mri-units", type=int, default=None, help="scanners (default: the scenario's 1)")
     args = parser.parse_args()
+    spacing = 0 if args.together else 30
 
-    runs, records, final = run_world(args.seed, args.policy, args.patients)
+    runs, records, final = run_world(args.seed, args.policy, args.patients, spacing_min=spacing, mri_units=args.mri_units)
     chain = all(b["previous_state_hash"] == a["resulting_state_hash"] for a, b in zip(records, records[1:]))
-    replayed = core.playback(engine.initial_state(args.seed, patients=args.patients), records, engine)
+    replayed = core.playback(engine.initial_state(args.seed, patients=args.patients, spacing_min=spacing,
+                                                  mri_units=args.mri_units), records, engine)
     print(json.dumps({
         "runs": runs,
         "world_ended": final["done"], "end": final["end"], "clock_h": round(final["clock"] / 60, 2),

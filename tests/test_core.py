@@ -5,6 +5,8 @@ import copy
 import json
 import time
 
+import pytest
+
 from ces import core, engine
 from ces.policies import POLICIES
 
@@ -89,7 +91,7 @@ def test_results_only_after_release_and_mri_waits_for_its_slot():
 def test_an_invalid_action_is_recorded_not_silently_fixed():
     state = engine.initial_state(1)
     state, _, record = core.step(state, only({"action": "amputate"}), engine)
-    assert record["invalid_actions"] == {"p1": "unknown action 'amputate'"}
+    assert record["invalid_actions"] == {"p1": {"category": "unknown", "reason": "unknown action 'amputate'"}}
     assert record["applied_actions"] == {"p1": {"action": "wait", "hours": 1}}
     assert record["proposed_actions"] == {"p1": {"action": "amputate"}}
 
@@ -137,10 +139,7 @@ def test_invariants_hold_every_step():
                 assert all(e[0] >= state["clock"] for e in state["queue"])       # nothing due in the past
                 for p in state["patients"].values():
                     assert all(r["released_at"] <= state["clock"] for r in p["results"])
-                starts = [b["start"] for b in state["resources"]["mri"]["bookings"]]
-                assert len(starts) == len(set(starts))                           # never two scans in one slot
-                slot = state["scenario"]["mri"]["slot_every_h"] * 60
-                assert all(b - a >= slot for a, b in zip(sorted(starts), sorted(starts)[1:]))
+                _scanner_invariants(state)
                 last = state["clock"]
 
 
@@ -195,3 +194,85 @@ def test_playback_refuses_records_of_other_engine_code():
     with pytest.raises(ValueError, match="made by engine"):
         core.playback(start, other, engine)
     assert core.digest(core.playback(start, other, engine, allow_other_engine=True)) == core.digest(final)
+
+
+# ---------------------------------------------------------------- P0.2 / P0.3
+
+def _scanner_invariants(state):
+    """Per scanner one scan per slot, slots a full slot apart; never more scans
+    at one time than scanners."""
+    mri = state["resources"]["mri"]
+    slot = state["scenario"]["mri"]["slot_every_h"] * 60
+    for unit in range(len(mri["next_free"])):
+        starts = sorted(b["start"] for b in mri["bookings"] if b["unit"] == unit)
+        assert all(b - a >= slot for a, b in zip(starts, starts[1:]))
+    from collections import Counter
+    assert max(Counter(b["start"] for b in mri["bookings"]).values(), default=0) <= len(mri["next_free"])
+
+
+@pytest.mark.parametrize("action, category", [
+    (None, "unparseable"), ({"action": None}, "unparseable"), ("text", "unparseable"),
+    ({"action": "amputate"}, "unknown"),
+    ({"action": "wait", "hours": 30}, "invalid_parameter"), ({"action": "wait", "hours": "soon"}, "invalid_parameter"),
+])
+def test_an_invalid_proposal_has_a_category(action, category):
+    state = engine.initial_state(1)
+    _, _, record = core.step(state, only(action), engine)
+    assert record["invalid_actions"]["p1"]["category"] == category
+    assert record["applied_actions"]["p1"] == engine.WAIT_ONE_HOUR
+
+
+def test_duplicates_are_refused_with_their_reason():
+    state = engine.initial_state(2)
+    reasons = []
+    for action in ({"action": "order_mri"}, {"action": "order_mri"}, {"action": "start_antibiotics"},
+                   {"action": "start_antibiotics"}):
+        state, _, record = core.step(state, only(action), engine)
+        reasons.append((record["invalid_actions"].get("p1") or {}).get("reason"))
+    assert reasons == [None, None, None, "antibiotics already running"]   # the MRI was reported before the 2nd order
+
+
+def test_surgery_once_per_indication():
+    """A consult with no imaging yet ends without surgery and may be repeated
+    after the MRI; once scheduled or done, another consult is a duplicate."""
+    state = engine.initial_state(3)
+    state, _, _ = core.step(state, only({"action": "consult_surgery"}), engine)       # no imaging: no indication
+    state, _, record = core.step(state, only({"action": "consult_surgery"}), engine)  # scheduled again (new) or not
+    state, _, _ = core.step(state, only({"action": "order_mri"}), engine)
+    while not any(r["what"] == "mri" for r in state["patients"]["p1"]["results"]):
+        state, _, _ = core.step(state, only({"action": "wait", "hours": 1}), engine)
+    scheduled = copy.deepcopy(state)
+    scheduled["patients"]["p1"]["surgery"] = "scheduled"
+    assert engine.validate(scheduled, "p1", {"action": "consult_surgery"})[1] == \
+        {"category": "duplicate", "reason": "surgery already scheduled"}
+    state, _, first = core.step(state, only({"action": "consult_surgery"}), engine)
+    assert not first["invalid_actions"]                  # with imaging: an indication
+    for _ in range(6):
+        state, _, last = core.step(state, only({"action": "consult_surgery"}), engine)
+    decompressions = [t for t in state["patients"]["p1"]["treatments"] if t["what"] == "decompression"]
+    assert len(decompressions) == 1
+    assert last["invalid_actions"]["p1"]["reason"] == "already decompressed"
+
+
+def test_patients_arriving_together_compete_for_real():
+    """Not constructed: two patients arrive together, follow the same policy,
+    order the MRI at the same moment - the record shows two competing."""
+    state = engine.initial_state(5, patients=2, spacing_min=0)
+    assert state["pending"] == ["p1", "p2"]
+    final, records = core.run(state, POLICIES["mri_now"], engine)
+    allocations = [a for r in records for a in r["allocations"]]
+    assert {a["competing"] for a in allocations} == {2}
+    assert sorted(a["rank"] for a in allocations) == [1, 2]
+    _scanner_invariants(final)
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_more_scanners_never_mean_longer_waits(seed):
+    waits = []
+    for units in (1, 2, 3):
+        state = engine.initial_state(seed, patients=3, spacing_min=0, mri_units=units)
+        final, records = core.run(state, POLICIES["mri_now"], engine)
+        _scanner_invariants(final)
+        waits.append(sum(a["slot_start"] - a["ordered_at"] for r in records for a in r["allocations"]))
+    assert waits[0] >= waits[1] >= waits[2]
+    assert waits[2] == 0                        # three scanners, three patients: nobody waits

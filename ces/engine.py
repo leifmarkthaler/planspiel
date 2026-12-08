@@ -36,7 +36,7 @@ SCENARIO = {
     "version": "0.2.0-illustrative",
     "horizon_h": 72,
     "arrivals_min": [0],                          # one patient; [0, 30]: a second one after 30 min
-    "mri": {"first_free_h": 2.5, "slot_every_h": 3, "scan_min": 30, "report_min": 30},
+    "mri": {"units": 1, "first_free_h": 2.5, "slot_every_h": 3, "scan_min": 30, "report_min": 30},
     "labs_min": 45,
     "surgery_after_h": 3,
     "reassess_h": 4,
@@ -49,10 +49,15 @@ NEURO = ["no deficit", "mild weakness of hip flexion", "marked weakness of both 
 ALLOCATION_RULE = "urgency (neurological grade on examination), then patient id"
 
 
-def initial_state(seed: int, scenario: Optional[Dict] = None, patients: Optional[int] = None) -> Dict:
+def initial_state(seed: int, scenario: Optional[Dict] = None, patients: Optional[int] = None,
+                  spacing_min: int = 30, mri_units: Optional[int] = None) -> Dict:
+    """`patients` arriving `spacing_min` apart (0: together - they decide, and
+    may order, at the same moment); `mri_units` scanners (default: the scenario's)."""
     sc = copy.deepcopy(scenario or SCENARIO)
     if patients:
-        sc["arrivals_min"] = [i * 30 for i in range(patients)]
+        sc["arrivals_min"] = [i * spacing_min for i in range(patients)]
+    if mri_units:
+        sc["mri"]["units"] = mri_units
     state = {
         "schema_version": core.SCHEMA_VERSION,
         "scenario": sc,
@@ -67,12 +72,13 @@ def initial_state(seed: int, scenario: Optional[Dict] = None, patients: Optional
         "done": False,
         "end": None,
         "patients": {},
-        "resources": {"mri": {"next_free": int(sc["mri"]["first_free_h"] * 60), "bookings": []}},
+        "resources": {"mri": {"next_free": [int(sc["mri"]["first_free_h"] * 60)] * sc["mri"]["units"],
+                              "bookings": []}},
     }
     for i, at in enumerate(sc["arrivals_min"]):
         pid = f"p{i + 1}"
         state["patients"][pid] = {
-            "id": pid, "arrived": None, "discharged": None, "reassess_token": None,
+            "id": pid, "arrived": None, "discharged": None, "reassess_token": None, "surgery": None,
             "hidden": {
                 "infection": round(0.35 + 0.1 * core.draw(state, f"init:{pid}"), 4),
                 "abscess_mm": round(6 + 3 * core.draw(state, f"init:{pid}"), 2),
@@ -80,13 +86,17 @@ def initial_state(seed: int, scenario: Optional[Dict] = None, patients: Optional
             "orders": [], "results": [], "treatments": [], "events": [],
         }
         core.schedule(state, at, "arrival", priority=0, patient=pid)
-    # the first arrival is processed now: the world starts with someone to decide
-    while state["queue"] and not state["pending"]:
+    # the first arrivals are processed now: the world starts with everyone who
+    # decides at its first moment (patients arriving together decide together)
+    while state["queue"]:
         at, event = core.pop(state)
         state["clock"] = at
         who = handle(state, event)
-        if who:
+        if who and who not in state["pending"]:
             state["pending"].append(who)
+        if state["pending"] and not (state["queue"] and state["queue"][0][0] == at):
+            break
+    state["pending"].sort()
     return state
 
 
@@ -101,26 +111,44 @@ def finished(state: Dict) -> bool:
 # ---------------------------------------------------------------- actions
 
 
-def validate(state: Dict, pid: str, action: Optional[Dict]) -> Tuple[Dict, Optional[str]]:
-    """The action as applied, and why it was changed (None: as given). An
-    invalid action is recorded and replaced by waiting one hour - never fixed
-    silently into a different clinical decision."""
+INVALID = ("unparseable", "unknown", "invalid_parameter", "duplicate")
+WAIT_ONE_HOUR = {"action": "wait", "hours": 1}
+
+
+def validate(state: Dict, pid: str, action: Optional[Dict]) -> Tuple[Dict, Optional[Dict]]:
+    """The action as applied, and why it was changed (None: as given) -
+    {"category": one of INVALID, "reason": text}. An invalid action is recorded
+    and replaced by waiting one hour - never fixed silently into a different
+    clinical decision.
+      unparseable        no action at all (a model answer that was not an action)
+      unknown            an action the scenario does not have
+      invalid_parameter  a known action with a bad parameter (wait hours)
+      duplicate          something already ordered, running, scheduled or done"""
     p = state["patients"][pid]
-    kind = (action or {}).get("action")
+    kind = action.get("action") if isinstance(action, dict) else None
+    if not kind:
+        return WAIT_ONE_HOUR, {"category": "unparseable", "reason": "no action"}
     if kind not in ACTIONS:
-        return {"action": "wait", "hours": 1}, f"unknown action {kind!r}"
+        return WAIT_ONE_HOUR, {"category": "unknown", "reason": f"unknown action {kind!r}"}
     if kind == "wait":
         hours = action.get("hours", state["scenario"]["reassess_h"])
         if not isinstance(hours, (int, float)) or not 1 <= hours <= 12:
-            return {"action": "wait", "hours": 1}, f"wait hours must be 1-12, not {hours!r}"
+            return WAIT_ONE_HOUR, {"category": "invalid_parameter", "reason": f"wait hours must be 1-12, not {hours!r}"}
         return {"action": "wait", "hours": int(hours)}, None
     pending = {o["what"] for o in p["orders"] if o["status"] != "released"}
+    duplicate = None
     if kind == "order_mri" and "mri" in pending:
-        return {"action": "wait", "hours": 1}, "an MRI is already ordered"
-    if kind == "order_labs" and "labs" in pending:
-        return {"action": "wait", "hours": 1}, "labs are already ordered"
-    if kind == "start_antibiotics" and p["hidden"]["on_antibiotics"]:
-        return {"action": "wait", "hours": 1}, "antibiotics already running"
+        duplicate = "an MRI is already ordered"
+    elif kind == "order_labs" and "labs" in pending:
+        duplicate = "labs are already ordered"
+    elif kind == "start_antibiotics" and p["hidden"]["on_antibiotics"]:
+        duplicate = "antibiotics already running"
+    elif kind == "consult_surgery" and p["surgery"] == "scheduled":
+        duplicate = "surgery already scheduled"
+    elif kind == "consult_surgery" and p["surgery"] == "done":
+        duplicate = "already decompressed"
+    if duplicate:
+        return WAIT_ONE_HOUR, {"category": "duplicate", "reason": duplicate}
     return {"action": kind}, None
 
 
@@ -148,6 +176,7 @@ def _apply_one(state: Dict, pid: str, action: Dict) -> None:
         p["treatments"].append({"what": "antibiotics", "at": now})
     elif kind == "consult_surgery":
         p["treatments"].append({"what": "surgical consult", "at": now})
+        p["surgery"] = "scheduled"
         core.schedule(state, now + sc["surgery_after_h"] * 60, "surgery", priority=2, patient=pid)
     elif kind == "discharge":
         p["events"].append({"at": now, "what": "discharged"})
@@ -166,18 +195,20 @@ def _reassess(state: Dict, pid: str, hours: float) -> None:
 
 
 def _allocate_mri(state: Dict, pids: List[str]) -> None:
-    """The hospital decides: the scanner's next free slots, in the order of the rule."""
+    """The hospital decides: the next free slot on any scanner (the earliest,
+    then the lowest unit number), patients in the order of the rule."""
     sc, now, mri = state["scenario"], state["clock"], state["resources"]["mri"]
     ranked = sorted(pids, key=lambda pid: (-state["patients"][pid]["hidden"]["neuro_grade"], pid))
     allocations = []
     for rank, pid in enumerate(ranked):
         p = state["patients"][pid]
         p["orders"].append({"what": "mri", "at": now, "status": "ordered"})
-        start = max(now, mri["next_free"])
-        mri["bookings"].append({"patient": pid, "start": start})
-        mri["next_free"] = start + int(sc["mri"]["slot_every_h"] * 60)
-        allocations.append({"patient": pid, "ordered_at": now, "slot_start": start, "rank": rank + 1,
-                            "competing": len(ranked), "rule": ALLOCATION_RULE})
+        unit = min(range(len(mri["next_free"])), key=lambda u: (max(now, mri["next_free"][u]), u))
+        start = max(now, mri["next_free"][unit])
+        mri["bookings"].append({"patient": pid, "start": start, "unit": unit})
+        mri["next_free"][unit] = start + int(sc["mri"]["slot_every_h"] * 60)
+        allocations.append({"patient": pid, "ordered_at": now, "slot_start": start, "unit": unit, "rank": rank + 1,
+                            "competing": len(ranked), "units": len(mri["next_free"]), "rule": ALLOCATION_RULE})
         core.schedule(state, start, "mri_scan", priority=3, patient=pid)
         report = start + sc["mri"]["scan_min"] + sc["mri"]["report_min"]
         core.schedule(state, report, "mri_report", priority=3, patient=pid)
@@ -229,9 +260,11 @@ def handle(state: Dict, event: Dict) -> Optional[str]:
         shows = any(r["what"] == "mri" and "epidural abscess" in r["report"] for r in p["results"])
         if shows:
             h["decompressed"], h["abscess_mm"] = True, 0.0
+            p["surgery"] = "done"
             p["treatments"].append({"what": "decompression", "at": now})
             p["events"].append({"at": now, "what": "decompression"})
         else:
+            p["surgery"] = None               # no indication yet: a later consult may follow imaging
             p["events"].append({"at": now, "what": "surgical consult: no indication without imaging"})
         return None
     if kind == "decision":
