@@ -83,6 +83,11 @@ never imports Gleitzeit, and neither does a scenario.
   however often and in whatever order it is asked for, and it may be used in
   `observe`. A counter draw follows the course of events; a keyed value
   does not depend on it.
+- **Distributions** come from `planspiel.dist` on the same streams, as a
+  sequence or per key: `uniform`, `bernoulli`, `categorical`, `normal`,
+  `lognormal`, `exponential`, and `arrivals` (a Poisson process whose rate
+  may vary by hour of the day - fully keyed, so every branch sees the same
+  arrivals).
 - **Draw only where the draw is needed.** `if compression > 0.7 and
   core.draw(...) < 0.1` draws only when the guard holds. A branch in which
   the guard does not hold leaves the stream untouched.

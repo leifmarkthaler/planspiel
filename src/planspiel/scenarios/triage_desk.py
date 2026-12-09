@@ -23,7 +23,7 @@ import copy
 import sys
 from typing import Dict, List, Optional, Tuple
 
-from .. import core, resources
+from .. import core, dist, resources
 
 SCENARIO = {
     "name": "emergency department with a triage desk and doctors (example of several roles)",
@@ -78,8 +78,7 @@ def initial_state(seed: int, patients: int = 4, spacing_min: int = 10, doctors: 
     state["resources"]["doctors"] = resources.pool(doctors, variable=True)
     for i in range(patients):
         pid = f"p{i + 1}"
-        u = core.keyed(state, "severity", pid)
-        severity = 0 if u < sc["severity"][0] else 1 if u < sc["severity"][0] + sc["severity"][1] else 2
+        severity = dist.categorical(state, "severity", sc["severity"], key=pid)
         state["patients"][pid] = {
             "id": pid, "arrived": None, "category": None, "seen": None, "doctor": None, "disposition": None,
             "harmed": False, "heard": [], "hidden": {"severity": severity}}
@@ -161,8 +160,8 @@ def observe(state: Dict, key: str) -> Dict:
     p = state["patients"][w["subject"]]
     if w["role"] == "triage":
         sev = p["hidden"]["severity"]
-        pain = round(min(10.0, max(0.0, 2 * sev + 2 + core.keyed_gauss(state, "pain", p["id"], 0, 2.0))), 1)
-        laboured = sev == 2 and core.keyed(state, "breathing", p["id"]) < 0.7
+        pain = round(min(10.0, max(0.0, dist.normal(state, "pain", 2 * sev + 2, 2.0, key=p["id"]))), 1)
+        laboured = sev == 2 and dist.bernoulli(state, "breathing", 0.7, key=p["id"])
         return {"patient": p["id"], "time_min": state["clock"], "pain_score": pain,
                 "breathing": "laboured" if laboured else "normal", "heard": list(p["heard"])}
     return {"patient": p["id"], "time_min": state["clock"], "category": p["category"],

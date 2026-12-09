@@ -6,19 +6,22 @@ import json
 import os
 
 from planspiel import core
-from planspiel.scenarios import load, policies
+from planspiel.scenarios import load
 
-SCENARIOS = ["spondylodiscitis", "cauda_equina"]
-WORLDS = [{"patients": 1}, {"patients": 2, "spacing_min": 0}, {"patients": 3, "spacing_min": 0, "mri_units": 2}]
+MRI_WORLDS = [{"patients": 1}, {"patients": 2, "spacing_min": 0}, {"patients": 3, "spacing_min": 0, "mri_units": 2}]
+WORLDS = {"spondylodiscitis": MRI_WORLDS, "cauda_equina": MRI_WORLDS,
+          "triage_desk": [{"patients": 4}, {"patients": 8, "spacing_min": 0, "doctors": 2}]}
+SCENARIOS = list(WORLDS)
 SEEDS = range(20)
 
 
 def compute():
+    from planspiel.checks import casts
     out = {}
     for name in SCENARIOS:
         sc = load(name)
-        for w, world in enumerate(WORLDS):
-            for policy_name, policy in sorted(policies(sc).items()):
+        for w, world in enumerate(WORLDS[name]):
+            for policy_name, policy in sorted(casts(sc).items()):   # one role: its policies; several: every cast
                 for seed in SEEDS:
                     final, _ = core.run(sc.initial_state(seed, **world), policy, sc, max_decisions=500)
                     out[f"{name}|w{w}|{policy_name}|{seed}"] = core.digest(final)
