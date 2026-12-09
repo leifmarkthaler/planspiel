@@ -33,9 +33,11 @@ What Planspiel must not build (Gleitzeit has it - use it):
 
 When Gleitzeit lacks something Planspiel needs, it goes on **Gleitzeit's**
 list (`gleitzeit 0.0.7/TODO.md`) - Planspiel does not work around it.
-Known gaps (2026-12-10): replay reruns a loop as a whole (no reuse of its
-unchanged iterations); a run holds at most ~90 decision moments (loop and
-commit limits - continuation runs are a workaround, not a design).
+Known gaps (2026-12-10): a run holds at most ~90 decision moments (loop and
+commit limits - continuation runs are a workaround, not a design); a replay
+in Python needs the client (no `Workflow.replay` returning a `Run`).
+Before calling something a gap, read Gleitzeit's docs (`docs/features/`) and
+check the run's tasks - e.g. replay *does* reuse loop iterations one by one.
 
 Local, without Gleitzeit, only: the unit tests (`pytest`), and nothing that
 produces a result someone will use.
@@ -45,11 +47,15 @@ viewer and provenance-graph export (`archive.py`, `verify.py`, `replay.py`,
 `export.py`) - Gleitzeit's seal, history, archive, `diff_runs`, `export_run`
 and UI do this.
 
-**Being moved:** Planspiel's own branching (`branch.py`, checkpoint runs ->
-`replay_workflow`), the experiment's orchestration and evaluation in the
-runner process (`experiment.py` -> a Gleitzeit run of Python tasks), and the
-local check / leakage CLIs (-> Gleitzeit workflows). Until then, do not
-extend them.
+**Moved (2026-12-10):** branching - a branch is `replay_workflow` with the
+agent "A>B@k"; every decision's input carries only its moment's agent
+(`workflow.due`), so Gleitzeit reuses decisions 1..k. Keep it that way: no
+parameter that changes between original and branch may reach a task whose
+decision lies before the branch point.
+
+**Being moved:** the experiment's evaluation in the runner process
+(`experiment.py` -> a Gleitzeit run of Python tasks), and the local check /
+leakage CLIs (-> Gleitzeit workflows). Until then, do not extend them.
 
 ## Other rules
 

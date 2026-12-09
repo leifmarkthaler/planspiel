@@ -46,13 +46,16 @@ def admit(seed, scenario, world):
 
 
 @gz.task(timeout=60)
-def decide(item, policy, scenario="spondylodiscitis"):
-    """An agent - it sees one decider's observation, nothing else."""
+def decide(item, scenario="spondylodiscitis"):
+    """A scripted agent - `item["agent"]`, the one deciding at this moment; it
+    sees one decider's observation, nothing else. Its input is the item alone,
+    so a replay that changes the agent only from decision k on finds decisions
+    1..k with the same input - and Gleitzeit reuses them."""
     from planspiel.agents import scripted_provenance
     from planspiel.scenarios import load, resolve
     return {"actor": item["actor"],
-            "action": resolve(load(scenario), policy, item.get("decision", 1), item.get("role"))(item["observation"]),
-            "provenance": scripted_provenance(policy)}
+            "action": resolve(load(scenario), item["agent"], item["decision"], item.get("role"))(item["observation"]),
+            "provenance": scripted_provenance(item["agent"])}
 
 
 @gz.task(timeout=60)
@@ -79,12 +82,16 @@ def advance(previous, decisions):
 
 
 @gz.task(timeout=60)
-def due(previous, role=None):
-    """Who decides at this moment ({patient, observation} each, plus the number
-    of this decision moment - a counter, not hidden state) - a task of its own:
-    a map's items are a task's result (and so the run records who decided)."""
+def due(previous, role=None, agent=None):
+    """Who decides at this moment (each pending item - of `role`, if given)
+    with the number of this decision moment (a counter, not hidden state) and
+    `agent`: the agent that decides now - a switching spec "A>B@k" resolved to
+    A or B (scenarios.effective). A task of its own: a map's items are a task's
+    result, so the run records who decided, and by whom."""
+    from planspiel.scenarios import effective
     n = previous["state"]["decisions"] + 1
-    return [{**item, "decision": n} for item in previous["pending"] if role is None or item.get("role") == role]
+    return [{**item, "decision": n, **({"agent": effective(agent, n)} if agent is not None else {})}
+            for item in previous["pending"] if role is None or item.get("role") == role]
 
 
 @gz.task(timeout=60)
@@ -120,11 +127,19 @@ def model_decision(item, model, options=None, scenario=DEFAULT):
 
 
 def decisions_of(previous, agent, options, scenario, role=None, name="decide"):
-    """A map over the deciders due now (of `role`, if given), each with `agent`."""
-    if agent.startswith("ollama:"):
-        model = agent.split(":", 1)[1]
-        return gz.map(lambda item: model_decision(item, model, options, scenario), due(previous, role), name=name)
-    return gz.map(lambda item: decide(item, agent, scenario), due(previous, role), name=name)
+    """A map over the deciders due now (of `role`, if given), each decided by the
+    agent of this moment (`agent`, a switching spec resolved per moment by due)."""
+    sides = agent.split(">", 1)[0], agent.split(">", 1)[1].rsplit("@", 1)[0] if ">" in agent else agent
+    models = [s.split(":", 1)[1] for s in sides if s.startswith("ollama:")]
+    if models and len(models) < 2:
+        raise ValueError(f"agent {agent!r}: switching between a scripted and a model agent within one world "
+                         "is not supported yet")
+    if models and len(set(models)) > 1:
+        raise ValueError(f"agent {agent!r}: switching between two models within one world is not supported yet")
+    if models:
+        return gz.map(lambda item: model_decision(item, models[0], options, scenario), due(previous, role, agent),
+                      name=name)
+    return gz.map(lambda item: decide(item, scenario), due(previous, role, agent), name=name)
 
 
 def course(previous, agent, options=None, scenario=DEFAULT):

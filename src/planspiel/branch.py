@@ -1,30 +1,34 @@
 #!/usr/bin/env python3
 """
-Counterfactual branches through Gleitzeit - from one recorded decision of a run,
-alternative courses as new runs. The original run is not touched.
+Branches and runs through Gleitzeit - Planspiel adds no branching of its own.
 
-    python branch.py                       # an original run (mri_now, seed 7), then branches after decision 2
-    python branch.py --of <workflow-id> --after 2 --policies mri_now mri_12h no_mri
+A counterfactual branch is a Gleitzeit replay of the original run with a
+changed definition: the agent "A>B@k" (A for decision moments 1..k, B from
+k+1 on). Every decision's input carries only the agent of its moment
+(workflow.due), so decisions 1..k have the original's input and Gleitzeit
+reuses them; from k+1 on the replay decides anew. Gleitzeit links the runs
+(get_lineage) and compares them (diff_runs).
 
-1. The checkpoint: the state after decision k - the result of the original's
-   task `advance#k`, read through the API (live or archived run).
-2. One new run per alternative policy, starting from that state (`encounter_from`);
-   its lineage - original run, decision, checkpoint hash - is an input of the run
-   (`lineage` task), so it is in the branch's record.
-3. Checks: the original's history verifies and its checkpoint is unchanged
-   after the branches; each branch starts from the same hash; exact playback
-   of each branch from the checkpoint (no agent) ends in its final hash.
-4. The comparison: outcomes per branch, and the first decision where they differ.
+    python -m planspiel.branch                  # an original (mri_now, seed 7), branches after decision 2
+    python -m planspiel.branch --seed 3 --after 4 --policies mri_12h no_mri
 
-Common random numbers: the disease course draws from keyed streams whose
-counters are in the state - the branches see the same course until their
-decisions make it differ.
+    replay(of, definition) -> Run               a replay, waited for, with its results
+    reused(run, "advance") -> n                 how many decisions Gleitzeit reused
+
+encounter_from: a world continued from a state in a new run - only for a
+world longer than a run may be (Gleitzeit's loop and commit limits: a
+workaround until they are lifted, see CLAUDE.md), recorded with its lineage.
+
+Common random numbers: the course draws from keyed streams whose counters are
+in the state - a branch sees the same course until its decisions make it differ.
 """
 import argparse
 import asyncio
 import json
 import os
 import sys
+
+from typing import Dict
 
 import gleitzeit as gz
 from gleitzeit.client import GleitzeitClient
@@ -36,10 +40,9 @@ API = os.environ.get("GLEITZEIT_API_URL", "http://localhost:8000")
 
 
 @gz.task(timeout=60)
-def lineage(branch_of, after_decision, checkpoint_hash, policy, kind="branch"):
-    """Where this run comes from - recorded as a task of the run. kind: "branch"
-    (another course from a decision) or "continuation" (the same world, on
-    after the previous run's loop limit)."""
+def lineage(branch_of, after_decision, checkpoint_hash, policy, kind="continuation"):
+    """Where this run comes from - recorded as a task of the run: the same world,
+    on after the previous run's loop limit (a branch is a Gleitzeit replay)."""
     return {"kind": kind, "branch_of": branch_of, "after_decision": after_decision,
             "checkpoint_hash": checkpoint_hash, "policy": policy}
 
@@ -58,7 +61,7 @@ def resume(checkpoint, origin, scenario="spondylodiscitis"):
 
 
 @gz.workflow
-def encounter_from(checkpoint, policy, branch_of, after_decision, checkpoint_hash, kind="branch", options=None,
+def encounter_from(checkpoint, policy, branch_of, after_decision, checkpoint_hash, kind="continuation", options=None,
                    max_moments=90, scenario=DEFAULT):
     origin = lineage(branch_of, after_decision, checkpoint_hash, policy, kind)
     start = resume(checkpoint, origin, scenario)
@@ -108,60 +111,70 @@ def records_of(results):
     return out
 
 
+async def replay(of: str, definition: Dict, timeout: int = 3600) -> gz.Run:
+    """A Gleitzeit replay of run `of` with `definition`, waited for, as a Run
+    with its tasks (each says whether it was reused: `reused_from`) and results.
+    (Gleitzeit has no Workflow.replay returning a Run yet - on its list.)"""
+    async with GleitzeitClient(API) as c:
+        plan = await c.replay_workflow(of, workflow=definition)
+        wid = plan["workflow_id"]
+        try:
+            status = (await c.wait_for_workflow(wid, timeout=timeout)).status
+        except TimeoutError:
+            status = "timeout"
+        tasks, results = {}, {}
+        for t in await c.get_workflow_tasks(wid):
+            t = t if isinstance(t, dict) else t.__dict__
+            tasks[t["name"]] = t
+            if t.get("status") == "completed":
+                results[t["name"]] = await c.get_task_result(t["task_id"], wid)
+    run = gz.Run(wid, status, tasks, results)
+    run.plan = plan
+    return run
+
+
+def reused_calls(run: gz.Run) -> int:
+    """How many agent decisions Gleitzeit reused: model calls (agent#k[i]), or -
+    where no model was asked - scripted decisions (decide#k[i], decide_<role>#k[i])."""
+    import re
+    model = [n for n in run.tasks if re.match(r"^agent#\d+\[\d+\]$", n)]
+    names = model or [n for n in run.tasks if re.match(r"^decide(_\w+)?#\d+\[\d+\]$", n)]
+    return sum(1 for n in names if run.tasks[n].get("reused_from"))
+
+
+def reused(run: gz.Run, prefix: str) -> int:
+    """How many of the run's tasks named prefix#... Gleitzeit reused from another run."""
+    return sum(1 for name, t in run.tasks.items() if name.startswith(prefix + "#") and t.get("reused_from"))
+
+
 if __name__ == "__main__":
     from planspiel import core
     from planspiel.scenarios import spondylodiscitis as engine, subjects
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--of", help="the original run (default: run one now)")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--policy", default="mri_now", help="the original's policy")
     parser.add_argument("--after", type=int, default=2, help="branch after this decision")
-    parser.add_argument("--policies", nargs="+", default=["mri_now", "mri_12h", "no_mri"])
+    parser.add_argument("--policies", nargs="+", default=["mri_12h", "no_mri"])
     args = parser.parse_args()
 
-    original = args.of
-    if not original:
-        run = encounter.run(args.seed, args.policy, timeout=600)
-        assert run.status == "completed", run.status
-        original = run.workflow_id
-    before = asyncio.run(task_results(original))
-    history_before = asyncio.run(history(original))
-    checkpoint = before[f"advance#{args.after}"]["state"]
-    checkpoint_hash = core.digest(checkpoint)
-    assert before[f"advance#{args.after}"]["record"]["resulting_state_hash"] == checkpoint_hash
-
-    branches = {}
+    original = encounter.run(args.seed, args.policy, None, None, None, None, 90, "spondylodiscitis", None, timeout=600)
+    assert original.ok, original.status
+    out = {"original": original.workflow_id, "branched_after_decision": args.after, "branches": {}}
     for policy in args.policies:
-        r = encounter_from.run(checkpoint, policy, original, args.after, checkpoint_hash, timeout=600)
-        assert r.status == "completed", (policy, r.status)
-        results = asyncio.run(task_results(r.workflow_id))
-        records = records_of(results)
-        final = r.result["state"]
-        replayed = core.playback(checkpoint, records, engine)
-        branches[policy] = {
-            "run": r.workflow_id,
-            "lineage": results["lineage"],
-            "starts_from_checkpoint": results["resume"]["origin"] == checkpoint_hash
-            and records[0]["previous_state_hash"] == checkpoint_hash,
-            "playback_matches": core.digest(replayed) == core.digest(final),
-            "actions": [" ".join(f"{p}:{a['action']}" for p, a in sorted(rec["applied_actions"].items()))
-                        for rec in records],
-            "outcomes": {pid: engine.outcome(final, pid) for pid in subjects(engine, final)},
-        }
+        definition = encounter.to_dict(args.seed, f"{args.policy}>{policy}@{args.after}", None, None, None, None, 90,
+                                       "spondylodiscitis", None)
+        run = asyncio.run(replay(original.workflow_id, definition))
+        final = run.results[max((n for n in run.results if n.startswith("advance#")),
+                                key=lambda n: int(n.split("#")[1]))]["state"]
+        out["branches"][policy] = {
+            "run": run.workflow_id, "status": run.status,
+            "decisions_reused": reused(run, "advance"),
+            "outcomes": {pid: engine.outcome(final, pid) for pid in subjects(engine, final)}}
 
-    after = asyncio.run(task_results(original))
-    history_after = asyncio.run(history(original))
-    untouched = (after == before and history_after == history_before and history_after["verified"])
-
-    # where the branches part: the first decision index with different actions
-    seqs = [b["actions"] for b in branches.values()]
-    first_difference = next((i + 1 for i in range(min(map(len, seqs))) if len({s[i] for s in seqs}) > 1), None)
-
-    print(json.dumps({
-        "original": original, "branched_after_decision": args.after, "checkpoint_hash": checkpoint_hash,
-        "original_untouched": untouched, "original_history": history_after,
-        "first_differing_decision_after_checkpoint": first_difference,
-        "branches": {p: {k: v for k, v in b.items() if k != "actions"} | {"actions": b["actions"][:5]}
-                     for p, b in branches.items()},
-    }, indent=1))
+    async def links():
+        async with GleitzeitClient(API) as c:
+            return await c.get_lineage(original.workflow_id)
+    out["lineage_replays"] = [r.get("workflow_id", r) if isinstance(r, dict) else r
+                              for r in asyncio.run(links()).get("replays", [])]
+    print(json.dumps(out, indent=1))

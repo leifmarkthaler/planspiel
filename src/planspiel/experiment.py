@@ -27,15 +27,16 @@ reaches max_moments). The experiments:
 
   E1 exact playback        every run: the kernel re-executes its recorded actions
                            from its start state - every step's hash must match
-  E2 branch vs. full rerun per original, depth k, alternative B: a branch from the
-                           checkpoint after decision k (Gleitzeit) and a full rerun
-                           from the start with "A>B@k" must end in the same state;
-                           the same policy must end in the original's state
+  E2 branch vs. full rerun per original, depth k, alternative B: the branch is a Gleitzeit
+                           replay of the original with the agent "A>B@k" - it must share
+                           decisions 1..k with the original, Gleitzeit must have reused
+                           them, and it must end where a fresh full run of "A>B@k" ends;
+                           with B = A it must end in the original's state
   E3 isolation             the original's records and verified history are the
                            same before and after its branches
-  E4 efficiency            per method (full rerun, checkpoint branch, playback):
-                           wall time, decision moments executed, agent calls,
-                           recorded bytes
+  E4 efficiency            per method (full rerun, replay branch, playback): wall
+                           time, decision moments and agent calls actually run (a
+                           replay's reused ones not counted), recorded bytes
   E5 invariants            every run: the scenario's invariants(final) hold (spondylo-
                            discitis: never more scans than scanners at a time, a
                            scanner's slots a full slot apart); how often patients
@@ -212,9 +213,9 @@ def world_id(cfg: Dict, agent: str, axes: Dict) -> str:
 
 class Runner:
     def __init__(self, exp: Experiment):
-        from .branch import encounter_from
+        from .branch import encounter_from, replay
         from .workflow import encounter
-        self.exp, self.encounter, self.encounter_from = exp, encounter, encounter_from
+        self.exp, self.encounter, self.encounter_from, self.replay = exp, encounter, encounter_from, replay
         self.engine = exp.engine()
         self.gate = asyncio.Semaphore(exp.concurrency)
         self.rows: List[Dict] = []
@@ -233,6 +234,21 @@ class Runner:
             i += 1
         return out
 
+    async def _follow(self, run, agent, wall):
+        """A run and - while its world goes on past the run's loop limit - its
+        continuation runs: (runs, steps, wall)."""
+        e = self.exp
+        runs, steps, walls = [run], self._steps(run), [wall]
+        while run.ok and steps and not steps[-1]["done"]:
+            state = steps[-1]["state"]
+            run, wall = await self._submit(self.encounter_from, state, agent, run.workflow_id,
+                                           state["decisions"], core.digest(state), "continuation", e.options,
+                                           e.max_moments, e.scenario)
+            runs.append(run)
+            walls.append(wall)
+            steps += self._steps(run)
+        return runs, steps, sum(walls)
+
     async def world(self, cfg: Dict, agent: str) -> Dict:
         """An original world - one Gleitzeit run, continued while its loop
         reaches max_moments before the world ends."""
@@ -240,29 +256,31 @@ class Runner:
         run, wall = await self._submit(self.encounter, cfg["seed"], e.cast_of(agent), None, None, None, e.options,
                                        e.max_moments, e.scenario, world_of(cfg))
         start = run.results["admit"]["state"]
-        runs, steps, walls = [run], self._steps(run), [wall]
-        while run.ok and steps and not steps[-1]["done"]:
-            state = steps[-1]["state"]
-            run, wall = await self._submit(self.encounter_from, state, e.cast_of(agent), run.workflow_id,
-                                           state["decisions"],
-                                           core.digest(state), "continuation", e.options, e.max_moments,
-                                           e.scenario)
-            runs.append(run)
-            walls.append(wall)
-            steps += self._steps(run)
-        return self._record(world_id(cfg, agent, self.engine.WORLD), cfg, agent, "original", runs, start, steps,
-                            sum(walls))
+        runs, steps, wall = await self._follow(run, e.cast_of(agent), wall)
+        row = self._record(world_id(cfg, agent, self.engine.WORLD), cfg, agent, "original", runs, start, steps, wall)
+        row["first_run_moments"] = len(self._steps(runs[0]))
+        return row
 
     async def branch(self, original: Dict, k: int, alt: str) -> Dict:
-        """From the original's state after decision k, policy `alt` - a new run."""
-        e = self.exp
-        checkpoint = original["steps"][k - 1]["state"]
-        run, wall = await self._submit(self.encounter_from, checkpoint, e.cast_of(alt), original["runs"][0], k,
-                                       core.digest(checkpoint), "branch", e.options, e.max_moments, e.scenario)
-        steps = self._steps(run)
-        rec = self._record(f"{original['id']}/k{k}-{alt}", original["config"], alt, "checkpoint_branch", [run],
-                           checkpoint, steps, wall)
-        rec.update(parent=original["id"], after_decision=k)
+        """The counterfactual "original's agent up to k, then `alt`" as a Gleitzeit
+        replay of the original's first run with that agent: decisions 1..k are
+        reused (same input), from k+1 on it decides anew."""
+        from .branch import reused, reused_calls
+        e, cfg = self.exp, original["config"]
+        spec = f"{original['agent']}>{alt}@{k}"
+        definition = self.encounter.to_dict(cfg["seed"], e.cast_of(spec), None, None, None, e.options,
+                                            e.max_moments, e.scenario, world_of(cfg))
+        async with self.gate:
+            t0 = time.perf_counter()
+            run = await self.replay(original["runs"][0], definition)
+            wall = time.perf_counter() - t0
+        runs, steps, wall = await self._follow(run, e.cast_of(spec), wall)
+        rec = self._record(f"{original['id']}/k{k}-{alt}", cfg, alt, "replay_branch", runs, original["start"],
+                           steps, wall)
+        rec.update(parent=original["id"], after_decision=k, replay_of=original["runs"][0],
+                   reused_moments=reused(run, "advance"))
+        rec["executed_moments"] = rec["moments"] - rec["reused_moments"]
+        rec["executed_agent_calls"] = rec["agent_calls"] - reused_calls(run)
         return rec
 
     async def full_rerun(self, original: Dict, k: int, alt: str) -> Dict:
@@ -284,6 +302,8 @@ class Runner:
                "ok": all(r.ok for r in runs) and bool(steps) and final["done"],
                "start_hash": core.digest(start), "final_hash": core.digest(final),
                "moments": len(records), "agent_calls": sum(len(r["decided"]) for r in records),
+               "executed_moments": len(records),           # a replay: without those Gleitzeit reused
+               "executed_agent_calls": sum(len(r["decided"]) for r in records),
                "recorded_bytes": len(core.canonical(records)) + sum(len(core.canonical(s["state"])) for s in steps),
                "wall_s": round(wall, 3),
                "start": start, "steps": steps}
@@ -384,7 +404,10 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     for o in to_branch:
         n = o["moments"]
         # the requested depth (the efficiency table groups by it); k: the decision moment it lands on
-        depths = {d: max(1, min(n - 1, round(d * n))) for d in b.depths} if n > 1 else {}
+        # a branch replays the original's first run: k within it (a world longer than one run
+        # branches within its first run - Gleitzeit's run size, see CLAUDE.md)
+        top = min(n - 1, o.get("first_run_moments", n))
+        depths = {d: max(1, min(top, round(d * n))) for d in b.depths} if top >= 1 else {}
         for d, k in depths.items():
             for alt in [o["agent"]] + [a for a in b.alternatives if a != o["agent"]]:
                 jobs.append((o, k, alt, d))
@@ -403,15 +426,19 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
         check("runs completed (world ended, every Gleitzeit run succeeded)",
               [None if r["ok"] else f"{r['id']}: {r['statuses']}" for r in rows]),
         check("E1 exact playback", [playback_check(r, engine) for r in rows]),
-        check("E2 branch = full rerun (same final state)",
+        check("E2 replay branch = fresh full run (same final state)",
               [None if p["branch"]["final_hash"] == p["full"]["final_hash"] else
-               f"{p['branch']['id']}: branch and full rerun differ" for p in pairs]),
+               f"{p['branch']['id']}: the replay and a fresh run differ" for p in pairs]),
         check("E2 same policy converges (branch = original)",
               [None if p["branch"]["final_hash"] == p["original"]["final_hash"] else
                f"{p['branch']['id']}: differs from the original" for p in pairs if p["alt"] == p["original"]["agent"]]),
-        check("E2 branch starts from the checkpoint",
-              [None if p["branch"]["start_hash"] == p["original"]["steps"][p["k"] - 1]["record"]["resulting_state_hash"]
-               else f"{p['branch']['id']}: wrong start" for p in pairs]),
+        check("E2 the branch shares decisions 1..k with the original",
+              [None if [s["record"]["resulting_state_hash"] for s in p["branch"]["steps"][:p["k"]]]
+               == [s["record"]["resulting_state_hash"] for s in p["original"]["steps"][:p["k"]]]
+               else f"{p['branch']['id']}: differs before decision {p['k']}" for p in pairs]),
+        check("E2 Gleitzeit reused decisions 1..k (not computed again)",
+              [None if p["branch"]["reused_moments"] >= p["k"]
+               else f"{p['branch']['id']}: {p['branch']['reused_moments']} of {p['k']} reused" for p in pairs]),
         check("E3 original untouched by its branches",
               [None if before[i] == after[i] and after[i][0].get("verified") else f"{i}: changed"
                for i in before]),
@@ -429,17 +456,17 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
         efficiency.append({
             "depth": depth, "n": len(sel),
             # per pair: what the branch costs relative to the full rerun (robust to load)
-            "branch_over_full": {"moments": mean([p["branch"]["moments"] / p["full"]["moments"] for p in sel]),
-                                 "agent_calls": mean([p["branch"]["agent_calls"] / max(1, p["full"]["agent_calls"])
+            "branch_over_full": {"moments": mean([p["branch"]["executed_moments"] / p["full"]["moments"] for p in sel]),
+                                 "agent_calls": mean([p["branch"]["executed_agent_calls"] / max(1, p["full"]["agent_calls"])
                                                       for p in sel]),
                                  "wall_s": mean([p["branch"]["wall_s"] / p["full"]["wall_s"] for p in sel])},
             "full_rerun": {"wall_s": mean([p["full"]["wall_s"] for p in sel]),
                            "moments": mean([p["full"]["moments"] for p in sel]),
                            "agent_calls": mean([p["full"]["agent_calls"] for p in sel]),
                            "recorded_bytes": mean([p["full"]["recorded_bytes"] for p in sel])},
-            "checkpoint_branch": {"wall_s": mean([p["branch"]["wall_s"] for p in sel]),
-                                  "moments": mean([p["branch"]["moments"] for p in sel]),
-                                  "agent_calls": mean([p["branch"]["agent_calls"] for p in sel]),
+            "replay_branch": {"wall_s": mean([p["branch"]["wall_s"] for p in sel]),
+                                  "moments": mean([p["branch"]["executed_moments"] for p in sel]),
+                                  "agent_calls": mean([p["branch"]["executed_agent_calls"] for p in sel]),
                                   "recorded_bytes": mean([p["branch"]["recorded_bytes"] for p in sel])},
             "playback": {"wall_s": mean([p["full"].get("playback_s", 0) for p in sel]),
                          "moments": mean([p["full"]["moments"] for p in sel]), "agent_calls": 0},
@@ -520,11 +547,11 @@ def markdown(s: Dict) -> str:
     lines += ["",
               "Wall times are measured under load (runs share the workers) - the ratios of decision moments",
               "and agent calls are the robust measure.", "",
-              "| Depth | n | full rerun: moments / agent calls / s | checkpoint branch: moments / agent calls / s "
+              "| Depth | n | full rerun: moments / agent calls / s | replay branch: moments run / agent calls / s "
               "| branch / full: moments, agent calls, s | playback: s |",
               "|---|---|---|---|---|---|"]
     for e in s["efficiency"]:
-        f, b, p, r = e["full_rerun"], e["checkpoint_branch"], e["playback"], e["branch_over_full"]
+        f, b, p, r = e["full_rerun"], e["replay_branch"], e["playback"], e["branch_over_full"]
         lines.append(f"| {e['depth']} | {e['n']} | {f['moments']} / {f['agent_calls']} / {f['wall_s']} | "
                      f"{b['moments']} / {b['agent_calls']} / {b['wall_s']} | "
                      f"{r['moments']}, {r['agent_calls']}, {r['wall_s']} | {p['wall_s']} |")

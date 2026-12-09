@@ -184,14 +184,21 @@ def cast(engine: ModuleType, agent) -> Dict[str, str]:
     return dict(agent)
 
 
+def effective(spec: str, decision: int) -> str:
+    """The agent that decides at decision moment `decision`: the spec itself, or
+    - a switching spec "A>B@k" - A for moments 1..k, B from k+1 on (a branch
+    after k)."""
+    if ">" not in spec:
+        return spec
+    first, rest = spec.split(">", 1)
+    then, at = rest.rsplit("@", 1)
+    return first if decision <= int(at) else then
+
+
 def resolve(engine: ModuleType, spec: str, decision: int, role: Optional[str] = None) -> Callable[[Dict], Dict]:
-    """A policy by name - or a switching one, "A>B@k": A for decision moments
-    1..k, B from k+1 on (the full-rerun counterpart of a branch after k)."""
+    """A scripted policy by name - or by a switching spec (see effective)."""
     known = policies(engine, role)
-    if ">" in spec:
-        first, rest = spec.split(">", 1)
-        then, at = rest.rsplit("@", 1)
-        return known[first] if decision <= int(at) else known[then]
+    spec = effective(spec, decision)
     if spec not in known:
         raise KeyError(f"no policy {spec!r} - scripted: {sorted(known)}")
     return known[spec]
