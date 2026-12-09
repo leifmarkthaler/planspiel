@@ -68,7 +68,7 @@ def trajectory(label: str, runs: List[Dict], start_hash: str, start_clock: int =
                               "invalid": r["invalid_actions"], "run": run["id"]})
             clock = r["clock"]
             for a in r["allocations"]:
-                mri.append({"patient": a["patient"], "ordered": h(a["ordered_at"]), "start": h(a["slot_start"]),
+                mri.append({"patient": a["patient"], "ordered": h(a["requested_at"]), "start": h(a["start"]),
                             "rank": a["rank"], "competing": a["competing"]})
     final = runs[-1]["records"][-1][1]["state"]
     return {"label": label, "runs": [r["id"] for r in runs], "start_hash": start_hash,
@@ -128,7 +128,7 @@ def add_run(g: Graph, run: Dict, kind: str, scenario: str, agent: str):
             g.edge(did, eid, "PROCESSED")
         for a in r["allocations"]:
             aid = g.node(f"allocation:{run['id']}:{n}:{a['patient']}", "Allocation", resource="MRI",
-                         patient=a["patient"], slot_start_h=h(a["slot_start"]), rank=a["rank"],
+                         patient=a["patient"], slot_start_h=h(a["start"]), rank=a["rank"],
                          competing=a["competing"], rule=a["rule"])
             g.edge(did, aid, "ALLOCATED")
         for i, pid in enumerate(pending_by_round.get(n, [])):

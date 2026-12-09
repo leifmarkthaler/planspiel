@@ -154,7 +154,7 @@ def test_two_patients_ordering_at_once_get_slots_by_the_rule_and_it_is_recorded(
     state, _, record = core.step(state, {"p1": {"action": "order_mri"}, "p2": {"action": "order_mri"}}, engine)
     alloc = {a["patient"]: a for a in record["allocations"]}
     assert alloc["p2"]["rank"] == 1 and alloc["p1"]["rank"] == 2                # urgency first
-    assert alloc["p1"]["slot_start"] - alloc["p2"]["slot_start"] == 3 * 60      # the next slot
+    assert alloc["p1"]["start"] - alloc["p2"]["start"] == 3 * 60      # the next slot
     assert all(a["competing"] == 2 and a["rule"] == engine.ALLOCATION_RULE for a in alloc.values())
 
 
@@ -274,7 +274,7 @@ def test_more_scanners_never_mean_longer_waits(seed):
         state = engine.initial_state(seed, patients=3, spacing_min=0, mri_units=units)
         final, records = core.run(state, POLICIES["mri_now"], engine)
         _scanner_invariants(final)
-        waits.append(sum(a["slot_start"] - a["ordered_at"] for r in records for a in r["allocations"]))
+        waits.append(sum(a["start"] - a["requested_at"] for r in records for a in r["allocations"]))
     assert waits[0] >= waits[1] >= waits[2]
     assert waits[2] == 0                        # three scanners, three patients: nobody waits
 

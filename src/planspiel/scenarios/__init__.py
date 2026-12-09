@@ -88,18 +88,9 @@ def contract(engine: ModuleType) -> List[str]:
 
 
 def booking_problems(resource: Dict, slot_min: int, what: str = "scanner") -> List[str]:
-    """A slotted resource ({next_free: [per unit], bookings: [{unit, start}]}):
-    never two bookings of a unit within a slot, never more at once than units."""
-    from collections import Counter
-    out = []
-    units = len(resource["next_free"])
-    for unit in range(units):
-        starts = sorted(b["start"] for b in resource["bookings"] if b["unit"] == unit)
-        if any(b - a < slot_min for a, b in zip(starts, starts[1:])):
-            out.append(f"{what} {unit} booked twice within a slot")
-    if max(Counter(b["start"] for b in resource["bookings"]).values(), default=0) > units:
-        out.append(f"more bookings at one time than {what}s")
-    return out
+    """A pool of fixed slots checked (resources.problems)."""
+    from ..resources import problems
+    return problems(resource, slot_min, what)
 
 
 def policies(engine: ModuleType) -> Dict[str, Callable[[Dict], Dict]]:

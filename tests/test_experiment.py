@@ -110,7 +110,7 @@ def test_a_broken_invariant_is_reported():
     row = _world(engine, 5, POLICIES["mri_now"], patients=2, spacing_min=0)
     bookings = row["steps"][-1]["state"]["resources"]["mri"]["bookings"]
     bookings.append(dict(bookings[0]))                             # a second scan in the same slot
-    assert "booked twice within a slot" in invariants_check(row, engine)
+    assert "booked twice at once" in invariants_check(row, engine)
 
 
 @pytest.mark.parametrize("bad", [{"agents": ["guess"]}, {"agents": []},

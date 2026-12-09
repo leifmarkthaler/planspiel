@@ -24,7 +24,7 @@ import copy
 import sys
 from typing import Dict, List, Optional, Tuple
 
-from .. import core
+from .. import core, resources
 
 SCENARIO = {
     "name": "suspected cauda equina syndrome (tutorial example)",
@@ -77,8 +77,8 @@ def redundant(world: Dict) -> bool:
 
 
 def invariants(final: Dict) -> List[str]:
-    from . import booking_problems
-    return booking_problems(final["resources"]["mri"], int(final["scenario"]["mri"]["slot_every_h"] * 60))
+    return resources.problems(final["resources"]["mri"], int(final["scenario"]["mri"]["slot_every_h"] * 60),
+                              "scanner")
 
 
 def timeline(state: Dict, pid: str) -> List[Dict]:
@@ -102,8 +102,7 @@ def initial_state(seed: int, patients: int = 1, spacing_min: int = 30, mri_units
     if mri_units:
         sc["mri"]["units"] = mri_units
     state = core.new_state(seed, sc, sc["horizon_h"] * 60)
-    state["resources"]["mri"] = {"next_free": [int(sc["mri"]["first_free_h"] * 60)] * sc["mri"]["units"],
-                                 "bookings": []}
+    state["resources"]["mri"] = resources.pool(sc["mri"]["units"], int(sc["mri"]["first_free_h"] * 60))
     for i, at in enumerate(sc["arrivals_min"]):
         pid = f"p{i + 1}"
         ces = core.draw(state, f"init:{pid}") < sc["prevalence"]
@@ -182,19 +181,11 @@ def apply(state: Dict, actions: Dict[str, Dict]) -> None:
 
 
 def _allocate_mri(state: Dict, requests) -> None:
-    mri, sc, now = state["resources"]["mri"], state["scenario"]["mri"], state["clock"]
+    sc = state["scenario"]["mri"]
     ordered = sorted(requests, key=lambda pid: (not _numb(state["patients"][pid]), pid))
-    allocations = []
-    for rank, pid in enumerate(ordered, 1):
-        unit = min(range(len(mri["next_free"])), key=lambda u: (mri["next_free"][u], u))
-        start = max(mri["next_free"][unit], now)
-        mri["next_free"][unit] = start + sc["slot_every_h"] * 60
-        mri["bookings"].append({"patient": pid, "unit": unit, "start": start})
-        core.schedule(state, start + sc["scan_min"] + sc["report_min"], "mri_result", patient=pid)
-        allocations.append({"resource": "mri", "patient": pid, "unit": unit, "start": start, "rank": rank,
-                            "competing": len(ordered), "rule": ALLOCATION_RULE})
-    if allocations:
-        mri["last_allocations"] = allocations      # the kernel moves them into the step's record
+    for a in resources.allocate(state, "mri", ordered, ALLOCATION_RULE, sc["slot_every_h"] * 60,
+                                choose="longest_idle"):
+        core.schedule(state, a["start"] + sc["scan_min"] + sc["report_min"], "mri_result", patient=a["patient"])
 
 
 # ---------------------------------------------------------------- events

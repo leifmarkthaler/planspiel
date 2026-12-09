@@ -29,7 +29,7 @@ or at the horizon (72 h).
 import copy
 from typing import Dict, List, Optional, Tuple
 
-from .. import core
+from .. import core, resources
 
 SCENARIO = {
     "name": "lumbar spondylodiscitis with epidural abscess",
@@ -86,8 +86,8 @@ def redundant(world: Dict) -> bool:
 def invariants(final: Dict) -> List[str]:
     """The scanner rules: a unit's slots a full slot apart, never more scans
     at a time than scanners."""
-    from . import booking_problems
-    return booking_problems(final["resources"]["mri"], int(final["scenario"]["mri"]["slot_every_h"] * 60))
+    return resources.problems(final["resources"]["mri"], int(final["scenario"]["mri"]["slot_every_h"] * 60),
+                              "scanner")
 
 
 def timeline(state: Dict, pid: str) -> List[Dict]:
@@ -132,8 +132,7 @@ def initial_state(seed: int, scenario: Optional[Dict] = None, patients: Optional
         "done": False,
         "end": None,
         "patients": {},
-        "resources": {"mri": {"next_free": [int(sc["mri"]["first_free_h"] * 60)] * sc["mri"]["units"],
-                              "bookings": []}},
+        "resources": {"mri": resources.pool(sc["mri"]["units"], int(sc["mri"]["first_free_h"] * 60))},
     }
     for i, at in enumerate(sc["arrivals_min"]):
         pid = f"p{i + 1}"
@@ -268,23 +267,17 @@ def _reassess(state: Dict, pid: str, hours: float) -> None:
 def _allocate_mri(state: Dict, pids: List[str]) -> None:
     """The hospital decides: the next free slot on any scanner (the earliest,
     then the lowest unit number), patients in the order of the rule."""
-    sc, now, mri = state["scenario"], state["clock"], state["resources"]["mri"]
+    sc, now = state["scenario"], state["clock"]
     ranked = sorted(pids, key=lambda pid: (-state["patients"][pid]["hidden"]["neuro_grade"], pid))
-    allocations = []
-    for rank, pid in enumerate(ranked):
-        p = state["patients"][pid]
-        p["orders"].append({"what": "mri", "at": now, "status": "ordered"})
-        unit = min(range(len(mri["next_free"])), key=lambda u: (max(now, mri["next_free"][u]), u))
-        start = max(now, mri["next_free"][unit])
-        mri["bookings"].append({"patient": pid, "start": start, "unit": unit})
-        mri["next_free"][unit] = start + int(sc["mri"]["slot_every_h"] * 60)
-        allocations.append({"patient": pid, "ordered_at": now, "slot_start": start, "unit": unit, "rank": rank + 1,
-                            "competing": len(ranked), "units": len(mri["next_free"]), "rule": ALLOCATION_RULE})
+    for pid in ranked:
+        state["patients"][pid]["orders"].append({"what": "mri", "at": now, "status": "ordered"})
+    for a in resources.allocate(state, "mri", ranked, ALLOCATION_RULE, int(sc["mri"]["slot_every_h"] * 60),
+                                choose="earliest_available"):
+        pid, start = a["patient"], a["start"]
         core.schedule(state, start, "mri_scan", priority=3, patient=pid)
         report = start + sc["mri"]["scan_min"] + sc["mri"]["report_min"]
         core.schedule(state, report, "mri_report", priority=3, patient=pid)
         core.schedule(state, report, "decision", priority=9, patient=pid, reason="MRI report released")
-    mri["last_allocations"] = allocations     # moved into the step's record
 
 
 # ---------------------------------------------------------------- events

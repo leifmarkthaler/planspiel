@@ -151,8 +151,7 @@ def initial_state(seed, patients=1, spacing_min=30, mri_units=None, scenario=Non
     if mri_units:
         sc["mri"]["units"] = mri_units
     state = core.new_state(seed, sc, sc["horizon_h"] * 60)        # the fields every world has
-    state["resources"]["mri"] = {"next_free": [int(sc["mri"]["first_free_h"] * 60)] * sc["mri"]["units"],
-                                 "bookings": []}
+    state["resources"]["mri"] = resources.pool(sc["mri"]["units"], int(sc["mri"]["first_free_h"] * 60))
     for i, at in enumerate(sc["arrivals_min"]):
         pid = f"p{i + 1}"
         ces = core.draw(state, f"init:{pid}") < sc["prevalence"]
@@ -258,18 +257,23 @@ never by who answered first:**
 ALLOCATION_RULE = "earliest free scanner; at one moment: reported saddle numbness first, then patient id"
 
 def _allocate_mri(state, requests):
+    sc = state["scenario"]["mri"]
     ordered = sorted(requests, key=lambda pid: (not _numb(state["patients"][pid]), pid))
-    for rank, pid in enumerate(ordered, 1):
-        ...
-        allocations.append({"resource": "mri", "patient": pid, "unit": unit, "start": start,
-                            "rank": rank, "competing": len(ordered), "rule": ALLOCATION_RULE})
-    if allocations:
-        mri["last_allocations"] = allocations       # the kernel moves them into the step's record
+    for a in resources.allocate(state, "mri", ordered, ALLOCATION_RULE, sc["slot_every_h"] * 60,
+                                choose="longest_idle"):
+        core.schedule(state, a["start"] + sc["scan_min"] + sc["report_min"], "mri_result", patient=a["patient"])
 ```
 
 The rule uses only what is observable (a reported symptom), not the hidden
-truth. `last_allocations` under any resource is taken out of the state before
-it is hashed and becomes the record's `allocations`.
+truth. The scenario decides the **order** of the requests; the pool
+(`planspiel.resources`) decides the **unit** by a stated choice -
+`"earliest_available"`, `"longest_idle"` or a function (the nearest
+ambulance) - and books it, for a fixed slot or for a duration per booking
+(`resources.pool(units, variable=True)`, e.g. a mission that lasts by its
+travel time). Every allocation goes into the step's record (`allocations`:
+unit, requested, start, until, rank, competing, rule), not into the state.
+`resources.problems(pool, slot)` checks a pool's invariants for
+`invariants()`.
 
 ### What the agent sees, and the end
 
@@ -471,7 +475,7 @@ def timeline(state, pid): ...  # optional: what happened to a patient, for pages
 Kinds: `time`, `grade`, `count`, `flag`, `category`, `truth` (the hidden
 state, reported as prevalence) and `label` (not reported). `METRICS` must
 cover `outcome()` exactly - a test checks it, so a new outcome field cannot
-go unreported. `scenarios.booking_problems` checks a slotted resource
+go unreported. `resources.problems` checks a pool (fixed slots or variable bookings)
 (scanners) for `invariants`.
 
 An experiment names its scenario and gives values for its axes; an axis left
@@ -613,7 +617,7 @@ Scripted policies are the module's `POLICIES`, or those of a module
 - [ ] `HIDDEN_KEYS` lists the hidden keys.
 - [ ] Tests and scores overlap between diagnoses where they should; every intended revelation is in `REVEALING` with its reason.
 - [ ] Invalid actions categorised; nothing guessed.
-- [ ] Shared resources allocated by a stated rule on observable information, recorded via `last_allocations`.
+- [ ] Shared resources through `planspiel.resources`: the order by a stated rule on observable information, the unit by a stated choice.
 - [ ] Obsolete events ignored (tokens).
 - [ ] `outcome` reports what an evaluation needs.
 - [ ] `python -m planspiel.checks <scenario>` passes for every world shape you will run.
