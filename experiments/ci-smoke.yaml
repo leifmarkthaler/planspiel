@@ -1,11 +1,13 @@
 # CI: spondylodiscitis through the whole batch pipeline (E1-E5, archive,
-# verification with replay) - small enough for every push; not a result.
+# verification with replay) - the smallest experiment that exercises every
+# check: two patients arriving together (they compete for the MRI), one
+# branch depth. A proof that the pipeline works, not a result.
 name: ci-smoke
 scenario: spondylodiscitis
-seeds: [0, 1]
+seeds: [0]
 worlds:
-  patients: [1, 2]
-  spacing_min: [30, 0]
+  patients: [2]
+  spacing_min: [0]
 agents: [mri_now, no_mri]
 branching:
   of_agents: [mri_now]

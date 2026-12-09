@@ -1,0 +1,14 @@
+# CI: cauda equina through the whole batch pipeline - as ci-smoke.yaml.
+name: ci-cauda
+scenario: cauda_equina
+seeds: [0, 1]
+worlds:
+  patients: [2]
+  spacing_min: [0]
+agents: [scan_first, mri_all]
+branching:
+  of_agents: [scan_first]
+  depths: [0.5]
+  alternatives: [mri_all]
+concurrency: 8
+max_moments: 90
