@@ -10,3 +10,6 @@ experiments/out/
 
 # design working space (drafts, reviews, plans) - not shipped
 docs/design/
+
+# private to-do list - not shipped
+TODO.md
