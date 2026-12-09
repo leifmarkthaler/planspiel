@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="480" viewBox="0 0 1000 480" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="1000" height="480" fill="#fcfcfb"/>
+<text x="24" y="32" font-size="17" font-weight="600" fill="#1a1a19">One synthetic patient, three policies - lumbar spondylodiscitis with epidural abscess</text>
+<text x="24" y="52" font-size="12" fill="#6b6a63">Planspiel, scenario spondylodiscitis, seed 7, 72 h - labs and antibiotics at 0.8 h in all three; synthetic data, placeholder clinical model, no clinical evidence</text>
+<line x1="150.0" y1="80" x2="150.0" y2="410" stroke="#e4e3dd" stroke-width="1"/>
+<text x="150.0" y="428" text-anchor="middle" font-size="11" fill="#6b6a63">0 h</text>
+<line x1="253.3" y1="80" x2="253.3" y2="410" stroke="#e4e3dd" stroke-width="1"/>
+<text x="253.3" y="428" text-anchor="middle" font-size="11" fill="#6b6a63">12 h</text>
+<line x1="356.7" y1="80" x2="356.7" y2="410" stroke="#e4e3dd" stroke-width="1"/>
+<text x="356.7" y="428" text-anchor="middle" font-size="11" fill="#6b6a63">24 h</text>
+<line x1="460.0" y1="80" x2="460.0" y2="410" stroke="#e4e3dd" stroke-width="1"/>
+<text x="460.0" y="428" text-anchor="middle" font-size="11" fill="#6b6a63">36 h</text>
+<line x1="563.3" y1="80" x2="563.3" y2="410" stroke="#e4e3dd" stroke-width="1"/>
+<text x="563.3" y="428" text-anchor="middle" font-size="11" fill="#6b6a63">48 h</text>
+<line x1="666.7" y1="80" x2="666.7" y2="410" stroke="#e4e3dd" stroke-width="1"/>
+<text x="666.7" y="428" text-anchor="middle" font-size="11" fill="#6b6a63">60 h</text>
+<line x1="770.0" y1="80" x2="770.0" y2="410" stroke="#e4e3dd" stroke-width="1"/>
+<text x="770.0" y="428" text-anchor="middle" font-size="11" fill="#6b6a63">72 h</text>
+<text x="24" y="139" font-size="13" font-weight="600" fill="#1a1a19">MRI at once</text>
+<line x1="150.0" y1="135" x2="770.0" y2="135" stroke="#e4e3dd" stroke-width="2"/>
+<line x1="150.0" y1="135" x2="225.3" y2="135" stroke="#6b6a63" stroke-width="2"/>
+<circle cx="150.0" cy="135" r="6" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<rect x="151.0" y="129.5" width="11" height="11" rx="2" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<polygon points="156.5,113 163.5,120 156.5,127 149.5,120" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="190.9" cy="135" r="6" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<rect x="194.0" y="129.5" width="11" height="11" rx="2" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<polygon points="199.5,113 206.5,120 199.5,127 192.5,120" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"/>
+<polygon points="225.3,128 232.3,135 225.3,142 218.3,135" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"/>
+<text x="199.5" y="106" text-anchor="middle" font-size="12" fill="#1a1a19">MRI report 5.8 h</text>
+<text x="225.3" y="159" text-anchor="middle" font-size="12" fill="#1a1a19">decompression 8.8 h</text>
+<text x="794" y="133" font-size="13" font-weight="600" fill="#1a1a19">decompressed</text>
+<text x="794" y="150" font-size="12" fill="#6b6a63">neurological grade 0 at 72 h</text>
+<text x="24" y="249" font-size="13" font-weight="600" fill="#1a1a19">MRI after 12 h</text>
+<line x1="150.0" y1="245" x2="770.0" y2="245" stroke="#e4e3dd" stroke-width="2"/>
+<line x1="150.0" y1="245" x2="294.2" y2="245" stroke="#6b6a63" stroke-width="2"/>
+<circle cx="150.0" cy="245" r="6" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<rect x="151.0" y="239.5" width="11" height="11" rx="2" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<polygon points="156.5,223 163.5,230 156.5,237 149.5,230" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="259.8" cy="245" r="6" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<rect x="262.9" y="239.5" width="11" height="11" rx="2" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<polygon points="268.4,223 275.4,230 268.4,237 261.4,230" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"/>
+<polygon points="294.2,238 301.2,245 294.2,252 287.2,245" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"/>
+<text x="268.4" y="216" text-anchor="middle" font-size="12" fill="#1a1a19">MRI report 13.8 h</text>
+<text x="294.2" y="269" text-anchor="middle" font-size="12" fill="#1a1a19">decompression 16.8 h</text>
+<text x="794" y="243" font-size="13" font-weight="600" fill="#1a1a19">decompressed</text>
+<text x="794" y="260" font-size="12" fill="#6b6a63">neurological grade 0 at 72 h</text>
+<text x="24" y="359" font-size="13" font-weight="600" fill="#1a1a19">no MRI</text>
+<line x1="150.0" y1="355" x2="770.0" y2="355" stroke="#e4e3dd" stroke-width="2"/>
+<line x1="150.0" y1="355" x2="718.3" y2="355" stroke="#6b6a63" stroke-width="2"/>
+<circle cx="150.0" cy="355" r="6" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<rect x="151.0" y="349.5" width="11" height="11" rx="2" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<polygon points="156.5,333 163.5,340 156.5,347 149.5,340" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"/>
+<polygon points="692.5,348 699.5,361 685.5,361" fill="#eda100" stroke="#fcfcfb" stroke-width="2"/>
+<polygon points="718.3,348 725.3,361 711.3,361" fill="#eda100" stroke="#fcfcfb" stroke-width="2"/>
+<text x="692.5" y="341" text-anchor="middle" font-size="12" fill="#1a1a19">deterioration grade 1 63.0 h</text>
+<text x="718.3" y="379" text-anchor="middle" font-size="12" fill="#1a1a19">deterioration grade 2 66.0 h</text>
+<text x="794" y="353" font-size="13" font-weight="600" fill="#1a1a19">not decompressed</text>
+<text x="794" y="370" font-size="12" fill="#6b6a63">neurological grade 2 at 72 h</text>
+<circle cx="150.0" cy="456" r="6" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="164" y="460" font-size="12" fill="#1a1a19">order</text>
+<rect x="304.5" y="450.5" width="11" height="11" rx="2" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<text x="324" y="460" font-size="12" fill="#1a1a19">result released</text>
+<polygon points="470.0,449 477.0,456 470.0,463 463.0,456" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"/>
+<text x="484" y="460" font-size="12" fill="#1a1a19">treatment</text>
+<polygon points="630.0,449 637.0,462 623.0,462" fill="#eda100" stroke="#fcfcfb" stroke-width="2"/>
+<text x="644" y="460" font-size="12" fill="#1a1a19">deterioration</text>
+</svg>
