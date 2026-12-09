@@ -1,5 +1,5 @@
 """
-Gleitzeit Simulator - reproducible stochastic discrete-event simulation for the
+Planspiel - reproducible stochastic discrete-event simulation for the
 evaluation of clinical AI agents.
 
 A Gleitzeit extension: worlds run, branch and are recorded as Gleitzeit runs

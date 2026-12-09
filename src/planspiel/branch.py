@@ -29,8 +29,8 @@ import sys
 import gleitzeit as gz
 from gleitzeit.client import GleitzeitClient
 
-from gleitzeit_simulator.scenarios import DEFAULT
-from gleitzeit_simulator.workflow import course, encounter
+from planspiel.scenarios import DEFAULT
+from planspiel.workflow import course, encounter
 
 API = os.environ.get("GLEITZEIT_API_URL", "http://localhost:8000")
 
@@ -47,7 +47,7 @@ def lineage(branch_of, after_decision, checkpoint_hash, policy, kind="branch"):
 @gz.task(timeout=60)
 def resume(checkpoint, origin, scenario="spondylodiscitis"):
     """The checkpoint as this run's starting point (after the lineage is recorded)."""
-    from gleitzeit_simulator.scenarios import load
+    from planspiel.scenarios import load
     engine = load(scenario)
     return {"state": checkpoint, "scenario": scenario, "record": None, "done": checkpoint["done"],
             "origin": origin["checkpoint_hash"],
@@ -101,8 +101,8 @@ def archive_runs(path, worlds, scenario=DEFAULT, note=""):
     """Write Gleitzeit runs as an archive (archive.py's format - verify.py and
     replay.py read it without Gleitzeit). worlds: [{"id", "runs": [workflow
     ids], "kind": "original" | "branch", "parent": None | {"world", "after_decision"}}]."""
-    from gleitzeit_simulator.archive import write_archive
-    from gleitzeit_simulator.scenarios import load
+    from planspiel.archive import write_archive
+    from planspiel.scenarios import load
     built = []
     for w in worlds:
         start, steps = asyncio.run(world_steps(w["runs"]))
@@ -120,8 +120,8 @@ def records_of(results):
 
 
 if __name__ == "__main__":
-    from gleitzeit_simulator import core
-    from gleitzeit_simulator.scenarios import spondylodiscitis as engine
+    from planspiel import core
+    from planspiel.scenarios import spondylodiscitis as engine
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--of", help="the original run (default: run one now)")

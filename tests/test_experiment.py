@@ -4,10 +4,10 @@ switching policies, the checks."""
 import pytest
 from pydantic import ValidationError
 
-from gleitzeit_simulator import core
-from gleitzeit_simulator.experiment import Experiment, contention_check, playback_check, wilson, world_id
-from gleitzeit_simulator.scenarios import spondylodiscitis as engine
-from gleitzeit_simulator.scenarios.spondylodiscitis_policies import POLICIES, resolve
+from planspiel import core
+from planspiel.experiment import Experiment, contention_check, playback_check, wilson, world_id
+from planspiel.scenarios import spondylodiscitis as engine
+from planspiel.scenarios.spondylodiscitis_policies import POLICIES, resolve
 
 
 def test_the_matrix():

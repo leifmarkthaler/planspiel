@@ -2,8 +2,8 @@
 """
 Check a scenario against the kernel's rules - before it runs in Gleitzeit.
 
-    python -m gleitzeit_simulator.checks cauda_equina --seeds 20
-    python -m gleitzeit_simulator.checks mylab.scenarios.sepsis --world '{"patients": 2, "spacing_min": 0}'
+    python -m planspiel.checks cauda_equina --seeds 20
+    python -m planspiel.checks mylab.scenarios.sepsis --world '{"patients": 2, "spacing_min": 0}'
 
 Kernel only (no Gleitzeit): the scripted policies drive the worlds here, as a
 test - experiments run in Gleitzeit (workflow.py, experiment.py). Checks:

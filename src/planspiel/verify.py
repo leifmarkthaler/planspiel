@@ -25,7 +25,7 @@ requires every resulting hash to match. It refuses unless the installed engine
 is the one that recorded the archive (same commit, same uncommitted changes;
 `--allow-other-engine` replays anyway and says so in `replay_engine`).
 
-Archive layout (written by gleitzeit_simulator.archive):
+Archive layout (written by planspiel.archive):
   manifest.json              format, scenario module, worlds (id, label, kind,
                              parent, start/final state hash, records file)
   states/<hex>.json          one snapshot per state, named by its SHA-256
@@ -39,7 +39,15 @@ import json
 import os
 import sys
 
-FORMAT = "gleitzeit-simulator-archive/1"
+FORMAT = "planspiel-archive/1"
+# archives written before the rename (Gleitzeit Simulator -> Planspiel, 2026-12-09)
+OLD_FORMATS = ("gleitzeit-simulator-archive/1",)
+OLD_PACKAGE = "gleitzeit_simulator."
+
+
+def scenario_module_name(name: str) -> str:
+    """The scenario module an archive names - an old archive's under the new name."""
+    return "planspiel." + name[len(OLD_PACKAGE):] if name.startswith(OLD_PACKAGE) else name
 
 
 def canonical(value) -> bytes:
@@ -62,7 +70,7 @@ def verify(archive: str, replay: bool = False, allow_other_engine: bool = False)
 
     with open(os.path.join(archive, "manifest.json")) as f:
         manifest = json.load(f)
-    if manifest.get("format") != FORMAT:
+    if manifest.get("format") not in (FORMAT,) + OLD_FORMATS:
         fail(f"unknown archive format {manifest.get('format')!r}")
 
     # snapshots: content matches name
@@ -139,8 +147,8 @@ def verify(archive: str, replay: bool = False, allow_other_engine: bool = False)
     engine_check = None
     if replay and not failures:
         import importlib
-        from gleitzeit_simulator import core
-        from gleitzeit_simulator.identity import engine_identity, same_engine
+        from planspiel import core
+        from planspiel.identity import engine_identity, same_engine
         # the replay runs the INSTALLED engine - it proves the archive only if that is the
         # engine that recorded it (same commit, same uncommitted changes)
         here = engine_identity()
@@ -161,8 +169,8 @@ def verify(archive: str, replay: bool = False, allow_other_engine: bool = False)
             replay = False
     if replay and not failures:
         import importlib
-        from gleitzeit_simulator import core
-        scenario = importlib.import_module(manifest["scenario_module"])
+        from planspiel import core
+        scenario = importlib.import_module(scenario_module_name(manifest["scenario_module"]))
         for wid, (hashes, records) in trajectories.items():
             state = states[worlds[wid]["start_state"]]
             for i, r in enumerate(records):
@@ -179,7 +187,7 @@ def verify(archive: str, replay: bool = False, allow_other_engine: bool = False)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Verify an archived Gleitzeit Simulator experiment.")
+    parser = argparse.ArgumentParser(description="Verify an archived Planspiel experiment.")
     parser.add_argument("archive")
     parser.add_argument("--replay", action="store_true", help="also re-execute every world (needs the kernel)")
     parser.add_argument("--allow-other-engine", action="store_true",

@@ -6,18 +6,18 @@ import types
 
 import pytest
 
-from gleitzeit_simulator import core
-from gleitzeit_simulator.archive import write_archive
-from gleitzeit_simulator.checks import check_scenario
-from gleitzeit_simulator.replay import diff, load_archive, replay
-from gleitzeit_simulator.scenarios import cauda_equina, load, resolve, spondylodiscitis
+from planspiel import core
+from planspiel.archive import write_archive
+from planspiel.checks import check_scenario
+from planspiel.replay import diff, load_archive, replay
+from planspiel.scenarios import cauda_equina, load, resolve, spondylodiscitis
 
 
 def test_load_by_name_and_by_module_path():
     assert load("cauda_equina") is cauda_equina
-    assert load("gleitzeit_simulator.scenarios.spondylodiscitis") is spondylodiscitis
+    assert load("planspiel.scenarios.spondylodiscitis") is spondylodiscitis
     with pytest.raises(TypeError, match="lacks"):
-        load("gleitzeit_simulator.scenarios.spondylodiscitis_policies")       # a module, not a scenario
+        load("planspiel.scenarios.spondylodiscitis_policies")       # a module, not a scenario
 
 
 def test_policies_and_switching_for_any_scenario():
@@ -100,7 +100,7 @@ def test_an_archive_can_be_inspected_by_replay(tmp_path):
         {"id": "original", "start_state": start, "steps": steps},
         {"id": "branch", "kind": "branch", "parent": {"world": "original", "after_decision": 1},
          "start_state": checkpoint, "steps": branch_steps},
-    ], "gleitzeit_simulator.scenarios.cauda_equina")
+    ], "planspiel.scenarios.cauda_equina")
     archive = load_archive(str(tmp_path))
     replayed = replay(archive, "original")
     assert [s["decision"] for s in replayed] == [1, 2, 3, 4]
@@ -124,7 +124,7 @@ def test_an_archive_can_be_inspected_by_replay(tmp_path):
 
 def test_spondylodiscitis_hashes_did_not_move():
     """The plug-in refactoring left the reference scenario's worlds byte for byte as they were."""
-    from gleitzeit_simulator.scenarios.spondylodiscitis_policies import POLICIES
+    from planspiel.scenarios.spondylodiscitis_policies import POLICIES
     final, _ = core.run(spondylodiscitis.initial_state(7, patients=2, spacing_min=0), POLICIES["mri_now"],
                         spondylodiscitis)
     assert core.digest(copy.deepcopy(final)) == REFERENCE_7_TWO_TOGETHER_MRI_NOW
@@ -180,11 +180,11 @@ def test_the_reference_scenarios_declare_what_they_reveal():
 
 def test_replay_and_verify_refuse_another_engine(tmp_path, monkeypatch):
     """A replay proves an archive only under the engine that recorded it."""
-    from gleitzeit_simulator import identity
-    from gleitzeit_simulator.verify import verify
+    from planspiel import identity
+    from planspiel.verify import verify
     start, steps = _world(cauda_equina, 176, cauda_equina.POLICIES["mri_all"], patients=2, spacing_min=0)
     write_archive(str(tmp_path), [{"id": "w", "start_state": start, "steps": steps}],
-                  "gleitzeit_simulator.scenarios.cauda_equina")
+                  "planspiel.scenarios.cauda_equina")
     assert verify(str(tmp_path), replay=True)["replay_engine"]["same"]
     other = {**identity.engine_identity(), "commit": "0" * 40}
     monkeypatch.setattr(identity, "engine_identity", lambda: other)
@@ -202,8 +202,8 @@ def test_replay_and_verify_refuse_another_engine(tmp_path, monkeypatch):
 @pytest.mark.parametrize("engine, policy", [(cauda_equina, "mri_all"), (spondylodiscitis, "mri_now")])
 def test_replay_shows_any_scenario(tmp_path, capsys, engine, policy):
     """The inspection output works for every scenario's records (their allocation fields differ)."""
-    from gleitzeit_simulator.replay import show
-    from gleitzeit_simulator.scenarios import policies
+    from planspiel.replay import show
+    from planspiel.scenarios import policies
     start, steps = _world(engine, 5, policies(engine)[policy], patients=2, spacing_min=0)
     write_archive(str(tmp_path), [{"id": "w", "start_state": start, "steps": steps}], engine.__name__)
     show(load_archive(str(tmp_path)), "w", hidden=True)

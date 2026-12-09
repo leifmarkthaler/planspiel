@@ -7,9 +7,9 @@ import time
 
 import pytest
 
-from gleitzeit_simulator import core
-from gleitzeit_simulator.scenarios import spondylodiscitis as engine
-from gleitzeit_simulator.scenarios.spondylodiscitis_policies import POLICIES
+from planspiel import core
+from planspiel.scenarios import spondylodiscitis as engine
+from planspiel.scenarios.spondylodiscitis_policies import POLICIES
 
 
 def world(policy="mri_now", seed=7, patients=1):
@@ -285,10 +285,10 @@ def test_the_kernel_does_not_import_gleitzeit():
     record its version - in a separate check)."""
     import subprocess
     import sys
-    code = ("import sys; import gleitzeit_simulator.core, gleitzeit_simulator.scenarios.spondylodiscitis, "
-            "gleitzeit_simulator.scenarios.spondylodiscitis_policies, "
-            "gleitzeit_simulator.agents, gleitzeit_simulator.verify, gleitzeit_simulator.archive, "
-            "gleitzeit_simulator.scenarios.cauda_equina, gleitzeit_simulator.checks, gleitzeit_simulator.replay; "
+    code = ("import sys; import planspiel.core, planspiel.scenarios.spondylodiscitis, "
+            "planspiel.scenarios.spondylodiscitis_policies, "
+            "planspiel.agents, planspiel.verify, planspiel.archive, "
+            "planspiel.scenarios.cauda_equina, planspiel.checks, planspiel.replay; "
             "print('gleitzeit' in sys.modules)")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
     assert out == "False"

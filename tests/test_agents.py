@@ -2,7 +2,7 @@
 
 import pytest
 
-from gleitzeit_simulator.agents import model_provenance, parse_action, scripted_provenance
+from planspiel.agents import model_provenance, parse_action, scripted_provenance
 
 
 @pytest.mark.parametrize("text, action", [

@@ -8,13 +8,13 @@ import sys
 
 import pytest
 
-from gleitzeit_simulator import core
-from gleitzeit_simulator.archive import write_archive
-from gleitzeit_simulator.scenarios import spondylodiscitis as engine
-from gleitzeit_simulator.scenarios.spondylodiscitis_policies import POLICIES
-from gleitzeit_simulator.verify import verify
+from planspiel import core
+from planspiel.archive import write_archive
+from planspiel.scenarios import spondylodiscitis as engine
+from planspiel.scenarios.spondylodiscitis_policies import POLICIES
+from planspiel.verify import verify
 
-MODULE = "gleitzeit_simulator.scenarios.spondylodiscitis"
+MODULE = "planspiel.scenarios.spondylodiscitis"
 
 
 def recorded_run(state, policy, max_steps=200):
@@ -62,7 +62,7 @@ def test_level_one_needs_nothing_but_python(archive):
                           "import sys; sys.argv = ['verify.py', '.']; "
                           "import importlib.util as u; s = u.spec_from_file_location('v', 'verify.py'); "
                           "m = u.module_from_spec(s); s.loader.exec_module(m); "
-                          "r = m.verify('.'); print(r['verified'], 'gleitzeit_simulator' in sys.modules, "
+                          "r = m.verify('.'); print(r['verified'], 'planspiel' in sys.modules, "
                           "'gleitzeit' in sys.modules)"],
                          cwd=path, capture_output=True, text=True, check=True)
     assert out.stdout.split() == ["True", "False", "False"]
@@ -135,3 +135,28 @@ def test_a_branch_claiming_another_parent_state_is_caught(archive):
     json.dump(m, open(os.path.join(path, "manifest.json"), "w"))
     result = verify(path)
     assert not result["verified"] and any("the parent's state after decision 3" in x for x in result["failures"])
+
+
+
+def test_an_archive_from_before_the_rename_still_verifies_and_replays(tmp_path):
+    """Archives written as Gleitzeit Simulator name the old format and package."""
+    import json
+    from planspiel import core
+    from planspiel.archive import write_archive
+    from planspiel.replay import load_archive, replay
+    from planspiel.scenarios import spondylodiscitis as engine
+    from planspiel.scenarios.spondylodiscitis_policies import POLICIES
+    from planspiel.verify import verify
+    start = engine.initial_state(3)
+    state, obs, steps = start, engine.observations(start), []
+    while not state["done"]:
+        state, obs, record = core.step(state, {p: POLICIES["mri_now"](o) for p, o in obs.items()}, engine)
+        steps.append((record, state))
+    write_archive(str(tmp_path), [{"id": "w", "start_state": start, "steps": steps}],
+                  "planspiel.scenarios.spondylodiscitis")
+    m = json.loads((tmp_path / "manifest.json").read_text())
+    m["format"], m["scenario_module"] = "gleitzeit-simulator-archive/1", "gleitzeit_simulator.scenarios.spondylodiscitis"
+    (tmp_path / "manifest.json").write_text(json.dumps(m))
+    result = verify(str(tmp_path), replay=True)
+    assert result["verified"] and result["checked"]["replayed_steps"] == len(steps)
+    assert len(replay(load_archive(str(tmp_path)), "w")) == len(steps)

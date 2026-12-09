@@ -2,7 +2,7 @@
 """
 Batch experiments in Gleitzeit - the runner for the pilot (P0.6).
 
-    python -m gleitzeit_simulator.experiment experiments/pilot-smoke.yaml [--out DIR]
+    python -m planspiel.experiment experiments/pilot-smoke.yaml [--out DIR]
 
 An experiment (YAML, checked by the pydantic model `Experiment` below):
 
@@ -68,7 +68,7 @@ from .scenarios import spondylodiscitis as engine
 from .scenarios.spondylodiscitis_policies import POLICIES
 from .verify import verify
 
-SCENARIO_MODULE = "gleitzeit_simulator.scenarios.spondylodiscitis"
+SCENARIO_MODULE = "planspiel.scenarios.spondylodiscitis"
 
 
 # ---------------------------------------------------------------- the experiment description
@@ -391,7 +391,7 @@ def markdown(s: Dict) -> str:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Run a Gleitzeit Simulator experiment.")
+    parser = argparse.ArgumentParser(description="Run a Planspiel experiment.")
     parser.add_argument("experiment", help="the experiment's YAML file")
     parser.add_argument("--out", default=None)
     parser.add_argument("--allow-dirty", action="store_true",

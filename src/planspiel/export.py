@@ -27,9 +27,9 @@ from typing import Dict, List
 from xml.sax.saxutils import escape
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-from gleitzeit_simulator.branch import task_results
-from gleitzeit_simulator import core
-from gleitzeit_simulator.scenarios import spondylodiscitis as engine             # noqa: E402
+from planspiel.branch import task_results
+from planspiel import core
+from planspiel.scenarios import spondylodiscitis as engine             # noqa: E402
 
 OUT = os.path.join(HERE, "exports")
 SKIP_EVENTS = {"tick"}

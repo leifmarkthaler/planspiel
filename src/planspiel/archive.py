@@ -1,7 +1,7 @@
 """
 Write an experiment archive - the input of verify.py.
 
-    write_archive(path, worlds, scenario_module="gleitzeit_simulator.scenarios.spondylodiscitis")
+    write_archive(path, worlds, scenario_module="planspiel.scenarios.spondylodiscitis")
 
 `worlds`: one dict per world, in any order -
     {"id": str, "label": str, "kind": "original" | "branch" | "continuation",

@@ -28,7 +28,7 @@ import os
 
 import gleitzeit as gz
 
-from gleitzeit_simulator.scenarios import DEFAULT
+from planspiel.scenarios import DEFAULT
 
 
 @gz.task(timeout=60)
@@ -36,7 +36,7 @@ def admit(seed, scenario, world):
     """The world's start: state 0 and who decides first. `scenario`: the
     scenario module (scenarios.load); `world`: its initial_state's arguments.
     The scenario's name travels next to the state (not in it) to every step."""
-    from gleitzeit_simulator.scenarios import load
+    from planspiel.scenarios import load
     engine = load(scenario)
     state = engine.initial_state(seed, **world)
     return {"state": state, "scenario": scenario, "record": None, "done": False,
@@ -46,8 +46,8 @@ def admit(seed, scenario, world):
 @gz.task(timeout=60)
 def decide(item, policy, scenario="spondylodiscitis"):
     """An agent - it sees one patient's observation, nothing else."""
-    from gleitzeit_simulator.agents import scripted_provenance
-    from gleitzeit_simulator.scenarios import load, resolve
+    from planspiel.agents import scripted_provenance
+    from planspiel.scenarios import load, resolve
     return {"patient": item["patient"],
             "action": resolve(load(scenario), policy, item.get("decision", 1))(item["observation"]),
             "provenance": scripted_provenance(policy)}
@@ -57,8 +57,8 @@ def decide(item, policy, scenario="spondylodiscitis"):
 def advance(previous, decisions):
     """The engine: one decision moment's consequences (pure - running it twice
     gives the same result, so a redelivered task changes nothing)."""
-    from gleitzeit_simulator import core
-    from gleitzeit_simulator.scenarios import load
+    from planspiel import core
+    from planspiel.scenarios import load
     scenario = previous.get("scenario", "spondylodiscitis")   # runs from before scenarios were selectable
     actions = {d["patient"]: d["action"] for d in decisions if d}
     state, observations, record = core.step(previous["state"], actions, load(scenario))
@@ -80,7 +80,7 @@ def due(previous):
 @gz.task(timeout=60)
 def prompt(item, scenario="spondylodiscitis"):
     """The model agent's request - the scenario's prompt(), from one patient's observation only."""
-    from gleitzeit_simulator.scenarios import load
+    from planspiel.scenarios import load
     engine = load(scenario)
     if not hasattr(engine, "prompt"):
         raise TypeError(f"scenario {scenario} has no prompt(observation) - it has no model agents yet")
@@ -92,7 +92,7 @@ def read_action(item, request, reply):
     """The model's answer as an action - not repaired into something else: an
     answer that is not a known action goes to the engine as it is (recorded
     as invalid, the patient waits an hour) - with its provenance."""
-    from gleitzeit_simulator.agents import model_provenance, parse_action
+    from planspiel.agents import model_provenance, parse_action
     text = (reply or {}).get("response", "") if isinstance(reply, dict) else str(reply)
     return {"patient": item["patient"], "action": parse_action(text),
             "provenance": model_provenance(reply, request)}
@@ -162,8 +162,8 @@ def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=No
     the state's hash). Returns (the runs' ids, all records in order, the
     final state)."""
     import asyncio
-    from gleitzeit_simulator import core
-    from gleitzeit_simulator.branch import encounter_from, task_results
+    from planspiel import core
+    from planspiel.branch import encounter_from, task_results
 
     run = encounter.run(seed, agent, patients, spacing_min, mri_units, options, max_moments, scenario, world,
                         timeout=1800)
@@ -186,8 +186,8 @@ def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=No
 
 
 if __name__ == "__main__":
-    from gleitzeit_simulator import core
-    from gleitzeit_simulator.scenarios import load
+    from planspiel import core
+    from planspiel.scenarios import load
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--scenario", default=DEFAULT, help="a scenario module (default: spondylodiscitis)")

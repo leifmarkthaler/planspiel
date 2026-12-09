@@ -1,13 +1,17 @@
-# Gleitzeit Simulator
+# Planspiel
+
+(Formerly Gleitzeit Simulator - renamed 2026-12-09; archives written under the old
+name still verify and replay.) Part of dosagents.com, next to
+[Gleitzeit](https://github.com/leifmarkthaler/gleitzeit), which it runs on.
 
 Reproducible stochastic discrete-event simulation for the evaluation of
 clinical AI agents. Work in progress, synthetic data only; the clinical model
 is a placeholder - nothing it produces is clinical evidence.
 
-- **Engine** (`gleitzeit_simulator.core`): a serialisable world state, keyed
+- **Engine** (`planspiel.core`): a serialisable world state, keyed
   random streams, a virtual clock and event queue, a pure `step(state,
   actions)` per decision moment, a transition record per step, exact playback.
-- **Scenarios** (`gleitzeit_simulator.scenarios`): plug-in modules - lumbar
+- **Scenarios** (`planspiel.scenarios`): plug-in modules - lumbar
   spondylodiscitis with an epidural abscess (the reference), suspected cauda
   equina syndrome (the tutorial's example); one or more patients, a shared
   scanner. **[Writing a scenario](docs/tutorial-scenarios.md)** - build,

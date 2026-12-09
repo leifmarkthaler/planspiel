@@ -1,7 +1,7 @@
 # Writing a scenario
 
 This tutorial builds a complete scenario - suspected cauda equina syndrome,
-`src/gleitzeit_simulator/scenarios/cauda_equina.py` - checks it, runs it in
+`src/planspiel/scenarios/cauda_equina.py` - checks it, runs it in
 Gleitzeit, and inspects the runs afterwards without Gleitzeit.
 
 > The clinical content of the example is a placeholder. Its numbers make the
@@ -13,14 +13,14 @@ Gleitzeit, and inspects the runs afterwards without Gleitzeit.
 
 When an AI coding agent (or a person) implements a new scenario:
 
-1. Read this tutorial and `src/gleitzeit_simulator/scenarios/cauda_equina.py`.
+1. Read this tutorial and `src/planspiel/scenarios/cauda_equina.py`.
 2. Write down the clinical assumptions first: hidden state, observable
    findings, available actions, shared resources, outcome measures.
 3. Implement the scenario as an independent module with the interface below.
 4. Keep every clinical parameter in `SCENARIO`, with a `version`.
 5. Implement at least three scripted policies that represent different
    decision strategies.
-6. Run `python -m gleitzeit_simulator.checks <scenario>` across several seeds
+6. Run `python -m planspiel.checks <scenario>` across several seeds
    and every world shape it will run with (e.g. one patient; several arriving
    together; more than one unit of each shared resource).
 7. Add scenario-specific invariant tests in `tests/` (e.g. a resource never
@@ -291,7 +291,7 @@ model agent gets (`--agent ollama:<model>`).
 ## 4. Check it - before it runs anywhere
 
 ```
-$ python -m gleitzeit_simulator.checks cauda_equina --seeds 30 \
+$ python -m planspiel.checks cauda_equina --seeds 30 \
       --world '{}' --world '{"patients": 3, "spacing_min": 0}' \
       --world '{"patients": 3, "spacing_min": 0, "mri_units": 2}'
 ok   interface
@@ -370,7 +370,7 @@ With a Gleitzeit server running (`GLEITZEIT_API_URL`, default
 `http://localhost:8000`), from the command line:
 
 ```
-$ python -m gleitzeit_simulator.workflow --scenario cauda_equina \
+$ python -m planspiel.workflow --scenario cauda_equina \
       --world '{"patients": 2, "spacing_min": 0}' --seed 176 --agent scan_first
 ```
 
@@ -378,9 +378,9 @@ or from Python, with a branch:
 
 ```python
 import asyncio
-from gleitzeit_simulator import core
-from gleitzeit_simulator.workflow import run_world
-from gleitzeit_simulator.branch import encounter_from, world_steps, archive_runs
+from planspiel import core
+from planspiel.workflow import run_world
+from planspiel.branch import encounter_from, world_steps, archive_runs
 
 world = {"patients": 2, "spacing_min": 0}
 runs, records, final = run_world(176, "scan_first", scenario="cauda_equina", world=world)
@@ -415,11 +415,11 @@ it, then replay it:
 $ python archives/cauda-176/verify.py archives/cauda-176 --replay
 {"verified": true, ..., "checked": {"states": 10, "worlds": 2, "records": 9, "replayed_steps": 9}}
 
-$ python -m gleitzeit_simulator.replay archives/cauda-176
+$ python -m planspiel.replay archives/cauda-176
 original                 original        4 decisions
 mri_all_after_1          branch          5 decisions
 
-$ python -m gleitzeit_simulator.replay archives/cauda-176 original
+$ python -m planspiel.replay archives/cauda-176 original
 #1     0.00 h
   p1 saw      {"complaint": "low back pain radiating to both legs", "symptoms": [], ...}
   p1 decided  bladder_scan  (scan_first)
@@ -471,7 +471,7 @@ recorded course.
 | `--json` | the replay as data |
 
 ```
-$ python -m gleitzeit_simulator.replay archives/cauda-176 original --diff mri_all_after_1
+$ python -m planspiel.replay archives/cauda-176 original --diff mri_all_after_1
 {"same_state_until_decision": 1, "first_different_decision": 2, "same_final_state": false,
  "ends": {"original": {... "p1": {..., "missed": true}},
           "mri_all_after_1": {... "p1": {..., "decompressed": true, "missed": false}}}}
@@ -483,7 +483,7 @@ symptoms), while the branch orders an MRI and finds it.
 
 ## 7. Where a scenario lives
 
-- **In this package**: `src/gleitzeit_simulator/scenarios/<name>.py`. It is
+- **In this package**: `src/planspiel/scenarios/<name>.py`. It is
   loaded by its short name (`cauda_equina`).
 - **Anywhere else**: any importable module, by its dotted name
   (`--scenario mylab.scenarios.sepsis`). It must be installed where the
@@ -507,7 +507,7 @@ Scripted policies are the module's `POLICIES`, or those of a module
 - [ ] Shared resources allocated by a stated rule on observable information, recorded via `last_allocations`.
 - [ ] Obsolete events ignored (tokens).
 - [ ] `outcome` reports what an evaluation needs.
-- [ ] `python -m gleitzeit_simulator.checks <scenario>` passes for every world shape you will run.
+- [ ] `python -m planspiel.checks <scenario>` passes for every world shape you will run.
 - [ ] A test in `tests/` calls `check_scenario`.
 
 ## Limits today

@@ -2,12 +2,12 @@
 """
 Replay an archived world for inspection - without Gleitzeit.
 
-    python -m gleitzeit_simulator.replay ARCHIVE                       # the worlds in the archive
-    python -m gleitzeit_simulator.replay ARCHIVE WORLD                 # decision by decision
-    python -m gleitzeit_simulator.replay ARCHIVE WORLD --hidden        # with the hidden truth
-    python -m gleitzeit_simulator.replay ARCHIVE WORLD --at 7          # the full state after decision 7
-    python -m gleitzeit_simulator.replay ARCHIVE WORLD --diff OTHER    # where two worlds part
-    python -m gleitzeit_simulator.replay ARCHIVE WORLD --json          # the same as data
+    python -m planspiel.replay ARCHIVE                       # the worlds in the archive
+    python -m planspiel.replay ARCHIVE WORLD                 # decision by decision
+    python -m planspiel.replay ARCHIVE WORLD --hidden        # with the hidden truth
+    python -m planspiel.replay ARCHIVE WORLD --at 7          # the full state after decision 7
+    python -m planspiel.replay ARCHIVE WORLD --diff OTHER    # where two worlds part
+    python -m planspiel.replay ARCHIVE WORLD --json          # the same as data
 
 Runs are made in Gleitzeit; inspecting them needs only the archive and the
 kernel. Every step is re-executed from the archived start state with the
@@ -25,6 +25,7 @@ import sys
 from typing import Dict, List, Optional
 
 from . import core
+from .verify import scenario_module_name
 
 QUIET_EVENTS = {"tick", "progress"}          # hourly course events - shown with --hidden only
 
@@ -33,7 +34,7 @@ def load_archive(path: str) -> Dict:
     with open(os.path.join(path, "manifest.json")) as f:
         manifest = json.load(f)
     return {"path": path, "manifest": manifest, "worlds": {w["id"]: w for w in manifest["worlds"]},
-            "engine": importlib.import_module(manifest["scenario_module"])}
+            "engine": importlib.import_module(scenario_module_name(manifest["scenario_module"]))}
 
 
 def _state(archive: Dict, h: str) -> Dict:
