@@ -21,14 +21,14 @@ is a placeholder - nothing it produces is clinical evidence.
 *One synthetic patient (seed 7), three scripted policies - regenerate with
 `docs/images/make_spondylodiscitis_timeline.py`. Synthetic, no clinical evidence.*
 
-- **Runs through Gleitzeit** (`workflow`, `branch`, `experiment`, `export`) -
-  a Gleitzeit extension: worlds as Gleitzeit runs, counterfactual branches,
-  chained runs, batch experiments, provenance graph export.
-- **Without Gleitzeit** - the kernel (`core`, `identity`, `scenarios`) does not
-  import Gleitzeit: checking a scenario (`checks`), verifying an archive
-  (`verify`, level 1 with the standard library only) and inspecting archived
-  worlds decision by decision (`replay`) need no running Gleitzeit, Redis or
-  model. Worlds are run in Gleitzeit.
+- **A layer over Gleitzeit.** Planspiel defines - the kernel and the
+  scenarios as pure functions, and the workflows that run them; Gleitzeit
+  runs, records, branches (replay with a changed definition), compares,
+  archives and exports every step, evaluations included. The kernel imports
+  nothing from Gleitzeit so that it runs inside Gleitzeit tasks and can be
+  unit-tested - it is not a second way to run worlds. (Planspiel's own
+  branching, archive and evaluation code from before is being replaced by
+  Gleitzeit's mechanisms - see `CLAUDE.md`.)
 
 Inspired by the Clinical Environment Simulator concept of Luo et al. (Nature
 Medicine 2026, doi:10.1038/s41591-026-04252-6); an independent

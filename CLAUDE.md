@@ -1,0 +1,58 @@
+# Planspiel - rules for working on it
+
+## Planspiel is a layer over Gleitzeit - never a second runtime
+
+Planspiel **defines**; Gleitzeit **runs, records, branches, archives and
+compares**. Every step that produces or evaluates a result runs as a
+Gleitzeit task in a Gleitzeit run, so it is recorded (inputs, outputs,
+versions, seal, provenance). A Python task runs on Gleitzeit too - "it is
+just Python" is never a reason to run it outside.
+
+What Planspiel is:
+
+- the **kernel** (`core`, `actions`, `resources`, `dist`, `geo`, ...) and the
+  **scenarios**: pure functions. They import nothing from Gleitzeit so that
+  they can run *inside* Gleitzeit tasks and be unit-tested - not so that a
+  second way of running worlds exists;
+- **workflow definitions** (`@gz.task`, `@gz.workflow`) that put the kernel,
+  agents, checks, measures and evaluations into Gleitzeit runs;
+- the scenario-specific logic those tasks execute.
+
+What Planspiel must not build (Gleitzeit has it - use it):
+
+| Need | Gleitzeit's mechanism |
+|---|---|
+| run, retry, continue | runs, loops, maps, `retry_workflow` |
+| a counterfactual branch | `replay_workflow(run, workflow=<changed definition>)` - only what gets a different input runs again; `get_lineage` |
+| compare two runs | `diff_runs` |
+| archive, verify, export | archive (S3), seal, `get_workflow_history(verify=True)`, `export_run` (PROV, RO-Crate) |
+| a report of a run | `get_workflow_report` |
+| model calls, providers, provenance | `gz.ollama`, `gz.openai` endpoints, `gz.shell` (Claude CLI), `gz.validate_json` |
+| a human decision | `gz.approval(signal)` |
+| evaluation, statistics, leakage, scenario checks | Python tasks in a Gleitzeit run |
+
+When Gleitzeit lacks something Planspiel needs, it goes on **Gleitzeit's**
+list (`gleitzeit 0.0.7/TODO.md`) - Planspiel does not work around it.
+Known gaps (2026-12-10): replay reruns a loop as a whole (no reuse of its
+unchanged iterations); a run holds at most ~90 decision moments (loop and
+commit limits - continuation runs are a workaround, not a design).
+
+Local, without Gleitzeit, only: the unit tests (`pytest`), and nothing that
+produces a result someone will use.
+
+**Being moved (2026-12-10):** Planspiel still has its own branching
+(`branch.py`), experiment orchestration and evaluation in the runner process
+(`experiment.py`), archive and verification (`archive.py`, `verify.py`) and
+local check / leakage CLIs. They are to be replaced by the mechanisms above;
+until then, do not extend them.
+
+## Other rules
+
+- Synthetic data only; the clinical models are placeholders - no clinical claim.
+- Clinical content (case mix, parameters, rules, harm) comes from the clinical
+  partners; the engine is built by the user with Claude.
+- Commit locally between steps; push once at the end of a batch (CI runs once).
+- `docs/design/` is private working space (gitignored).
+- Every packaged scenario's worlds must end as recorded
+  (`tests/data/reference_hashes.json`); an intended change regenerates the file
+  in its own, explained commit.
