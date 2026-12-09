@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/leifmarkthaler/planspiel/main/docs/images/planspiel.svg" alt="planspiel" width="56">
+
 # Planspiel
 
 
