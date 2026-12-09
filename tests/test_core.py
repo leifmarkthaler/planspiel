@@ -292,3 +292,47 @@ def test_the_kernel_does_not_import_gleitzeit():
             "print('gleitzeit' in sys.modules)")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
     assert out == "False"
+
+
+# ---------------------------------------------------------------- keyed values
+
+def test_a_keyed_value_depends_on_its_key_only():
+    s = engine.initial_state(3)
+    before = core.digest(s)
+    v = core.keyed(s, "weather", 14)
+    for k in range(20):                                   # other keys, counter draws, in between
+        core.keyed(s, "weather", k)
+    core.draw(s, "weather")
+    assert core.keyed(s, "weather", 14) == v
+    assert core.keyed(copy.deepcopy(s), "weather", 14) == v
+    t = engine.initial_state(3)
+    assert core.digest(t) == before and core.keyed(t, "weather", 14) == v   # no counter, the state unchanged
+
+
+def test_keyed_values_differ_by_seed_stream_and_key_and_never_equal_a_counter_draw():
+    s, other = engine.initial_state(3), engine.initial_state(4)
+    assert core.keyed(s, "a", 1) != core.keyed(other, "a", 1)
+    assert core.keyed(s, "a", 1) != core.keyed(s, "b", 1) != core.keyed(s, "a", 2)
+    assert core.keyed(s, "a", [1, 2]) != core.keyed(s, "a", [2, 1])
+    t = copy.deepcopy(s)
+    t["rng"].pop("x", None)
+    counter = [core.draw(t, "x") for _ in range(50)]
+    assert not set(counter) & {core.keyed(s, "x", n) for n in range(50)}   # separate hash domains
+
+
+def test_keyed_values_are_uniform_and_normal():
+    s = engine.initial_state(3)
+    u = [core.keyed(s, "u", n) for n in range(20000)]
+    assert all(0 <= x < 1 for x in u) and abs(sum(u) / len(u) - 0.5) < 0.01
+    g = [core.keyed_gauss(s, "g", n, 10, 2) for n in range(20000)]
+    mean = sum(g) / len(g)
+    sd = (sum((x - mean) ** 2 for x in g) / len(g)) ** 0.5
+    assert abs(mean - 10) < 0.05 and abs(sd - 2) < 0.05
+
+
+def test_a_keyed_value_may_be_asked_for_in_observe():
+    """observe() must not change the state - keyed() does not."""
+    s = engine.initial_state(3)
+    before = core.digest(s)
+    core.keyed(s, "noise", ["p1", s["clock"]])
+    assert core.digest(s) == before

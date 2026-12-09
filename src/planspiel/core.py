@@ -11,7 +11,10 @@ CES core - a checkpoint-native discrete-event simulation of one clinical encount
 - Random numbers come from keyed streams: a draw is a hash of (seed, stream
   name, counter), the counters live in the state. Branches that do the same
   thing draw the same numbers (common random numbers); a change in one stream
-  does not shift another.
+  does not shift another. A value that belongs to a key rather than a
+  sequence (the weather of hour 14) comes from keyed(state, stream, key): a
+  hash of (seed, stream, key), no counter - the same in every branch, however
+  often or in whatever order it is asked for.
 - Time is virtual (minutes since admission). Events wait in a priority queue
   in the state, ordered by (time, priority, sequence number).
 - One step = one decision: the agent's action is applied, then every event is
@@ -54,6 +57,26 @@ def draw(state: Dict, stream: str) -> float:
     counters[stream] = n + 1
     h = hashlib.sha256(f"{state['seed']}|{stream}|{n}".encode()).digest()
     return int.from_bytes(h[:8], "big") / 2 ** 64
+
+
+def keyed(state: Dict, stream: str, key: Any) -> float:
+    """A uniform number in [0, 1) that belongs to (seed, stream, key) - no
+    counter, the state is not changed. For values that belong to a key, not
+    to a sequence: the weather of hour 14, call number 37. The same key gives
+    the same number however often, in whatever order, in any branch - and
+    asking for it inside observe() is allowed. `key`: anything plain JSON
+    (int, str, a list of them). Its own hash domain: never equal to, or
+    correlated with, the counter draws of a stream of the same name."""
+    h = hashlib.sha256(b"keyed|" + canonical([state["seed"], stream, key])).digest()
+    return int.from_bytes(h[:8], "big") / 2 ** 64
+
+
+def keyed_gauss(state: Dict, stream: str, key: Any, mu: float = 0.0, sigma: float = 1.0) -> float:
+    """Normal via Box-Muller from the keyed numbers of (key, 0) and (key, 1)."""
+    import math
+    u1 = max(keyed(state, stream, [key, 0]), 1e-12)
+    u2 = keyed(state, stream, [key, 1])
+    return mu + sigma * math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
 
 
 def gauss(state: Dict, stream: str, mu: float = 0.0, sigma: float = 1.0) -> float:

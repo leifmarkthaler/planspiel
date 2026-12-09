@@ -76,6 +76,13 @@ never imports Gleitzeit, and neither does a scenario.
   Name streams per patient and purpose (`course:p1`, `bladder:p1`): two
   branches that do the same thing draw the same numbers, and a change in one
   stream never shifts another. Never `random`, `time`, files or the network.
+- **A value that belongs to a key, not to a sequence** - the weather of hour
+  14, the arrival of call 37, a property of a place - comes from
+  `core.keyed(state, "stream", key)` (or `core.keyed_gauss`): a hash of
+  (seed, stream, key) with no counter, so it is the same in every branch,
+  however often and in whatever order it is asked for, and it may be used in
+  `observe`. A counter draw follows the course of events; a keyed value
+  does not depend on it.
 - **Draw only where the draw is needed.** `if compression > 0.7 and
   core.draw(...) < 0.1` draws only when the guard holds. A branch in which
   the guard does not hold leaves the stream untouched.
@@ -600,7 +607,7 @@ Scripted policies are the module's `POLICIES`, or those of a module
 
 - [ ] `SCENARIO` with a `version`; every tunable number in it.
 - [ ] The state is plain JSON; `core.new_state` + `core.first_moment`.
-- [ ] Randomness only via `core.draw` / `core.gauss`, streams named per patient and purpose, draws only behind their guard.
+- [ ] Randomness only via `core.draw` / `core.gauss` (a sequence) or `core.keyed` / `core.keyed_gauss` (a value per key), streams named per patient and purpose, draws only behind their guard.
 - [ ] Rounding explicit, in the scenario.
 - [ ] `observe` returns no hidden key, nothing of other patients, and changes nothing.
 - [ ] `HIDDEN_KEYS` lists the hidden keys.
