@@ -1,0 +1,41 @@
+{
+ "name": "toy",
+ "version": "0.1.0",
+ "note": "An invented region for building and testing the engine - invented places, coordinates, timetables and capabilities. Not Schleswig-Holstein, no real hospital.",
+ "daylight": [450, 1020],
+ "modes": {
+  "parents":   {"kmh": 60, "detour": 1.35, "start_min": 15, "doc": "the family's car; start: getting ready"},
+  "ambulance": {"kmh": 75, "detour": 1.3, "start_min": 2, "doc": "with the patient on board; start: loading"},
+  "air":       {"kmh": 220, "detour": 1.0, "start_min": 5, "max_wind_ms": 22, "min_visibility_km": 1.5,
+                "doc": "rescue helicopter; start: lift-off"}
+ },
+ "places": {
+  "altstadt":   {"name": "Altstadt", "lat": 54.30, "lon": 10.05, "land": "mainland"},
+  "kleinfeld":  {"name": "Kleinfeld", "lat": 54.45, "lon": 9.45, "land": "mainland"},
+  "dorf":       {"name": "Dorf", "lat": 54.12, "lon": 9.60, "land": "mainland"},
+  "westhafen":  {"name": "Westhafen", "lat": 54.52, "lon": 8.95, "land": "mainland"},
+  "inselort":   {"name": "Inselort", "lat": 54.62, "lon": 8.45, "land": "moeweninsel"},
+  "inselhafen": {"name": "Inselhafen", "lat": 54.60, "lon": 8.55, "land": "moeweninsel"}
+ },
+ "hospitals": {
+  "klinikum_altstadt": {"place": "altstadt", "name": "Klinikum Altstadt",
+                        "capabilities": ["emergency", "paediatrics", "paediatric_surgery", "paediatric_icu"]},
+  "kreisklinik_kleinfeld": {"place": "kleinfeld", "name": "Kreisklinik Kleinfeld",
+                            "capabilities": ["emergency", "paediatrics"]},
+  "inselklinik": {"place": "inselort", "name": "Inselklinik", "capabilities": ["emergency"]}
+ },
+ "ambulance_stations": {
+  "rw_kleinfeld": {"place": "kleinfeld", "units": 2},
+  "rw_dorf": {"place": "dorf", "units": 1},
+  "rw_insel": {"place": "inselort", "units": 1}
+ },
+ "helicopter_bases": {
+  "rth_altstadt": {"place": "altstadt", "units": 1, "night": false}
+ },
+ "links": [
+  {"id": "ferry_to_mainland", "from": "inselhafen", "to": "westhafen", "minutes": 50,
+   "departures": [390, 570, 750, 930, 1110], "carries": ["parents", "ambulance"], "max_wind_ms": 20},
+  {"id": "ferry_to_island", "from": "westhafen", "to": "inselhafen", "minutes": 50,
+   "departures": [480, 660, 840, 1020, 1200], "carries": ["parents", "ambulance"], "max_wind_ms": 20}
+ ]
+}
