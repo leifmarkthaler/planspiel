@@ -132,6 +132,12 @@ def hidden(engine: ModuleType, state: Dict, key: str) -> Dict:
     return dict((patient or {}).get("hidden") or {})
 
 
+def pending_items(engine: ModuleType, observations: Dict[str, Dict]) -> List[Dict]:
+    """What an agent's task gets in Gleitzeit: who decides (the decision key,
+    its role) and that decider's observation - nothing else."""
+    return [{"actor": k, "role": who(k, engine)["role"], "observation": o} for k, o in observations.items()]
+
+
 def cast(engine: ModuleType, agent) -> Dict[str, str]:
     """Who plays every deciding role: an agent spec ("mri_now", "ollama:<model>",
     "A>B@k") for a scenario with one deciding role, or {role: spec} covering

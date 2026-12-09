@@ -30,7 +30,7 @@ import gleitzeit as gz
 from gleitzeit.client import GleitzeitClient
 
 from planspiel.scenarios import DEFAULT
-from planspiel.workflow import course, encounter, pending_items
+from planspiel.workflow import course, encounter
 
 API = os.environ.get("GLEITZEIT_API_URL", "http://localhost:8000")
 
@@ -48,7 +48,7 @@ def lineage(branch_of, after_decision, checkpoint_hash, policy, kind="branch"):
 def resume(checkpoint, origin, scenario="spondylodiscitis"):
     """The checkpoint as this run's starting point (after the lineage is recorded)."""
     from planspiel import core
-    from planspiel.scenarios import load
+    from planspiel.scenarios import load, pending_items
     engine = load(scenario)
     return {"state": checkpoint, "scenario": scenario, "record": None, "done": checkpoint["done"],
             "origin": origin["checkpoint_hash"],

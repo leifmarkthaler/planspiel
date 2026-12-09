@@ -37,19 +37,12 @@ def admit(seed, scenario, world):
     scenario module (scenarios.load); `world`: its initial_state's arguments.
     The scenario's name travels next to the state (not in it) to every step."""
     from planspiel import core
-    from planspiel.scenarios import load
+    from planspiel.scenarios import load, pending_items
     engine = load(scenario)
     state = engine.initial_state(seed, **world)
     return {"state": state, "scenario": scenario, "record": None, "done": False,
             "pending": pending_items(engine, {k: engine.observe(state, k) for k in state["pending"]}),
             "informants": core.informants(state, engine)}
-
-
-def pending_items(engine, observations):
-    """What an agent's task gets: who decides (the decision key, its role) and
-    that decider's observation - nothing else."""
-    from planspiel import core
-    return [{"actor": k, "role": core.who(k, engine)["role"], "observation": o} for k, o in observations.items()]
 
 
 @gz.task(timeout=60)
@@ -67,7 +60,7 @@ def advance(previous, decisions):
     """The engine: one decision moment's consequences (pure - running it twice
     gives the same result, so a redelivered task changes nothing)."""
     from planspiel import core
-    from planspiel.scenarios import load
+    from planspiel.scenarios import load, pending_items
     scenario = previous.get("scenario", "spondylodiscitis")   # runs from before scenarios were selectable
     # one list per role (a cast), or one list: the decisions of this moment
     decisions = [d for x in decisions for d in (x if isinstance(x, list) else [x])]
