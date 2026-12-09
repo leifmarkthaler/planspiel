@@ -71,7 +71,7 @@ def replay(archive: Dict, wid: str, allow_other_engine: bool = False) -> List[Di
     steps = []
     for r in _records(archive, wid):
         before = state
-        state, nxt, again = core.step(state, r["applied_actions"], engine)
+        state, nxt, again = core.replay_step(state, r, engine)
         if again["resulting_state_hash"] != r["resulting_state_hash"]:
             raise AssertionError(f"world {wid} decision {r['decision']}: the replay leaves the recorded course")
         steps.append({"decision": r["decision"], "clock_min": before["clock"], "decided": r["decided"],

@@ -273,7 +273,7 @@ def playback_check(row: Dict, engine: ModuleType) -> Optional[str]:
     """E1 - None if the kernel reproduces every recorded step."""
     state, t0 = row["start"], time.perf_counter()
     for i, step in enumerate(row["steps"], 1):
-        state, _, again = core.step(state, step["record"]["applied_actions"], engine)
+        state, _, again = core.replay_step(state, step["record"], engine)
         if again["resulting_state_hash"] != step["record"]["resulting_state_hash"]:
             return f"{row['id']}: step {i} replays to another state"
     row["playback_s"] = round(time.perf_counter() - t0, 4)

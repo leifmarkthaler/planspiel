@@ -31,7 +31,7 @@ import copy
 import hashlib
 import heapq
 import json
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from .identity import engine_identity, same_engine
 
@@ -135,7 +135,8 @@ def first_moment(state: Dict, engine) -> Dict:
 # ---------------------------------------------------------------- one step
 
 
-def step(state: Dict, actions: Dict[str, Dict], engine) -> Tuple[Dict, Dict, Dict]:
+def step(state: Dict, actions: Dict[str, Dict], engine,
+         inputs: Optional[Dict[str, Any]] = None) -> Tuple[Dict, Dict, Dict]:
     """Apply the actions of the patients who had to decide ({patient: action}),
     run the events up to the next decision. Returns (the new state, the
     observations of the patients who decide next - {patient: observation},
@@ -143,12 +144,36 @@ def step(state: Dict, actions: Dict[str, Dict], engine) -> Tuple[Dict, Dict, Dic
 
     Several patients may decide at the same virtual moment; their actions are
     applied in patient order, and shared resources are allocated by the
-    engine's rule - never by who happened to answer first."""
+    engine's rule - never by who happened to answer first.
+
+    `inputs` ({patient: plain JSON}): what came from outside the kernel at
+    this moment, before the decision - e.g. the transcript of a conversation
+    between a simulated parent and the dispatcher, produced by models in
+    Gleitzeit. The scenario takes it in with receive(state, pid, input) (so it
+    becomes part of the world's history and of later observations); the
+    record keeps it and its hash, and replay feeds the recording back
+    (replay_step) - no model needed."""
     before = digest(state)
     s = copy.deepcopy(state)
     if s.get("done"):
         raise ValueError("the world has ended")
     due = list(s["pending"])
+    inputs = inputs or {}
+    stray = sorted(set(inputs) - set(due))
+    if stray:
+        raise ValueError(f"inputs for {stray}, who do not decide at this moment ({due})")
+    if inputs and not hasattr(engine, "receive"):
+        raise ValueError("this scenario takes no inputs (it has no receive(state, pid, input))")
+    received, input_problems = {}, {}
+    for pid in due:
+        if pid in inputs:
+            value = inputs[pid]
+            if json.loads(canonical(value)) != value:
+                raise ValueError(f"the input for {pid} is not plain JSON")
+            received[pid] = value
+            problem = engine.receive(s, pid, copy.deepcopy(value))
+            if problem:
+                input_problems[pid] = problem
     applied, problems = {}, {}
     for pid in due:
         applied[pid], problem = engine.validate(s, pid, actions.get(pid))
@@ -185,6 +210,8 @@ def step(state: Dict, actions: Dict[str, Dict], engine) -> Tuple[Dict, Dict, Dic
     observations = {pid: engine.observe(s, pid) for pid in s["pending"]}
     if digest(s) != after:
         raise AssertionError("observe() changed the state - it must work on a copy (draws included)")
+    if hasattr(engine, "informant"):
+        informants(s, engine)                       # checked here too: it must not change the state
     record = {
         "decision": s["decisions"],
         "previous_state_hash": before,
@@ -195,6 +222,9 @@ def step(state: Dict, actions: Dict[str, Dict], engine) -> Tuple[Dict, Dict, Dic
         "applied_actions": applied,
         "action_hash": digest(applied),
         "invalid_actions": problems,
+        "inputs": received,
+        "input_hash": digest(received),
+        "invalid_inputs": input_problems,
         "allocations": allocations,
         "processed_events": processed,
         "clock": s["clock"],
@@ -204,6 +234,25 @@ def step(state: Dict, actions: Dict[str, Dict], engine) -> Tuple[Dict, Dict, Dic
         "scenario_hash": digest(s["scenario"]),
     }
     return s, observations, record
+
+
+def informants(state: Dict, engine) -> Dict[str, Any]:
+    """What an informant (a parent on the phone) knows of each patient who
+    decides now - the scenario's informant(state, pid): more than the agent
+    observes (symptoms, history), less than the hidden state. Goes only to the
+    informant's simulator, never to the agent. Must not change the state."""
+    if not hasattr(engine, "informant"):
+        return {}
+    before = digest(state)
+    views = {pid: engine.informant(state, pid) for pid in state["pending"]}
+    if digest(state) != before:
+        raise AssertionError("informant() changed the state - it must work on a copy")
+    return views
+
+
+def replay_step(state: Dict, record: Dict, engine) -> Tuple[Dict, Dict, Dict]:
+    """One recorded step again: its applied actions and its recorded inputs."""
+    return step(state, record["applied_actions"], engine, record.get("inputs"))
 
 
 def run(state: Dict, policy, engine, max_decisions: int = 200) -> Tuple[Dict, List[Dict]]:
@@ -233,7 +282,7 @@ def playback(start: Dict, records: List[Dict], engine, allow_other_engine: bool 
                                  f"this is {here}; pass allow_other_engine=True to replay anyway")
     state = start
     for record in records:
-        state, _, again = step(state, record["applied_actions"], engine)
+        state, _, again = replay_step(state, record, engine)
         if again["resulting_state_hash"] != record["resulting_state_hash"]:
             raise AssertionError(f"playback diverged at decision {record['decision']}")
     return state

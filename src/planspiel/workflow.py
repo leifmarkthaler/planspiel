@@ -36,11 +36,13 @@ def admit(seed, scenario, world):
     """The world's start: state 0 and who decides first. `scenario`: the
     scenario module (scenarios.load); `world`: its initial_state's arguments.
     The scenario's name travels next to the state (not in it) to every step."""
+    from planspiel import core
     from planspiel.scenarios import load
     engine = load(scenario)
     state = engine.initial_state(seed, **world)
     return {"state": state, "scenario": scenario, "record": None, "done": False,
-            "pending": [{"patient": pid, "observation": engine.observe(state, pid)} for pid in state["pending"]]}
+            "pending": [{"patient": pid, "observation": engine.observe(state, pid)} for pid in state["pending"]],
+            "informants": core.informants(state, engine)}
 
 
 @gz.task(timeout=60)
@@ -61,11 +63,17 @@ def advance(previous, decisions):
     from planspiel.scenarios import load
     scenario = previous.get("scenario", "spondylodiscitis")   # runs from before scenarios were selectable
     actions = {d["patient"]: d["action"] for d in decisions if d}
-    state, observations, record = core.step(previous["state"], actions, load(scenario))
+    # what came from outside at this moment (a conversation's transcript), next to the action
+    inputs = {d["patient"]: d["input"] for d in decisions if d and "input" in d}
+    engine = load(scenario)
+    state, observations, record = core.step(previous["state"], actions, engine, inputs)
     # who decided, per patient: model, digest, settings, prompt and answer hashes - or the policy
     record["agents"] = {d["patient"]: d.get("provenance") for d in decisions if d}
+    # the informants' views travel beside `pending`, not in it: an agent's task gets
+    # its `pending` item and must never see what only the informant knows
     return {"state": state, "scenario": scenario, "record": record, "done": state["done"],
-            "pending": [{"patient": pid, "observation": o} for pid, o in observations.items()]}
+            "pending": [{"patient": pid, "observation": o} for pid, o in observations.items()],
+            "informants": core.informants(state, engine)}
 
 
 @gz.task(timeout=60)

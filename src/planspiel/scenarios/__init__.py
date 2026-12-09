@@ -14,6 +14,15 @@ docs/tutorial-scenarios.md):
 plus SCENARIO (its parameters, with a version), POLICIES (scripted agents:
 observation -> action) and, for model agents, prompt(observation) -> str.
 
+Optional, for a world that hears from outside (a parent on the phone, simulated
+by a model in Gleitzeit - core.step's `inputs`):
+
+    receive(state, pid, input) -> problem | None   takes in what came from outside before the
+                                               decision (a transcript), into the state
+    informant(state, pid) -> view              what the informant knows (more than the agent
+                                               observes, less than the hidden state) - only
+                                               for the informant's simulator, never the agent
+
 For batch experiments (experiment.py) - the runner knows no clinic, only these:
 
     WORLD                                      its world axes: {name: {type, default, short, doc}} -

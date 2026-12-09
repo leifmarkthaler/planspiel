@@ -174,7 +174,7 @@ def verify(archive: str, replay: bool = False, allow_other_engine: bool = False)
         for wid, (hashes, records) in trajectories.items():
             state = states[worlds[wid]["start_state"]]
             for i, r in enumerate(records):
-                state, _, again = core.step(state, r["applied_actions"], scenario)
+                state, _, again = core.replay_step(state, r, scenario)
                 checked["replayed_steps"] += 1
                 if again["resulting_state_hash"] != r["resulting_state_hash"]:
                     fail(f"world {wid} step {i + 1}: replay gives {again['resulting_state_hash'][:19]}, "

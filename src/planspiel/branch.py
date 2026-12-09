@@ -47,12 +47,14 @@ def lineage(branch_of, after_decision, checkpoint_hash, policy, kind="branch"):
 @gz.task(timeout=60)
 def resume(checkpoint, origin, scenario="spondylodiscitis"):
     """The checkpoint as this run's starting point (after the lineage is recorded)."""
+    from planspiel import core
     from planspiel.scenarios import load
     engine = load(scenario)
     return {"state": checkpoint, "scenario": scenario, "record": None, "done": checkpoint["done"],
             "origin": origin["checkpoint_hash"],
             "pending": [{"patient": pid, "observation": engine.observe(checkpoint, pid)}
-                        for pid in checkpoint["pending"]]}
+                        for pid in checkpoint["pending"]],
+            "informants": core.informants(checkpoint, engine)}
 
 
 @gz.workflow
