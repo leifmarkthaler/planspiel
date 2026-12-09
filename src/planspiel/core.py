@@ -1,5 +1,5 @@
 """
-CES core - a checkpoint-native discrete-event simulation of one clinical encounter.
+Planspiel kernel - a checkpoint-native discrete-event simulation of a clinical world.
 
     (state', observation, record) = step(state, action)
 

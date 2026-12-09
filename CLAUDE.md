@@ -40,11 +40,16 @@ commit limits - continuation runs are a workaround, not a design).
 Local, without Gleitzeit, only: the unit tests (`pytest`), and nothing that
 produces a result someone will use.
 
-**Being moved (2026-12-10):** Planspiel still has its own branching
-(`branch.py`), experiment orchestration and evaluation in the runner process
-(`experiment.py`), archive and verification (`archive.py`, `verify.py`) and
-local check / leakage CLIs. They are to be replaced by the mechanisms above;
-until then, do not extend them.
+**Removed (2026-12-10):** Planspiel's own archive, verification, replay
+viewer and provenance-graph export (`archive.py`, `verify.py`, `replay.py`,
+`export.py`) - Gleitzeit's seal, history, archive, `diff_runs`, `export_run`
+and UI do this.
+
+**Being moved:** Planspiel's own branching (`branch.py`, checkpoint runs ->
+`replay_workflow`), the experiment's orchestration and evaluation in the
+runner process (`experiment.py` -> a Gleitzeit run of Python tasks), and the
+local check / leakage CLIs (-> Gleitzeit workflows). Until then, do not
+extend them.
 
 ## Other rules
 

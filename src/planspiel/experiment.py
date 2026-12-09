@@ -40,6 +40,9 @@ reaches max_moments). The experiments:
                            discitis: never more scans than scanners at a time, a
                            scanner's slots a full slot apart); how often patients
                            really competed for a resource
+  E6 Gleitzeit verifies    every run: Gleitzeit's history against its seal (the
+                           runs are Gleitzeit's records - archived, exportable as
+                           PROV / RO-Crate by Gleitzeit)
 
 The runner knows no clinic: world axes, outcome meanings and invariants come
 from the scenario (WORLD, METRICS, invariants - scenarios/__init__.py); the
@@ -47,13 +50,12 @@ summary reports every METRICS field per agent, safety measures first.
 
 Every expected agreement is 100 %; a discrepancy is a defect, not variance.
 It refuses to run with uncommitted changes in the simulator (--allow-dirty for a
-trial): an archive is replayable later only from a recorded commit.
+trial): a run can be replayed later only with the recorded commit.
 Output (DIR, default experiments/out/<name>-<time>):
   experiment.yaml   the experiment as run, with the engine identity
   runs.jsonl        one line per Gleitzeit run (world, agent, method, hashes, timing)
   checks.json       E1-E5, each with n, passed, failures
   summary.md        the tables
-  archive/          every world (state snapshots + records) - verify.py checks it
 """
 import argparse
 import asyncio
@@ -70,12 +72,10 @@ import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from . import core
-from .archive import write_archive
 from .identity import engine_identity
 from . import stats
 from .scenarios import DEFAULT, TYPES, contract, deciding, load, policies, subjects
 from .stats import COMPARED
-from .verify import verify
 
 
 # ---------------------------------------------------------------- the experiment description
@@ -203,7 +203,7 @@ def world_of(cfg: Dict) -> Dict:
 
 
 def world_id(cfg: Dict, agent: str, axes: Dict) -> str:
-    """s<seed>-<short><value>-...-<agent>, e.g. s0-p1-sp30-u1-mri_now - a file name in the archive."""
+    """s<seed>-<short><value>-...-<agent>, e.g. s0-p1-sp30-u1-mri_now - unique per world in an experiment."""
     parts = [f"s{cfg['seed']}"] + [f"{spec.get('short', name)}{cfg[name]}" for name, spec in axes.items()]
     return "-".join(parts + [agent]).replace(":", "_").replace("/", "_")
 
@@ -445,18 +445,14 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
                          "moments": mean([p["full"]["moments"] for p in sel]), "agent_calls": 0},
         })
 
-    # archive + independent verification
-    archive_dir = os.path.join(out, "archive")
-    worlds = []
+    # E6: Gleitzeit's own verification of every run - its history against its seal
+    # (the runs are Gleitzeit's records; Gleitzeit archives them)
+    verified = {}
     for r in rows:
-        w = {"id": r["id"].replace("/", "__"), "label": r["id"], "runs": r["runs"],
-             "kind": "branch" if r["method"] == "checkpoint_branch" else "original",
-             "parent": ({"world": r["parent"].replace("/", "__"), "after_decision": r["after_decision"]}
-                        if r["method"] == "checkpoint_branch" else None),
-             "start_state": r["start"], "steps": [(s["record"], s["state"]) for s in r["steps"]]}
-        worlds.append(w)
-    write_archive(archive_dir, worlds, engine.__name__, note=f"experiment {exp.name}")
-    verification = verify(archive_dir, replay=True)
+        for wid in r["runs"]:
+            verified[wid] = (await history(wid)).get("verified")
+    checks.append(check("E6 every run verified by Gleitzeit (history against its seal)",
+                        [None if ok else f"{wid}: not verified" for wid, ok in verified.items()]))
 
     summary = {"experiment": exp.name, "engine": engine_identity(),
                "scenario": {"module": engine.__name__, "name": engine.SCENARIO.get("name"),
@@ -467,8 +463,7 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
                                             exp.agents) if len(exp.agents) >= 2 else None,
                "gleitzeit_runs": sum(len(r["runs"]) for r in rows), "wall_total_s": wall_total,
                "checks": checks, "contention_events": competed, "efficiency": efficiency,
-               "archive": {"path": archive_dir, "verified": verification["verified"],
-                           "checked": verification["checked"], "failures": verification["failures"][:20]}}
+               "runs": sorted(verified)}
     with open(os.path.join(out, "runs.jsonl"), "w") as f:
         for r in rows:
             f.write(json.dumps({k: v for k, v in r.items() if k not in ("start", "steps")}, sort_keys=True) + "\n")
@@ -533,8 +528,8 @@ def markdown(s: Dict) -> str:
         lines.append(f"| {e['depth']} | {e['n']} | {f['moments']} / {f['agent_calls']} / {f['wall_s']} | "
                      f"{b['moments']} / {b['agent_calls']} / {b['wall_s']} | "
                      f"{r['moments']}, {r['agent_calls']}, {r['wall_s']} | {p['wall_s']} |")
-    a = s["archive"]
-    lines += ["", f"Archive: {a['path']} - verified {a['verified']} ({a['checked']})."]
+    lines += ["", f"{len(s['runs'])} Gleitzeit runs - each verified, archived and exportable by Gleitzeit "
+              "(history, seal, PROV / RO-Crate)."]
     for c in s["checks"]:
         for x in c["failures"]:
             lines.append(f"- FAIL {c['check']}: {x}")
@@ -546,13 +541,13 @@ if __name__ == "__main__":
     parser.add_argument("experiment", help="the experiment's YAML file")
     parser.add_argument("--out", default=None)
     parser.add_argument("--allow-dirty", action="store_true",
-                        help="run with uncommitted changes - the archive then cannot be replayed later "
+                        help="run with uncommitted changes - the runs then cannot be replayed later "
                              "(only their hash is recorded, not the changes): for trials, not results")
     args = parser.parse_args()
     identity_now = engine_identity()
     if identity_now["dirty"] and not args.allow_dirty:
-        sys.exit("the simulator has uncommitted changes - an archive recorded now could not be replayed "
-                 "later (verify --replay needs the recorded code). Commit first, or --allow-dirty for a trial.")
+        sys.exit("the simulator has uncommitted changes - runs recorded now could not be replayed "
+                 "later with the same code. Commit first, or --allow-dirty for a trial.")
     with open(args.experiment) as f:
         raw = yaml.safe_load(f)
     exp = Experiment.model_validate(raw)
@@ -563,5 +558,5 @@ if __name__ == "__main__":
         yaml.safe_dump({**raw, "_engine": engine_identity()}, f, sort_keys=False)
     summary = asyncio.run(run_experiment(exp, out))
     print(markdown(summary))
-    failed = [c for c in summary["checks"] if c["passed"] != c["n"]] or not summary["archive"]["verified"]
+    failed = [c for c in summary["checks"] if c["passed"] != c["n"]]
     sys.exit(1 if failed else 0)

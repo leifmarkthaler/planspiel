@@ -7,9 +7,7 @@ import types
 import pytest
 
 from planspiel import core
-from planspiel.archive import write_archive
 from planspiel.checks import check_scenario
-from planspiel.replay import diff, load_archive, replay
 from planspiel.scenarios import cauda_equina, load, resolve, spondylodiscitis
 
 
@@ -91,37 +89,6 @@ def _world(engine, seed, policy, start=None, **world):
     return state, steps
 
 
-def test_an_archive_can_be_inspected_by_replay(tmp_path):
-    e = cauda_equina
-    start, steps = _world(e, 176, e.POLICIES["scan_first"], patients=2, spacing_min=0)
-    checkpoint = steps[0][1]
-    _, branch_steps = _world(e, 176, e.POLICIES["mri_all"], start=checkpoint)
-    write_archive(str(tmp_path), [
-        {"id": "original", "start_state": start, "steps": steps},
-        {"id": "branch", "kind": "branch", "parent": {"world": "original", "after_decision": 1},
-         "start_state": checkpoint, "steps": branch_steps},
-    ], "planspiel.scenarios.cauda_equina")
-    archive = load_archive(str(tmp_path))
-    replayed = replay(archive, "original")
-    assert [s["decision"] for s in replayed] == [1, 2, 3, 4]
-    assert all(s["observations_verified"] for s in replayed[1:])
-    assert replayed[0]["observations"]["p2"]["symptoms"] == ["saddle numbness"]
-    d = diff(archive, "original", "branch")
-    assert d["same_state_until_decision"] == 1 and d["first_different_decision"] == 2
-    assert d["ends"]["original"]["outcomes"]["p1"]["missed"] and not d["ends"]["branch"]["outcomes"]["p1"]["missed"]
-
-    # a changed record is caught by the replay
-    path = tmp_path / "records" / "original.jsonl"
-    lines = path.read_text().splitlines()
-    import json
-    r = json.loads(lines[1])
-    r["applied_actions"]["p1"] = {"action": "order_mri"}
-    lines[1] = json.dumps(r, sort_keys=True)
-    path.write_text("\n".join(lines) + "\n")
-    with pytest.raises(AssertionError, match="leaves the recorded course"):
-        replay(load_archive(str(tmp_path)), "original")
-
-
 def test_spondylodiscitis_hashes_did_not_move():
     """The plug-in refactoring left the reference scenario's worlds byte for byte as they were."""
     from planspiel.scenarios.spondylodiscitis_policies import POLICIES
@@ -178,35 +145,3 @@ def test_the_reference_scenarios_declare_what_they_reveal():
         assert details["information"] and all(f["declared"] for f in details["information"])
 
 
-def test_replay_and_verify_refuse_another_engine(tmp_path, monkeypatch):
-    """A replay proves an archive only under the engine that recorded it."""
-    from planspiel import identity
-    from planspiel.verify import verify
-    start, steps = _world(cauda_equina, 176, cauda_equina.POLICIES["mri_all"], patients=2, spacing_min=0)
-    write_archive(str(tmp_path), [{"id": "w", "start_state": start, "steps": steps}],
-                  "planspiel.scenarios.cauda_equina")
-    assert verify(str(tmp_path), replay=True)["replay_engine"]["same"]
-    other = {**identity.engine_identity(), "commit": "0" * 40}
-    monkeypatch.setattr(identity, "engine_identity", lambda: other)
-    refused = verify(str(tmp_path), replay=True)
-    assert not refused["verified"] and "replay refused" in refused["failures"][0]
-    assert refused["checked"]["replayed_steps"] == 0
-    allowed = verify(str(tmp_path), replay=True, allow_other_engine=True)
-    assert allowed["verified"] and allowed["replay_engine"]["allowed_other"]
-    assert verify(str(tmp_path))["verified"]                  # level 1 does not need the engine
-    with pytest.raises(ValueError, match="allow-other-engine"):
-        replay(load_archive(str(tmp_path)), "w")
-    assert replay(load_archive(str(tmp_path)), "w", allow_other_engine=True)
-
-
-@pytest.mark.parametrize("engine, policy", [(cauda_equina, "mri_all"), (spondylodiscitis, "mri_now")])
-def test_replay_shows_any_scenario(tmp_path, capsys, engine, policy):
-    """The inspection output works for every scenario's records (their allocation fields differ)."""
-    from planspiel.replay import show
-    from planspiel.scenarios import policies
-    start, steps = _world(engine, 5, policies(engine)[policy], patients=2, spacing_min=0)
-    write_archive(str(tmp_path), [{"id": "w", "start_state": start, "steps": steps}], engine.__name__)
-    show(load_archive(str(tmp_path)), "w", hidden=True)
-    out = capsys.readouterr().out
-    assert "-> p1" in out or "-> p2" in out                 # an allocation was shown
-    assert "under the engine that recorded them" in out

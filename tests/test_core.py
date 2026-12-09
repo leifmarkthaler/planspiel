@@ -287,8 +287,9 @@ def test_the_kernel_does_not_import_gleitzeit():
     import sys
     code = ("import sys; import planspiel.core, planspiel.scenarios.spondylodiscitis, "
             "planspiel.scenarios.spondylodiscitis_policies, "
-            "planspiel.agents, planspiel.verify, planspiel.archive, "
-            "planspiel.scenarios.cauda_equina, planspiel.checks, planspiel.replay; "
+            "planspiel.agents, planspiel.actions, planspiel.resources, planspiel.dist, planspiel.geo, "
+            "planspiel.stats, planspiel.scenarios.cauda_equina, planspiel.scenarios.triage_desk, "
+            "planspiel.checks; "
             "print('gleitzeit' in sys.modules)")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
     assert out == "False"

@@ -40,7 +40,7 @@ test = ["pytest>=8", "scikit-learn>=1.4"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"planspiel" = ["page_template.html", "regions/*.json"]
+"planspiel" = ["regions/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -54,16 +54,21 @@ observations: their ranges with and without a PE did not overlap.
 
 ## The division of labour
 
-| | Where | Needs Gleitzeit |
-|---|---|---|
-| **Running** worlds - agents decide, the world advances | `workflow.py`, `branch.py`, `experiment.py` | yes - every world is a Gleitzeit run |
-| **Checking** a scenario before it runs | `checks.py` | no |
-| **Archiving** runs | `branch.archive_runs` (reads the runs), `archive.py` (writes) | to read the runs |
-| **Verifying** an archive | `verify.py` (level 1: standard library only; `--replay`: the kernel) | no |
-| **Inspecting** an archived world, decision by decision | `replay.py` | no |
+Planspiel is a layer over Gleitzeit: Planspiel defines, Gleitzeit runs,
+records, branches, compares and archives.
 
-A scenario is a Python module. The kernel (`core.py`) calls its functions; it
-never imports Gleitzeit, and neither does a scenario.
+| | Planspiel | Gleitzeit |
+|---|---|---|
+| **The world** - its rules | the scenario module, called by the kernel (`core.py`) | - |
+| **Running** worlds - agents decide, the world advances | the workflow definitions (`workflow.py`, `experiment.py`) | every world is a run; every step a recorded task |
+| **Branching** - another agent from decision k on | the changed definition (agent `A>B@k`) | `replay_workflow`: only what gets a different input runs again; `get_lineage` |
+| **Comparing** two worlds | - | `diff_runs` - task by task |
+| **Verifying, archiving, exporting** | - | history against the seal, archive (S3), PROV / RO-Crate |
+| **Checking** a scenario while you write it | `checks.py`, `leakage.py` | (to run as Gleitzeit runs - being moved) |
+
+A scenario is a Python module. The kernel calls its functions; neither
+imports Gleitzeit - so they run inside Gleitzeit's tasks and can be
+unit-tested, not so that worlds run anywhere else.
 
 ## 1. The rules a scenario lives by
 
@@ -442,28 +447,30 @@ $ python -m planspiel.workflow --scenario cauda_equina \
       --world '{"patients": 2, "spacing_min": 0}' --seed 176 --agent scan_first
 ```
 
-or from Python, with a branch:
+or from Python, with a branch - a Gleitzeit replay with a changed agent:
 
 ```python
 import asyncio
-from planspiel import core
-from planspiel.workflow import run_world
-from planspiel.branch import encounter_from, world_steps, archive_runs
+from gleitzeit.client import GleitzeitClient
+from planspiel.workflow import encounter
 
 world = {"patients": 2, "spacing_min": 0}
-runs, records, final = run_world(176, "scan_first", scenario="cauda_equina", world=world)
+original = encounter.run(176, "scan_first", None, None, None, None, 90, "cauda_equina", world, timeout=600)
 
-start, steps = asyncio.run(world_steps(runs))
-checkpoint = steps[0][1]                                   # the state after decision 1
-branch = encounter_from.run(checkpoint, "mri_all", runs[0], 1, core.digest(checkpoint),
-                            "branch", None, 90, "cauda_equina", timeout=600)
+# from decision 2 on, mri_all: the same definition with the switching agent "A>B@k"
+changed = encounter.to_dict(176, "scan_first>mri_all@1", None, None, None, None, 90, "cauda_equina", world)
 
-archive_runs("archives/cauda-176", [
-    {"id": "original", "runs": runs},
-    {"id": "mri_all_after_1", "runs": [branch.workflow_id], "kind": "branch",
-     "parent": {"world": "original", "after_decision": 1}},
-], scenario="cauda_equina")
+async def branch():
+    async with GleitzeitClient("http://localhost:8000") as c:
+        r = await c.replay_workflow(original.workflow_id, workflow=changed)
+        return r["workflow_id"]        # a linked run: get_lineage, diff_runs(original, branch)
+
+branch_id = asyncio.run(branch())
 ```
+
+The branch ends in the state a fresh run of `scan_first>mri_all@1` ends in;
+Gleitzeit links it to the original (`get_lineage`) and
+compares the two task by task (`diff_runs`).
 
 Every decision moment is one iteration of a Gleitzeit loop: a map over the
 patients who decide (each agent sees only its patient's observation), then
@@ -547,80 +554,28 @@ scenario does not have is refused before anything runs. The summary reports
 every measure per agent in its own terms - a rate with its 95 % interval, a
 mean and range, counts - safety measures first, never one score across them.
 
-## 6. Inspect it - without Gleitzeit
+## 6. Inspect it - in Gleitzeit
 
-The archive holds content-addressed state snapshots and the records. Verify
-it, then replay it:
+Every world is a Gleitzeit run, so everything Gleitzeit offers for a run
+applies:
 
-```
-$ python archives/cauda-176/verify.py archives/cauda-176 --replay
-{"verified": true, ..., "checked": {"states": 10, "worlds": 2, "records": 9, "replayed_steps": 9}}
-
-$ python -m planspiel.replay archives/cauda-176
-original                 original        4 decisions
-mri_all_after_1          branch          5 decisions
-
-$ python -m planspiel.replay archives/cauda-176 original
-#1     0.00 h
-  p1 saw      {"complaint": "low back pain radiating to both legs", "symptoms": [], ...}
-  p1 decided  bladder_scan  (scan_first)
-  p2 saw      {"complaint": "low back pain radiating to both legs", "symptoms": ["saddle numbness"], ...}
-  p2 decided  bladder_scan  (scan_first)
-      0.25 h  bladder_result  {"patient": "p1"}
-      0.25 h  bladder_result  {"patient": "p2"}
-
-#2     0.25 h
-  p1 saw      {..., "results": [{"what": "bladder_scan", "at": 15, "residual_ml": 43}], ...}
-  p1 decided  discharge  (scan_first)
-  p2 saw      {..., "results": [{"what": "bladder_scan", "at": 15, "residual_ml": 260}], ...}
-  p2 decided  order_mri  (scan_first)
-  mri -> p2: unit 0 at 1.00 h, rank 1 of 1
-...
-end: all patients discharged at 5.00 h
-  p1 {"ces": true, "bladder": "normal", "decompressed": false, ..., "missed": true}
-  p2 {"ces": true, "bladder": "incomplete retention", "decompressed": true, ...}
-
-4 decisions replayed; every state and every observation matches the record.
-```
-
-Both `verify.py --replay` and `replay.py` refuse an archive recorded by other
-engine code than the installed one (another commit, or other uncommitted
-changes). Check out the recorded commit (the records name it) to replay it;
-`--allow-other-engine` replays anyway and says so, since that is a different
-experiment.
+- **The UI** (`gleitzeit serve`, port 8004): the run's tasks - each
+  decision's `decide` (what the agent saw and answered) and `advance` (the
+  transition record: actions, events, allocations, hashes) - and its history,
+  version by version.
+- **Verification:** `get_workflow_history(run, verify=True)` checks the run's
+  records against its seal; the batch runner does it for every run (E6).
+- **Comparison:** `diff_runs(original, branch)` - task by task, where two
+  worlds part.
+- **Export and archive:** `export_run(run, format="prov-json" | "ro-crate")`;
+  Gleitzeit archives finished runs to the object store.
+- **The kernel's own check:** each transition record carries the hashes of
+  the state before and after and of the observations; `core.playback` re-
+  executes the recorded actions (the batch runner's E1).
 
 Run anything you want to replay later **from a clean commit.** A run from a
-tree with uncommitted changes records only their hash, not the changes, so
-it can never be replayed exactly. The batch runner refuses such a tree unless
-given `--allow-dirty`.
-
-The replay re-executes every step from the archived start state with the
-recorded actions:
-
-- **States:** every resulting state must have the recorded hash.
-- **Observations:** they are not stored. The replay recomputes them, and the
-  record's observation hashes prove they are what the agents got.
-
-A changed record makes the replay stop at the step where it leaves the
-recorded course.
-
-| Option | Shows |
-|---|---|
-| `--hidden` | the hidden truth at each decision, and the hourly course events |
-| `--at 3` | the complete state after decision 3 (JSON) |
-| `--diff OTHER` | where two worlds part, and how each ends |
-| `--json` | the replay as data |
-
-```
-$ python -m planspiel.replay archives/cauda-176 original --diff mri_all_after_1
-{"same_state_until_decision": 1, "first_different_decision": 2, "same_final_state": false,
- "ends": {"original": {... "p1": {..., "missed": true}},
-          "mri_all_after_1": {... "p1": {..., "decompressed": true, "missed": false}}}}
-```
-
-Here both worlds are the same through decision 1. At decision 2 the original
-discharges p1 after a normal bladder scan (the compression had not yet caused
-symptoms), while the branch orders an MRI and finds it.
+tree with uncommitted changes records only their hash (`identity.py`), not the
+changes. The batch runner refuses such a tree unless given `--allow-dirty`.
 
 ## 7. Where a scenario lives
 
@@ -629,8 +584,7 @@ symptoms), while the branch orders an MRI and finds it.
 - **Anywhere else**: any importable module, by its dotted name
   (`--scenario mylab.scenarios.sepsis`). It must be installed where the
   Gleitzeit workers run (e.g. `uv pip install --no-deps -e .` into their
-  environment). The archive records the module name, and `verify.py --replay`
-  and `replay.py` import it from there.
+  environment).
 
 Scripted policies are the module's `POLICIES`, or those of a module
 `<name>_policies` next to it (as spondylodiscitis does).
@@ -653,10 +607,9 @@ Scripted policies are the module's `POLICIES`, or those of a module
 
 ## Limits today
 
-- The comparison page (`export.py` and its demo data) is still written for
-  spondylodiscitis (its MRI allocations and the demo runs it reads); the
-  batch runner is not - it runs any scenario that declares `WORLD` and
-  `METRICS`.
+- A comparison page across scenarios is not built yet (the old one was
+  spondylodiscitis-only and is removed); until then: Gleitzeit's UI and
+  `diff_runs`.
 - Scenarios are code. `checks.py` catches mistakes; it is no sandbox for
   scenario files from unknown authors. A declarative layer is planned (P1.1):
   parameters and state as pydantic models with generated JSON Schema, rules

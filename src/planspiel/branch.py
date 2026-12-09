@@ -99,19 +99,6 @@ async def world_steps(workflow_ids):
     return start, steps
 
 
-def archive_runs(path, worlds, scenario=DEFAULT, note=""):
-    """Write Gleitzeit runs as an archive (archive.py's format - verify.py and
-    replay.py read it without Gleitzeit). worlds: [{"id", "runs": [workflow
-    ids], "kind": "original" | "branch", "parent": None | {"world", "after_decision"}}]."""
-    from planspiel.archive import write_archive
-    from planspiel.scenarios import load
-    built = []
-    for w in worlds:
-        start, steps = asyncio.run(world_steps(w["runs"]))
-        built.append({**w, "label": w.get("label", w["id"]), "start_state": start, "steps": steps})
-    return write_archive(path, built, load(scenario).__name__, note=note)
-
-
 def records_of(results):
     """The transition records in decision order."""
     out, i = [], 1
