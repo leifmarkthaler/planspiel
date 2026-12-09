@@ -50,10 +50,11 @@ def load(run_id: str) -> Dict:
 
 
 def timeline(state: Dict) -> Dict:
-    """Per patient, what happened and when (hours) - the scenario's timeline()."""
-    return {pid: {"arrived": h(p["arrived"] or 0), "items": engine.timeline(state, pid),
-                  "outcome": engine.outcome(state, pid)}
-            for pid, p in sorted(state["patients"].items())}
+    """Per subject, what happened and when (hours) - the scenario's timeline()."""
+    from planspiel.scenarios import subjects
+    return {pid: {"arrived": h((state.get("patients", {}).get(pid) or {}).get("arrived") or 0),
+                  "items": engine.timeline(state, pid), "outcome": engine.outcome(state, pid)}
+            for pid in subjects(engine, state)}
 
 
 def trajectory(label: str, runs: List[Dict], start_hash: str, start_clock: int = 0) -> Dict:

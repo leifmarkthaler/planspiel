@@ -196,8 +196,9 @@ def step(state: Dict, actions: Dict[str, Dict], engine,
             s["done"], s["end"] = True, s.get("end") or "horizon"
         if s["pending"] and not (s["queue"] and s["queue"][0][0] == at):
             break                          # everyone who decides at this moment is collected
-    if engine.finished(s) and not s.get("done"):
-        s["done"], s["end"] = True, "all patients discharged"
+    ended = engine.finished(s)
+    if ended and not s.get("done"):                 # a string: the scenario's own end reason
+        s["done"], s["end"] = True, ended if isinstance(ended, str) else "all patients discharged"
     if not s["queue"] and not s.get("done"):
         s["done"], s["end"] = True, "no more events"
     if s.get("done"):

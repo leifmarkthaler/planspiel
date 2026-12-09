@@ -122,7 +122,7 @@ def records_of(results):
 
 if __name__ == "__main__":
     from planspiel import core
-    from planspiel.scenarios import spondylodiscitis as engine
+    from planspiel.scenarios import spondylodiscitis as engine, subjects
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--of", help="the original run (default: run one now)")
@@ -159,7 +159,7 @@ if __name__ == "__main__":
             "playback_matches": core.digest(replayed) == core.digest(final),
             "actions": [" ".join(f"{p}:{a['action']}" for p, a in sorted(rec["applied_actions"].items()))
                         for rec in records],
-            "outcomes": {pid: engine.outcome(final, pid) for pid in sorted(final["patients"])},
+            "outcomes": {pid: engine.outcome(final, pid) for pid in subjects(engine, final)},
         }
 
     after = asyncio.run(task_results(original))

@@ -36,6 +36,8 @@ import random
 from statistics import NormalDist
 from typing import Dict, List, Optional
 
+from .scenarios import subjects
+
 COMPARED = ("time", "grade", "count", "flag")
 BOOTSTRAP = 2000
 
@@ -52,7 +54,7 @@ def pairs(rows: List[Dict], engine, agent: str, reference: str, metric: str) -> 
             if r["method"] == "original" and r["ok"] and r["agent"] == name:
                 final = r["steps"][-1]["state"] if r["steps"] else r["start"]
                 world = tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed"))
-                for pid in final["patients"]:
+                for pid in subjects(engine, final):
                     out[(r["config"]["seed"], world, pid)] = _value(engine.outcome(final, pid).get(metric))
         return out
     a, b = by_patient(agent), by_patient(reference)

@@ -73,7 +73,7 @@ from . import core
 from .archive import write_archive
 from .identity import engine_identity
 from . import stats
-from .scenarios import DEFAULT, TYPES, contract, deciding, load, policies
+from .scenarios import DEFAULT, TYPES, contract, deciding, load, policies, subjects
 from .stats import COMPARED
 from .verify import verify
 
@@ -322,7 +322,7 @@ def outcomes(rows: List[Dict], engine: ModuleType) -> List[Dict]:
     for r in rows:
         if r["method"] == "original" and r["ok"]:
             final = final_state(r)
-            by_agent.setdefault(r["agent"], []).extend(engine.outcome(final, pid) for pid in sorted(final["patients"]))
+            by_agent.setdefault(r["agent"], []).extend(engine.outcome(final, pid) for pid in subjects(engine, final))
     order = sorted(engine.METRICS, key=lambda k: not engine.METRICS[k].get("safety"))
     table = []
     for agent, outs in by_agent.items():

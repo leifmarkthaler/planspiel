@@ -9,7 +9,7 @@ docs/tutorial-scenarios.md):
     observe(state, pid) -> observation         what that patient's agent sees (no hidden state)
     observations(state) -> {pid: observation}
     finished(state) -> bool
-    outcome(state, pid) -> dict
+    outcome(state, subject) -> dict            the outcome of one subject (a patient by default)
 
 plus SCENARIO (its parameters, with a version), POLICIES (scripted agents:
 observation -> action) and, for model agents, prompt(observation) -> str.
@@ -22,6 +22,12 @@ by a model in Gleitzeit - core.step's `inputs`):
     informant(state, pid) -> view              what the informant knows (more than the agent
                                                observes, less than the hidden state) - only
                                                for the informant's simulator, never the agent
+
+Optional, for worlds whose units are not (only) patients:
+
+    subjects(state) -> [id]                    what outcomes are reported for (default: the patients)
+    finished(state) -> bool | str              a string: the world's own end reason
+                                               (True: "all patients discharged")
 
 For batch experiments (experiment.py) - the runner knows no clinic, only these:
 
@@ -120,6 +126,14 @@ def policies(engine: ModuleType, role: Optional[str] = None) -> Dict[str, Callab
         return known
     role = role or deciding(engine)[0]
     return known.get(role, {})
+
+
+def subjects(engine: ModuleType, state: Dict) -> List[str]:
+    """What outcomes are reported for - the scenario's subjects(state) (a
+    dispatch shift: its calls), else the patients. Sorted."""
+    if hasattr(engine, "subjects"):
+        return sorted(engine.subjects(state))
+    return sorted(state.get("patients", {}))
 
 
 def hidden(engine: ModuleType, state: Dict, key: str) -> Dict:
