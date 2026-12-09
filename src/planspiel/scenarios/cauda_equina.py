@@ -45,7 +45,9 @@ BLADDER = ["normal", "incomplete retention", "painless retention"]
 # other revelation fails `checks` (the information check).
 REVEALING = {
     "ces": {"results[mri].report": "placeholder: the MRI is assumed perfect (no false results)",
-            "results[bladder_scan].residual_ml": "retention occurs only with a true CES (a red flag)"},
+            "results[bladder_scan].residual_ml": "retention occurs only with a true CES (a red flag)",
+            "symptoms[*]": "saddle numbness is reported only with a true CES (a red flag; placeholder model)",
+            "surgery": "a referral is valid only after an MRI showing compression - the agent's own action"},
     "bladder": {"results[bladder_scan].residual_ml": "the bladder scan measures retention",
                 "results[mri].report": "no compression means no CES, so no retention (a model implication)"},
 }

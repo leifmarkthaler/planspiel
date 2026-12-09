@@ -341,7 +341,9 @@ Intended revelations are declared, with a reason:
 ```python
 REVEALING = {
     "ces": {"results[mri].report": "placeholder: the MRI is assumed perfect (no false results)",
-            "results[bladder_scan].residual_ml": "retention occurs only with a true CES (a red flag)"},
+            "results[bladder_scan].residual_ml": "retention occurs only with a true CES (a red flag)",
+            "symptoms[*]": "saddle numbness is reported only with a true CES (a red flag; placeholder model)",
+            "surgery": "a referral is valid only after an MRI showing compression - the agent's own action"},
     "bladder": {"results[bladder_scan].residual_ml": "the bladder scan measures retention",
                 "results[mri].report": "no compression means no CES, so no retention (a model implication)"},
 }
@@ -357,8 +359,35 @@ REVEALING = {
   observations (e.g. a rare complication) cannot be judged; the CLI lists it
   under "not judged". No finding there is no evidence of no leak: run more
   seeds or world shapes until the list is empty.
-- **Not analysed:** time fields (`time_h`, `*.at`, `*_at`), since when things happen
-  is the world's structure, and combinations of fields.
+- **A field that only exists under one hidden value** reveals it by being
+  there - a symptom list that is empty without the disease. The check
+  reports it ("present only when").
+- **Not analysed here:** time fields (`time_h`, `*.at`, `*_at`), since when
+  things happen is the world's structure, and combinations of fields. Both
+  are measured by the next check.
+
+### How much the observations reveal: `leakage`
+
+```
+$ python -m planspiel.leakage cauda_equina --seeds 300 --world '{}' \
+      --world '{"patients": 3, "spacing_min": 0}'
+```
+
+The one-field check finds fields that prove a hidden value. This measures
+how much all fields together reveal: two classifiers (logistic regression
+for linear combinations, gradient-boosted trees for interactions) learn to
+predict each hidden value from the observation, trained on 60 % of the seeds
+and evaluated on the others. Per hidden value: AUROC with a 95 % interval
+(bootstrap over seeds), Brier score, calibration error, sensitivity and
+specificity, and the AUROC per decision moment. Once with every field, once
+without the fields `REVEALING` declares ("undeclared"). An undeclared AUROC
+of 0.8 or more is marked, with the fields the model relies on.
+
+A mark is a prompt to look, not a verdict: clinical signs are meant to be
+informative. Whether the amount is right is the clinical review's question;
+this makes the amount visible. Its own sensitivity is tested with a planted
+leak (two fields, each unrelated to the diagnosis, together revealing it),
+which only the trees find. Needs scikit-learn: `pip install "planspiel[leakage]"`.
 
 The checks drive the worlds with the scripted policies in plain Python - as a
 test of the scenario. In `tests/`, `check_scenario(engine, seeds, worlds)`
