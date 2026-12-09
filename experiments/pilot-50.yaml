@@ -1,0 +1,16 @@
+# The pilot (research_notes: ces-asclepius-review.md, P0.6): 50 seeds, one or
+# two patients (apart or together - competing for the MRI), scripted agents;
+# the "MRI now" worlds branched at 20 / 50 / 80 % of their decision moments.
+name: pilot-50
+seeds: {start: 0, stop: 50}
+worlds:
+  patients: [1, 2]
+  spacing_min: [30, 0]
+  mri_units: [1]
+agents: [mri_now, no_mri]
+branching:
+  of_agents: [mri_now]
+  depths: [0.2, 0.5, 0.8]
+  alternatives: [no_mri]
+concurrency: 8
+max_moments: 90
