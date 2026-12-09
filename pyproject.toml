@@ -34,7 +34,7 @@ Source = "https://github.com/leifmarkthaler/planspiel"
 
 [project.optional-dependencies]
 leakage = ["scikit-learn>=1.4"]                   # planspiel.leakage
-test = ["pytest>=8", "scikit-learn>=1.4"]
+test = ["pytest>=8", "scikit-learn>=1.4", "jsonschema>=4"]   # jsonschema: the action schema = check()
 
 [tool.setuptools.packages.find]
 where = ["src"]

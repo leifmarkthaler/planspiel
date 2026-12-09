@@ -96,3 +96,46 @@ def test_features():
     assert f == {"symptoms[*]?": 1.0, "symptoms[*]#": 1.0, "symptoms[*]=saddle numbness": 1.0,
                  "results[mri].what?": 1.0, "results[mri].what#": 1.0, "results[mri].what=mri": 1.0,
                  "time_h?": 1.0, "time_h#": 1.0, "time_h": 2.5}
+
+
+# ---------------------------------------------------------------- synthetic ground truth: the sampling unit
+
+def _rows(n_seeds, per_seed, label_of_seed, value_of=lambda seed, i: 0.0):
+    """Synthetic observations: `per_seed` per seed, the hidden flag fixed per
+    seed (a world's patients share it), one observed number."""
+    return [{"seed": s, "moment": 1, "role": "patient", "hidden": {"flag": label_of_seed(s), "level": value_of(s, i)},
+             "observation": {"x": value_of(s, i)}}
+            for s in range(n_seeds) for i in range(per_seed)]
+
+
+def test_many_correlated_observations_of_few_seeds_are_not_enough():
+    """3 positive seeds with 50 observations each pass an observation count of
+    20 per class - but they are 3 independent worlds, not 150."""
+    rows = _rows(40, 50, lambda s: s % 13 == 0, lambda s, i: float(s % 13 == 0))
+    res = [r for r in leakage.measure(rows, keys=["flag"]) if r["target"] == "flag = True"]
+    assert res and all(r["model"] is None for r in res)
+    sup = res[0]["support"]
+    assert sup["train"]["positives"] >= leakage.MIN_CLASS and sup["train"]["positive_seeds"] < leakage.MIN_SEEDS
+    assert "seeds" in res[0]["unjudged"]
+
+
+def test_enough_independent_seeds_are_judged_and_their_support_reported():
+    rows = _rows(100, 3, lambda s: s % 2 == 0, lambda s, i: float(s % 2 == 0))
+    res = [r for r in leakage.measure(rows, keys=["flag"]) if r["target"] == "flag = True" and r["model"]]
+    assert res and res[0]["overall"]["auroc"] == 1.0
+    assert res[0]["support"]["evaluation"] == {"observations": 120, "positives": 60, "seeds": 40,
+                                               "positive_seeds": 20, "negative_seeds": 20}
+
+
+def test_a_numeric_threshold_comes_from_the_training_seeds_only():
+    """The evaluation seeds' values are all far above the training ones: a
+    median over all rows would land among them; fitted on training it stays
+    in the training range."""
+    rows = _rows(100, 1, lambda s: False, lambda s, i: float(s) if s < 60 else 1000.0 + s)
+    train = [r for r in rows if r["seed"] < 60]
+    (t,) = [x for x in leakage.targets(train) if x["key"] == "level"]
+    assert t["label"] == "level > 30.0"
+    (everything,) = [x for x in leakage.targets(rows) if x["key"] == "level"]
+    assert everything["label"] != t["label"]                     # what the old code did: the median of all rows
+    res = [r for r in leakage.measure(rows, keys=["level"])]
+    assert {r["target"] for r in res} == {"level > 30.0"}

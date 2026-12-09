@@ -36,7 +36,9 @@ reaches max_moments). The experiments:
                            same before and after its branches
   E4 efficiency            per method (full rerun, replay branch, playback): wall
                            time, decision moments and agent calls actually run (a
-                           replay's reused ones not counted), recorded bytes
+                           replay's reused ones not counted), the simulation's
+                           serialized records and states (not Gleitzeit's storage);
+                           complete pairs only
   E5 invariants            every run: the scenario's invariants(final) hold (spondylo-
                            discitis: never more scans than scanners at a time, a
                            scanner's slots a full slot apart); how often patients
@@ -50,12 +52,17 @@ from the scenario (WORLD, METRICS, invariants - scenarios/__init__.py); the
 summary reports every METRICS field per agent, safety measures first.
 
 Every expected agreement is 100 %; a discrepancy is a defect, not variance.
+A comparison needs complete worlds (every run succeeded, the world ended): a
+pair with an incomplete run fails E2 with its reason. A check with no case is
+"not executed" - and fails the experiment, like a failed one. Originals,
+branches and full reruns are continued past a run's loop limit alike (at most
+max_runs runs per world).
 It refuses to run with uncommitted changes in the simulator (--allow-dirty for a
 trial): a run can be replayed later only with the recorded commit.
 Output (DIR, default experiments/out/<name>-<time>):
   experiment.yaml   the experiment as run, with the engine identity
   runs.jsonl        one line per Gleitzeit run (world, agent, method, hashes, timing)
-  checks.json       E1-E5, each with n, passed, failures
+  checks.json       E1-E6, each with status (passed / failed / not executed), n, passed, failures
   summary.md        the tables
 """
 import argparse
@@ -75,20 +82,32 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from . import core
 from .identity import engine_identity
 from . import stats
-from .scenarios import DEFAULT, TYPES, contract, deciding, load, policies, subjects
+from .scenarios import DEFAULT, TYPES, contract, deciding, load, policies, subjects, switch_problem
 from .stats import COMPARED
 
 
 # ---------------------------------------------------------------- the experiment description
 
+def _unique(what: str, values: List) -> None:
+    dup = sorted({str(v) for v in values if values.count(v) > 1})
+    if dup:
+        raise ValueError(f"{what}: {dup} given more than once")
+
+
 class SeedRange(BaseModel):
     start: int = 0
     stop: int
 
+    @model_validator(mode="after")
+    def _not_empty(self):
+        if self.stop <= self.start:
+            raise ValueError(f"seeds: stop ({self.stop}) must be above start ({self.start}) - no seed otherwise")
+        return self
+
 
 class Branching(BaseModel):
-    of_agents: List[str]
-    depths: List[float] = [0.2, 0.5, 0.8]
+    of_agents: List[str] = Field(min_length=1)
+    depths: List[float] = Field(default=[0.2, 0.5, 0.8], min_length=1)
     alternatives: List[str] = []
 
     @field_validator("depths")
@@ -96,7 +115,14 @@ class Branching(BaseModel):
     def _fractions(cls, v):
         if not all(0 < d < 1 for d in v):
             raise ValueError("depths are fractions between 0 and 1")
+        _unique("depths", v)
         return v
+
+    @model_validator(mode="after")
+    def _distinct(self):
+        _unique("branching.of_agents", self.of_agents)
+        _unique("branching.alternatives", self.alternatives)
+        return self
 
 
 class Analysis(BaseModel):
@@ -120,8 +146,18 @@ class Experiment(BaseModel):
     branching: Optional[Branching] = None
     concurrency: int = Field(default=8, ge=1)
     max_moments: int = Field(default=90, ge=1)
+    max_runs: int = Field(default=20, ge=1)    # Gleitzeit runs per world (an original and its continuations)
     options: Optional[Dict] = None             # a model agent's sampling settings
     analysis: Optional[Analysis] = None
+
+    @field_validator("seeds")
+    @classmethod
+    def _seeds(cls, v):
+        if isinstance(v, list):
+            if not v:
+                raise ValueError("seeds: an empty list - no world would run")
+            _unique("seeds", v)
+        return v
 
     @model_validator(mode="after")
     def _against_the_scenario(self):
@@ -163,9 +199,33 @@ class Experiment(BaseModel):
             if unknown:
                 raise ValueError(f"unknown agents {unknown} for role {role!r} - scripted: {sorted(known)} "
                                  "or ollama:<model>")
+        _unique("agents", self.agents)
+        for axis, values in self.worlds.items():
+            _unique(f"world axis {axis!r}", values)
+        if self.analysis:
+            _unique("analysis.compare", self.analysis.compare)
         check(self.role, self.agents + (self.branching.alternatives if self.branching else []))
         for role, agent in self.cast.items():
             check(role, [agent])
+        for agent in self.agents + list(self.cast.values()):
+            if switch_problem(agent):
+                raise ValueError(switch_problem(agent))
+        b = self.branching
+        if b:
+            # every branch is "A>B@k" - refused here, before anything runs, not by the workers
+            others = [a for a in b.of_agents if a not in self.agents]
+            if others:
+                raise ValueError(f"branching.of_agents {others}: not among the experiment's agents {self.agents}")
+            for a in b.of_agents:
+                for alt in [a] + b.alternatives:
+                    problem = switch_problem(f"{a}>{alt}@1")
+                    if problem:
+                        raise ValueError(f"branching: {problem}")
+        configs = self.world_configs()
+        if not configs:
+            raise ValueError("no world: every combination of the world axes is redundant for the scenario")
+        ids = [world_id(c, a, engine.WORLD) for c in configs for a in self.agents]
+        _unique("world ids (two worlds would share one name - an axis value or agent name collides)", ids)
         return self
 
     def cast_of(self, agent: str):
@@ -228,26 +288,42 @@ class Runner:
 
     @staticmethod
     def _steps(run) -> List[Dict]:
+        """The run's steps (advance#1, #2, ...) - without an advance that recorded
+        nothing (the world was over at the run's start)."""
         results, out, i = run.results, [], 1
         while f"advance#{i}" in results:
-            out.append(results[f"advance#{i}"])
+            if results[f"advance#{i}"].get("record") is not None:
+                out.append(results[f"advance#{i}"])
             i += 1
         return out
 
-    async def _follow(self, run, agent, wall):
+    async def _follow(self, run, agent, wall, start):
         """A run and - while its world goes on past the run's loop limit - its
-        continuation runs: (runs, steps, wall)."""
+        continuation runs: (runs, steps, wall, problem). The same for originals,
+        branches and full reruns. At most `max_runs` runs; a continuation that
+        does not take the world on from where the run before left it (no new
+        step, or another state) stops it. problem: None, or why the world is
+        incomplete."""
         e = self.exp
         runs, steps, walls = [run], self._steps(run), [wall]
-        while run.ok and steps and not steps[-1]["done"]:
-            state = steps[-1]["state"]
+        while run.ok:
+            state = steps[-1]["state"] if steps else start
+            if state["done"]:
+                return runs, steps, sum(walls), None
+            if len(runs) >= e.max_runs:
+                return runs, steps, sum(walls), f"the world did not end within {len(runs)} runs (max_runs)"
             run, wall = await self._submit(self.encounter_from, state, agent, run.workflow_id,
                                            state["decisions"], core.digest(state), "continuation", e.options,
                                            e.max_moments, e.scenario)
             runs.append(run)
             walls.append(wall)
-            steps += self._steps(run)
-        return runs, steps, sum(walls)
+            new = self._steps(run)
+            if run.ok and (not new or new[0]["record"]["previous_state_hash"] != core.digest(state)
+                           or new[-1]["state"]["decisions"] <= state["decisions"]):
+                return runs, steps + new, sum(walls), \
+                    f"continuation {run.workflow_id} did not take the world on from decision {state['decisions']}"
+            steps += new
+        return runs, steps, sum(walls), f"run {run.workflow_id}: {run.status}"
 
     async def world(self, cfg: Dict, agent: str) -> Dict:
         """An original world - one Gleitzeit run, continued while its loop
@@ -255,10 +331,16 @@ class Runner:
         e = self.exp
         run, wall = await self._submit(self.encounter, cfg["seed"], e.cast_of(agent), None, None, None, e.options,
                                        e.max_moments, e.scenario, world_of(cfg))
-        start = run.results["admit"]["state"]
-        runs, steps, wall = await self._follow(run, e.cast_of(agent), wall)
-        row = self._record(world_id(cfg, agent, self.engine.WORLD), cfg, agent, "original", runs, start, steps, wall)
+        start = (run.results.get("admit") or {}).get("state")
+        if start is None:
+            return self._record(world_id(cfg, agent, self.engine.WORLD), cfg, agent, "original", [run], None, [],
+                                wall, f"run {run.workflow_id}: {run.status} - no start state")
+        runs, steps, wall, problem = await self._follow(run, e.cast_of(agent), wall, start)
+        row = self._record(world_id(cfg, agent, self.engine.WORLD), cfg, agent, "original", runs, start, steps, wall,
+                           problem)
         row["first_run_moments"] = len(self._steps(runs[0]))
+        # the first run's advance tasks: a branch must reuse exactly these for decisions 1..k
+        row["advance_tasks"] = {n: t.get("task_id") for n, t in runs[0].tasks.items() if n.startswith("advance#")}
         return row
 
     async def branch(self, original: Dict, k: int, alt: str) -> Dict:
@@ -274,36 +356,53 @@ class Runner:
             t0 = time.perf_counter()
             run = await self.replay(original["runs"][0], definition)
             wall = time.perf_counter() - t0
-        runs, steps, wall = await self._follow(run, e.cast_of(spec), wall)
+        runs, steps, wall, problem = await self._follow(run, e.cast_of(spec), wall, original["start"])
         rec = self._record(f"{original['id']}/k{k}-{alt}", cfg, alt, "replay_branch", runs, original["start"],
-                           steps, wall)
+                           steps, wall, problem)
         rec.update(parent=original["id"], after_decision=k, replay_of=original["runs"][0],
-                   reused_moments=reused(run, "advance"))
+                   reused_moments=reused(run, "advance"),
+                   prefix_reused=prefix_reused(run, original["runs"][0], original.get("advance_tasks") or {}, k))
         rec["executed_moments"] = rec["moments"] - rec["reused_moments"]
         rec["executed_agent_calls"] = rec["agent_calls"] - reused_calls(run)
         return rec
 
     async def full_rerun(self, original: Dict, k: int, alt: str) -> Dict:
-        """The same counterfactual from the start: the original's policy up to k, then `alt`."""
+        """The same counterfactual from the start: the original's policy up to k,
+        then `alt` - continued past the run's loop limit like the original and
+        the branch, so it is compared as a whole world."""
         e, cfg = self.exp, original["config"]
         spec = f"{original['agent']}>{alt}@{k}"
         run, wall = await self._submit(self.encounter, cfg["seed"], e.cast_of(spec), None, None, None, e.options,
                                        e.max_moments, e.scenario, world_of(cfg))
-        rec = self._record(f"{original['id']}/full-k{k}-{alt}", cfg, spec, "full_rerun", [run],
-                           run.results["admit"]["state"], self._steps(run), wall)
+        start = (run.results.get("admit") or {}).get("state")
+        if start is None:
+            runs, steps, problem = [run], [], f"run {run.workflow_id}: {run.status} - no start state"
+        else:
+            runs, steps, wall, problem = await self._follow(run, e.cast_of(spec), wall, start)
+        rec = self._record(f"{original['id']}/full-k{k}-{alt}", cfg, spec, "full_rerun", runs, start, steps, wall,
+                           problem)
         rec.update(compares_to=f"{original['id']}/k{k}-{alt}")
         return rec
 
-    def _record(self, wid, cfg, agent, method, runs, start, steps, wall) -> Dict:
+    def _record(self, wid, cfg, agent, method, runs, start, steps, wall, problem=None) -> Dict:
         records = [s["record"] for s in steps]
         final = steps[-1]["state"] if steps else start
+        if problem is None and final is not None and not final["done"]:
+            problem = "the world did not end"
+        if problem is None and not all(r.ok for r in runs):
+            problem = f"runs {[r.status for r in runs]}"
         row = {"id": wid, "config": cfg, "agent": agent, "method": method,
                "runs": [r.workflow_id for r in runs], "statuses": [r.status for r in runs],
-               "ok": all(r.ok for r in runs) and bool(steps) and final["done"],
-               "start_hash": core.digest(start), "final_hash": core.digest(final),
+               # complete: every run succeeded (Run.ok - completed_with_warnings included, its
+               # world is continued) and the world ended; else `incomplete` says why
+               "ok": problem is None and final is not None, "incomplete": problem,
+               "start_hash": core.digest(start) if start is not None else None,
+               "final_hash": core.digest(final) if final is not None else None,
                "moments": len(records), "agent_calls": sum(len(r["decided"]) for r in records),
                "executed_moments": len(records),           # a replay: without those Gleitzeit reused
                "executed_agent_calls": sum(len(r["decided"]) for r in records),
+               # the simulation's records and states, serialized - not Gleitzeit's storage
+               # (Redis, archive), which holds them with every task's inputs and metadata
                "recorded_bytes": len(core.canonical(records)) + sum(len(core.canonical(s["state"])) for s in steps),
                "wall_s": round(wall, 3),
                "start": start, "steps": steps}
@@ -311,26 +410,56 @@ class Runner:
         return row
 
 
+def prefix_reused(run, original_run: str, advance_tasks: Dict[str, str], k: int) -> bool:
+    """Gleitzeit reused exactly the original's decisions 1..k: each of the
+    replay's advance#1..k took its result from that task of the original run
+    (reused_from "<run>/<task>") - not just some reused task somewhere."""
+    for i in range(1, k + 1):
+        name = f"advance#{i}"
+        task_id = advance_tasks.get(name)
+        got = (run.tasks.get(name) or {}).get("reused_from")
+        if task_id is None or got != f"{original_run}/{task_id}":
+            return False
+    return True
+
+
 # ---------------------------------------------------------------- the checks
 
 def playback_check(row: Dict, engine: ModuleType) -> Optional[str]:
-    """E1 - None if the kernel reproduces every recorded step."""
-    state, t0 = row["start"], time.perf_counter()
+    """E1 - None if the kernel reproduces every recorded step: the records were
+    made by this engine (commit and uncommitted changes, as core.playback
+    demands), they chain (the first starts at the start state, each at the one
+    before), each step replays to its recorded hash, and the state the run
+    returned is the state the record names."""
+    from .identity import engine_identity, same_engine
+    if row.get("start") is None:
+        return f"{row['id']}: no start state - nothing to play back"
+    state, t0, here = row["start"], time.perf_counter(), engine_identity()
     for i, step in enumerate(row["steps"], 1):
-        state, _, again = core.replay_step(state, step["record"], engine)
-        if again["resulting_state_hash"] != step["record"]["resulting_state_hash"]:
+        record = step["record"]
+        if not same_engine(record.get("engine"), here):
+            return f"{row['id']}: step {i} was made by engine {record.get('engine')} - this is {here}"
+        if record["previous_state_hash"] != core.digest(state):
+            return f"{row['id']}: step {i} does not start where the step before ended"
+        state, _, again = core.replay_step(state, record, engine)
+        if again["resulting_state_hash"] != record["resulting_state_hash"]:
             return f"{row['id']}: step {i} replays to another state"
+        if core.digest(step["state"]) != record["resulting_state_hash"]:
+            return f"{row['id']}: step {i}'s state is not the one its record names"
     row["playback_s"] = round(time.perf_counter() - t0, 4)
     return None if core.digest(state) == row["final_hash"] else f"{row['id']}: final state differs"
 
 
-def final_state(row: Dict) -> Dict:
+def final_state(row: Dict) -> Optional[Dict]:
     return row["steps"][-1]["state"] if row["steps"] else row["start"]
 
 
 def invariants_check(row: Dict, engine: ModuleType) -> Optional[str]:
     """E5 - the scenario's invariants on the world's final state."""
-    problems = getattr(engine, "invariants", lambda final: [])(final_state(row))
+    final = final_state(row)
+    if final is None:
+        return f"{row['id']}: no state - not checked"
+    problems = getattr(engine, "invariants", lambda final: [])(final)
     return f"{row['id']}: {'; '.join(problems)}" if problems else None
 
 
@@ -339,10 +468,12 @@ def outcomes(rows: List[Dict], engine: ModuleType) -> List[Dict]:
     (ok runs only) - safety measures first, then in METRICS order. No score
     across fields: each is reported in its own terms."""
     by_agent: Dict[str, List[Dict]] = {}
+    seeds: Dict[str, set] = {}
     for r in rows:
         if r["method"] == "original" and r["ok"]:
             final = final_state(r)
             by_agent.setdefault(r["agent"], []).extend(engine.outcome(final, pid) for pid in subjects(engine, final))
+            seeds.setdefault(r["agent"], set()).add((r.get("config") or {}).get("seed"))
     order = sorted(engine.METRICS, key=lambda k: not engine.METRICS[k].get("safety"))
     table = []
     for agent, outs in by_agent.items():
@@ -353,7 +484,7 @@ def outcomes(rows: List[Dict], engine: ModuleType) -> List[Dict]:
             values = [o[field] for o in outs if o.get(field) is not None]
             row = {"agent": agent, "metric": field, "kind": m["kind"], "unit": m.get("unit"),
                    "better": m.get("better"), "safety": bool(m.get("safety")), "patients": len(outs),
-                   "n": len(values)}
+                   "seeds": len(seeds[agent]), "n": len(values)}
             if m["kind"] in ("flag", "truth") and all(isinstance(v, bool) for v in values):
                 row.update(true=sum(values), rate=round(sum(values) / len(values), 4) if values else None,
                            wilson95=wilson(sum(values), len(values)))
@@ -377,10 +508,120 @@ def wilson(passed: int, n: int, z: float = 1.96):
 
 
 def check(name: str, results: List[Optional[str]]) -> Dict:
+    """A check over its cases: passed, failed - or not executed (no case: zero
+    comparisons are no evidence; a requested check that was not executed fails
+    the experiment)."""
     failures = [r for r in results if r]
     n = len(results)
-    return {"check": name, "n": n, "passed": n - len(failures), "wilson95": wilson(n - len(failures), n),
-            "failures": failures[:50]}
+    status = "not executed" if n == 0 else "failed" if failures else "passed"
+    return {"check": name, "status": status, "n": n, "passed": n - len(failures),
+            "wilson95": wilson(n - len(failures), n), "failures": failures[:50]}
+
+
+def branch_jobs(originals: List[Dict], b: Optional["Branching"]) -> List[Dict]:
+    """The branches to run: per complete original of a branched agent, per
+    decision moment k a requested depth lands on, per alternative (the
+    original's own agent first - convergence). Depths that land on the same k
+    are one branch ({"k", "depths": [requested ...]}). A branch replays the
+    original's first run, so k lies within it (a world longer than one run
+    branches within its first run - Gleitzeit's run size, see CLAUDE.md)."""
+    jobs = []
+    if not b:
+        return jobs
+    for o in originals:
+        if o["agent"] not in b.of_agents or not o["ok"]:
+            continue
+        n = o["moments"]
+        top = min(n - 1, o.get("first_run_moments", n))
+        if top < 1:
+            continue
+        ks: Dict[int, List[float]] = {}
+        for d in b.depths:
+            ks.setdefault(max(1, min(top, round(d * n))), []).append(d)
+        for k, depths in sorted(ks.items()):
+            for alt in [o["agent"]] + [a for a in b.alternatives if a != o["agent"]]:
+                jobs.append({"original": o, "k": k, "alt": alt, "depths": depths})
+    return jobs
+
+
+def _ratio(a, b) -> Optional[float]:
+    return a / b if a is not None and b else None
+
+
+def _mean(xs) -> Optional[float]:
+    xs = [x for x in xs if x is not None]
+    return round(sum(xs) / len(xs), 4) if xs else None
+
+
+def evaluate(rows: List[Dict], pairs: List[Dict], engine: ModuleType, branching: bool,
+             isolation: Dict[str, Optional[str]], verified: Dict[str, Any]) -> Dict:
+    """The checks (E1-E3, E5, E6) and E4 from the rows and pairs the runs gave.
+    isolation: per branched original, None or why it changed (E3); verified:
+    per Gleitzeit run, Gleitzeit's verdict on its history (E6). A comparison
+    needs complete worlds: a pair with an incomplete original, branch or full
+    rerun fails E2 with the reason - it is never left out silently."""
+    def incomplete(p):
+        bad = [f"{x['method']} {x['id']}: {x['incomplete'] or 'incomplete'}"
+               for x in (p["original"], p["branch"], p["full"]) if not x["ok"]]
+        return "; ".join(bad) or None
+
+    def compared(p, ok):
+        return incomplete(p) or ok(p)
+
+    checks = [
+        check("runs completed (world ended, every Gleitzeit run succeeded)",
+              [None if r["ok"] else f"{r['id']}: {r.get('incomplete') or r['statuses']}" for r in rows]),
+        check("E1 exact playback", [playback_check(r, engine) for r in rows]),
+    ]
+    if branching:
+        checks += [
+            check("E2 replay branch = fresh full run (same final state)",
+                  [compared(p, lambda p: None if p["branch"]["final_hash"] == p["full"]["final_hash"] else
+                            f"{p['branch']['id']}: the replay and a fresh run differ") for p in pairs]),
+            check("E2 same policy converges (branch = original)",
+                  [compared(p, lambda p: None if p["branch"]["final_hash"] == p["original"]["final_hash"] else
+                            f"{p['branch']['id']}: differs from the original")
+                   for p in pairs if p["alt"] == p["original"]["agent"]]),
+            check("E2 the branch shares decisions 1..k with the original",
+                  [None if len(p["branch"]["steps"]) >= p["k"] and
+                   [s["record"]["resulting_state_hash"] for s in p["branch"]["steps"][:p["k"]]]
+                   == [s["record"]["resulting_state_hash"] for s in p["original"]["steps"][:p["k"]]]
+                   else f"{p['branch']['id']}: differs before decision {p['k']}" for p in pairs]),
+            check("E2 Gleitzeit reused exactly the original's decisions 1..k",
+                  [None if p["branch"].get("prefix_reused")
+                   else f"{p['branch']['id']}: decisions 1..{p['k']} not all reused from the original's tasks "
+                        f"({p['branch'].get('reused_moments')} advance tasks reused)" for p in pairs]),
+            check("E3 original untouched by its branches", list(isolation.values())),
+        ]
+    checks.append(check("E5 scenario invariants", [invariants_check(r, engine) for r in rows]))
+    checks.append(check("E6 every run verified by Gleitzeit (history against its seal)",
+                        [None if ok else f"{wid}: not verified" for wid, ok in verified.items()]))
+
+    # E4 efficiency per requested depth - complete pairs only; ratios per pair, a
+    # zero denominator (a wall time rounded to 0) gives no ratio
+    efficiency = []
+    for depth in sorted({d for p in pairs for d in p["depths"]}):
+        sel = [p for p in pairs if depth in p["depths"] and not incomplete(p)]
+        efficiency.append({
+            "depth": depth, "n": len(sel), "after_decision": sorted({p["k"] for p in sel}),
+            "incomplete": sum(1 for p in pairs if depth in p["depths"] and incomplete(p)),
+            "branch_over_full": {
+                "moments": _mean([_ratio(p["branch"]["executed_moments"], p["full"]["moments"]) for p in sel]),
+                "agent_calls": _mean([_ratio(p["branch"]["executed_agent_calls"], p["full"]["agent_calls"])
+                                      for p in sel]),
+                "wall_s": _mean([_ratio(p["branch"]["wall_s"], p["full"]["wall_s"]) for p in sel])},
+            "full_rerun": {"wall_s": _mean([p["full"]["wall_s"] for p in sel]),
+                           "moments": _mean([p["full"]["moments"] for p in sel]),
+                           "agent_calls": _mean([p["full"]["agent_calls"] for p in sel]),
+                           "recorded_bytes": _mean([p["full"]["recorded_bytes"] for p in sel])},
+            "replay_branch": {"wall_s": _mean([p["branch"]["wall_s"] for p in sel]),
+                              "moments": _mean([p["branch"]["executed_moments"] for p in sel]),
+                              "agent_calls": _mean([p["branch"]["executed_agent_calls"] for p in sel]),
+                              "recorded_bytes": _mean([p["branch"]["recorded_bytes"] for p in sel])},
+            "playback": {"wall_s": _mean([p["full"].get("playback_s") for p in sel]),
+                         "moments": _mean([p["full"]["moments"] for p in sel]), "agent_calls": 0},
+        })
+    return {"checks": checks, "efficiency": efficiency}
 
 
 # ---------------------------------------------------------------- an experiment
@@ -393,107 +634,49 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     configs = exp.world_configs()
     originals = await asyncio.gather(*(runner.world(c, a) for c in configs for a in exp.agents))
 
+    jobs = branch_jobs(originals, exp.branching)
+    to_branch = {j["original"]["id"]: j["original"] for j in jobs}
     # E3 before: what the originals that will be branched look like now
-    b = exp.branching
-    to_branch = [o for o in originals if b and o["agent"] in b.of_agents and o["ok"]]
-    before = {o["id"]: (await history(o["runs"][0]), core.digest(await task_results(o["runs"][0])))
-              for o in to_branch}
-
+    before = {i: (await history(o["runs"][0]), core.digest(await task_results(o["runs"][0])))
+              for i, o in to_branch.items()}
+    results = await asyncio.gather(*(asyncio.gather(runner.branch(j["original"], j["k"], j["alt"]),
+                                                    runner.full_rerun(j["original"], j["k"], j["alt"]))
+                                     for j in jobs))
     pairs = []
-    jobs = []
-    for o in to_branch:
-        n = o["moments"]
-        # the requested depth (the efficiency table groups by it); k: the decision moment it lands on
-        # a branch replays the original's first run: k within it (a world longer than one run
-        # branches within its first run - Gleitzeit's run size, see CLAUDE.md)
-        top = min(n - 1, o.get("first_run_moments", n))
-        depths = {d: max(1, min(top, round(d * n))) for d in b.depths} if top >= 1 else {}
-        for d, k in depths.items():
-            for alt in [o["agent"]] + [a for a in b.alternatives if a != o["agent"]]:
-                jobs.append((o, k, alt, d))
-    results = await asyncio.gather(*(asyncio.gather(runner.branch(o, k, alt), runner.full_rerun(o, k, alt))
-                                     for o, k, alt, _ in jobs))
-    for (o, k, alt, d), (br, full) in zip(jobs, results):
-        pairs.append({"original": o, "k": k, "alt": alt, "branch": br, "full": full, "depth": d})
-
-    after = {o["id"]: (await history(o["runs"][0]), core.digest(await task_results(o["runs"][0])))
-             for o in to_branch}
+    for j, (br, full) in zip(jobs, results):
+        br["requested_depths"] = full["requested_depths"] = j["depths"]
+        pairs.append({**j, "branch": br, "full": full})
+    after = {i: (await history(o["runs"][0]), core.digest(await task_results(o["runs"][0])))
+             for i, o in to_branch.items()}
+    isolation = {i: None if before[i] == after[i] and after[i][0].get("verified") else f"{i}: changed"
+                 for i in before}
     wall_total = round(time.perf_counter() - t_start, 1)
 
-    # the checks
     rows = runner.rows
-    checks = [
-        check("runs completed (world ended, every Gleitzeit run succeeded)",
-              [None if r["ok"] else f"{r['id']}: {r['statuses']}" for r in rows]),
-        check("E1 exact playback", [playback_check(r, engine) for r in rows]),
-        check("E2 replay branch = fresh full run (same final state)",
-              [None if p["branch"]["final_hash"] == p["full"]["final_hash"] else
-               f"{p['branch']['id']}: the replay and a fresh run differ" for p in pairs]),
-        check("E2 same policy converges (branch = original)",
-              [None if p["branch"]["final_hash"] == p["original"]["final_hash"] else
-               f"{p['branch']['id']}: differs from the original" for p in pairs if p["alt"] == p["original"]["agent"]]),
-        check("E2 the branch shares decisions 1..k with the original",
-              [None if [s["record"]["resulting_state_hash"] for s in p["branch"]["steps"][:p["k"]]]
-               == [s["record"]["resulting_state_hash"] for s in p["original"]["steps"][:p["k"]]]
-               else f"{p['branch']['id']}: differs before decision {p['k']}" for p in pairs]),
-        check("E2 Gleitzeit reused decisions 1..k (not computed again)",
-              [None if p["branch"]["reused_moments"] >= p["k"]
-               else f"{p['branch']['id']}: {p['branch']['reused_moments']} of {p['k']} reused" for p in pairs]),
-        check("E3 original untouched by its branches",
-              [None if before[i] == after[i] and after[i][0].get("verified") else f"{i}: changed"
-               for i in before]),
-        check("E5 scenario invariants", [invariants_check(r, engine) for r in rows]),
-    ]
     competed = sum(1 for r in rows for s in r["steps"] for a in s["record"].get("allocations", [])
                    if a.get("competing", 1) >= 2)
-
-    # E4 efficiency per depth
-    efficiency = []
-    for depth in sorted({p["depth"] for p in pairs}):
-        sel = [p for p in pairs if p["depth"] == depth]
-        def mean(xs):
-            return round(sum(xs) / len(xs), 4) if xs else None
-        efficiency.append({
-            "depth": depth, "n": len(sel),
-            # per pair: what the branch costs relative to the full rerun (robust to load)
-            "branch_over_full": {"moments": mean([p["branch"]["executed_moments"] / p["full"]["moments"] for p in sel]),
-                                 "agent_calls": mean([p["branch"]["executed_agent_calls"] / max(1, p["full"]["agent_calls"])
-                                                      for p in sel]),
-                                 "wall_s": mean([p["branch"]["wall_s"] / p["full"]["wall_s"] for p in sel])},
-            "full_rerun": {"wall_s": mean([p["full"]["wall_s"] for p in sel]),
-                           "moments": mean([p["full"]["moments"] for p in sel]),
-                           "agent_calls": mean([p["full"]["agent_calls"] for p in sel]),
-                           "recorded_bytes": mean([p["full"]["recorded_bytes"] for p in sel])},
-            "replay_branch": {"wall_s": mean([p["branch"]["wall_s"] for p in sel]),
-                                  "moments": mean([p["branch"]["executed_moments"] for p in sel]),
-                                  "agent_calls": mean([p["branch"]["executed_agent_calls"] for p in sel]),
-                                  "recorded_bytes": mean([p["branch"]["recorded_bytes"] for p in sel])},
-            "playback": {"wall_s": mean([p["full"].get("playback_s", 0) for p in sel]),
-                         "moments": mean([p["full"]["moments"] for p in sel]), "agent_calls": 0},
-        })
-
     # E6: Gleitzeit's own verification of every run - its history against its seal
-    # (the runs are Gleitzeit's records; Gleitzeit archives them)
     verified = {}
     for r in rows:
         for wid in r["runs"]:
             verified[wid] = (await history(wid)).get("verified")
-    checks.append(check("E6 every run verified by Gleitzeit (history against its seal)",
-                        [None if ok else f"{wid}: not verified" for wid, ok in verified.items()]))
+    ev = evaluate(rows, pairs, engine, exp.branching is not None, isolation, verified)
 
     summary = {"experiment": exp.name, "engine": engine_identity(),
                "scenario": {"module": engine.__name__, "name": engine.SCENARIO.get("name"),
                             "version": engine.SCENARIO.get("version")},
                "outcomes": outcomes(rows, engine), "worlds": len(originals),
+               "complete_worlds": sum(1 for o in originals if o["ok"]),
                "analysis": analysis_spec(exp),
                "comparisons": stats.compare(rows, engine, exp.analysis.model_dump() if exp.analysis else None,
                                             exp.agents) if len(exp.agents) >= 2 else None,
                "gleitzeit_runs": sum(len(r["runs"]) for r in rows), "wall_total_s": wall_total,
-               "checks": checks, "contention_events": competed, "efficiency": efficiency,
-               "runs": sorted(verified)}
+               "checks": ev["checks"], "contention_events": competed, "efficiency": ev["efficiency"],
+               "runs": sorted(verified), "unverified_runs": sorted(w for w, ok in verified.items() if not ok)}
     with open(os.path.join(out, "runs.jsonl"), "w") as f:
         for r in rows:
-            f.write(json.dumps({k: v for k, v in r.items() if k not in ("start", "steps")}, sort_keys=True) + "\n")
+            f.write(json.dumps({k: v for k, v in r.items() if k not in ("start", "steps", "advance_tasks")},
+                               sort_keys=True) + "\n")
     with open(os.path.join(out, "checks.json"), "w") as f:
         json.dump(summary, f, indent=1)
     with open(os.path.join(out, "summary.md"), "w") as f:
@@ -514,8 +697,10 @@ def outcome_lines(table: List[Dict]) -> List[str]:
     95 % Wilson interval, mean and range, or counts); safety measures first."""
     if not table:
         return []
-    lines = ["Outcomes per agent (original worlds, every patient) - synthetic, no clinical evidence:", "",
-             "| Agent | Measure | Safety | Better | n | Value |", "|---|---|---|---|---|---|"]
+    lines = ["Outcomes per agent (original worlds, every patient) - synthetic, no clinical evidence.",
+             "Descriptive: the Wilson intervals treat patients as independent; patients of one seed are not",
+             "(they share a world) - the paired comparisons below resample whole seeds.", "",
+             "| Agent | Measure | Safety | Better | n | seeds | Value |", "|---|---|---|---|---|---|---|"]
     for t in table:
         unit = f" {t['unit']}" if t.get("unit") else ""
         if "rate" in t:
@@ -526,7 +711,7 @@ def outcome_lines(table: List[Dict]) -> List[str]:
             value = (f"mean {t['mean']}{unit} (min {t['min']}, max {t['max']})" if t["n"]
                      else "never reached")
         lines.append(f"| {t['agent']} | {t['metric']} | {'yes' if t['safety'] else ''} | {t['better'] or ''} | "
-                     f"{t['n']}/{t['patients']} | {value} |")
+                     f"{t['n']}/{t['patients']} | {t.get('seeds', '')} | {value} |")
     return lines
 
 
@@ -535,10 +720,11 @@ def markdown(s: Dict) -> str:
              f"Engine {s['engine']['commit']} (dirty: {s['engine']['dirty']}), Gleitzeit "
              f"{s['engine']['gleitzeit']['version']} {s['engine']['gleitzeit'].get('commit') or ''}.",
              f"Scenario {s['scenario']['name']} {s['scenario']['version']} ({s['scenario']['module']}).",
-             f"{s['worlds']} original worlds, {s['gleitzeit_runs']} Gleitzeit runs, {s['wall_total_s']} s.", "",
-             "| Check | n | passed | 95 % CI |", "|---|---|---|---|"]
+             f"{s['worlds']} original worlds ({s.get('complete_worlds', s['worlds'])} complete), "
+             f"{s['gleitzeit_runs']} Gleitzeit runs, {s['wall_total_s']} s.", "",
+             "| Check | status | n | passed | 95 % CI |", "|---|---|---|---|---|"]
     for c in s["checks"]:
-        lines.append(f"| {c['check']} | {c['n']} | {c['passed']} | {c['wilson95']} |")
+        lines.append(f"| {c['check']} | {c.get('status', '')} | {c['n']} | {c['passed']} | {c['wilson95']} |")
     lines += ["", f"Contention: {s['contention_events']} allocations of a shared resource with competing patients.",
               ""]
     lines += outcome_lines(s["outcomes"])
@@ -546,17 +732,24 @@ def markdown(s: Dict) -> str:
         lines += stats.lines(s["comparisons"], s.get("analysis"))
     lines += ["",
               "Wall times are measured under load (runs share the workers) - the ratios of decision moments",
-              "and agent calls are the robust measure.", "",
-              "| Depth | n | full rerun: moments / agent calls / s | replay branch: moments run / agent calls / s "
+              "and agent calls are the robust measure. Complete pairs only; 'k': the decision moment a",
+              "requested depth landed on (clipped to the original's first run). Recorded bytes: the",
+              "simulation's serialized records and states - not Gleitzeit's storage.", "",
+              "| Depth | k | n | full rerun: moments / agent calls / s | replay branch: moments run / agent calls / s "
               "| branch / full: moments, agent calls, s | playback: s |",
-              "|---|---|---|---|---|---|"]
+              "|---|---|---|---|---|---|---|"]
     for e in s["efficiency"]:
         f, b, p, r = e["full_rerun"], e["replay_branch"], e["playback"], e["branch_over_full"]
-        lines.append(f"| {e['depth']} | {e['n']} | {f['moments']} / {f['agent_calls']} / {f['wall_s']} | "
+        lines.append(f"| {e['depth']} | {e.get('after_decision', '')} | {e['n']} | {f['moments']} / {f['agent_calls']} / {f['wall_s']} | "
                      f"{b['moments']} / {b['agent_calls']} / {b['wall_s']} | "
                      f"{r['moments']}, {r['agent_calls']}, {r['wall_s']} | {p['wall_s']} |")
-    lines += ["", f"{len(s['runs'])} Gleitzeit runs - each verified, archived and exportable by Gleitzeit "
-              "(history, seal, PROV / RO-Crate)."]
+    unverified = s.get("unverified_runs", [])
+    if unverified:
+        lines += ["", f"{len(s['runs'])} Gleitzeit runs - {len(unverified)} NOT verified by Gleitzeit "
+                  "(history against its seal); see E6."]
+    else:
+        lines += ["", f"{len(s['runs'])} Gleitzeit runs - each verified by Gleitzeit (history against its seal); "
+                  "Gleitzeit archives and exports them (PROV / RO-Crate)."]
     for c in s["checks"]:
         for x in c["failures"]:
             lines.append(f"- FAIL {c['check']}: {x}")
@@ -585,5 +778,6 @@ if __name__ == "__main__":
         yaml.safe_dump({**raw, "_engine": engine_identity()}, f, sort_keys=False)
     summary = asyncio.run(run_experiment(exp, out))
     print(markdown(summary))
-    failed = [c for c in summary["checks"] if c["passed"] != c["n"]]
+    # a check not executed (no case) fails too: zero comparisons are no evidence
+    failed = [c for c in summary["checks"] if c["status"] != "passed"]
     sys.exit(1 if failed else 0)

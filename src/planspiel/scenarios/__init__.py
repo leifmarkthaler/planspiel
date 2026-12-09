@@ -195,6 +195,26 @@ def effective(spec: str, decision: int) -> str:
     return first if decision <= int(at) else then
 
 
+def switch_problem(spec: str) -> Optional[str]:
+    """Why an agent spec cannot run in one world, or None. A switching spec
+    "A>B@k" may switch between two scripted policies, or keep one model; a
+    switch between a scripted and a model agent, or between two models, is not
+    supported yet (one map per moment decides with one kind of agent)."""
+    if ">" not in spec:
+        return None
+    first, rest = spec.split(">", 1)
+    then, _, at = rest.rpartition("@")
+    if not then or not at.isdigit():
+        return f"agent {spec!r}: a switching spec is A>B@k (k a decision moment)"
+    models = [s.split(":", 1)[1] for s in (first, then) if s.startswith("ollama:")]
+    if len(models) == 1:
+        return (f"agent {spec!r}: switching between a scripted and a model agent within one world "
+                "is not supported yet")
+    if len(set(models)) > 1:
+        return f"agent {spec!r}: switching between two models within one world is not supported yet"
+    return None
+
+
 def resolve(engine: ModuleType, spec: str, decision: int, role: Optional[str] = None) -> Callable[[Dict], Dict]:
     """A scripted policy by name - or by a switching spec (see effective)."""
     known = policies(engine, role)

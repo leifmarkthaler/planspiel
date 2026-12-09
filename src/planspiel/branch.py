@@ -52,6 +52,13 @@ def resume(checkpoint, origin, scenario="spondylodiscitis"):
     """The checkpoint as this run's starting point (after the lineage is recorded)."""
     from planspiel import core
     from planspiel.scenarios import load, pending_items
+    # the run continues the state its lineage names - not another one
+    if core.digest(checkpoint) != origin["checkpoint_hash"]:
+        raise ValueError(f"the checkpoint's hash {core.digest(checkpoint)} is not the one its lineage records "
+                         f"({origin['checkpoint_hash']})")
+    if origin.get("after_decision") is not None and checkpoint["decisions"] != origin["after_decision"]:
+        raise ValueError(f"the checkpoint is after decision {checkpoint['decisions']}, its lineage says "
+                         f"{origin['after_decision']}")
     engine = load(scenario)
     return {"state": checkpoint, "scenario": scenario, "record": None, "done": checkpoint["done"],
             "origin": origin["checkpoint_hash"],
@@ -97,7 +104,8 @@ async def world_steps(workflow_ids):
             start = (results.get("admit") or results.get("resume"))["state"]
         i = 1
         while f"advance#{i}" in results:
-            steps.append((results[f"advance#{i}"]["record"], results[f"advance#{i}"]["state"]))
+            if results[f"advance#{i}"]["record"] is not None:  # None: the world was over already
+                steps.append((results[f"advance#{i}"]["record"], results[f"advance#{i}"]["state"]))
             i += 1
     return start, steps
 
@@ -106,7 +114,8 @@ def records_of(results):
     """The transition records in decision order."""
     out, i = [], 1
     while f"advance#{i}" in results:
-        out.append(results[f"advance#{i}"]["record"])
+        if results[f"advance#{i}"]["record"] is not None:
+            out.append(results[f"advance#{i}"]["record"])
         i += 1
     return out
 

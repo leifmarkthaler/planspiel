@@ -23,6 +23,11 @@ Per comparison:
                the stated minimal difference (two-sided, alpha, power - normal
                approximation, paired) - a pilot sizes the real experiment
 
+Only complete worlds are compared (every run succeeded, the world ended);
+how many original worlds of the two agents were incomplete and left out is
+reported with each comparison (incomplete_worlds) - a world that fails under
+one agent more often than under the other biases the comparison.
+
 Kinds compared: time, grade, count, flag. Not compared: category, truth (the
 hidden state - the same across agents at the start), label.
 
@@ -89,9 +94,11 @@ def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, al
     m = engine.METRICS[metric]
     got = pairs(rows, engine, agent, reference, metric)
     both = {k: v for k, v in got.items() if v[0] is not None and v[1] is not None}
+    # worlds left out because a run of either agent did not complete - counted, never silent
+    incomplete = sum(1 for r in rows if r["method"] == "original" and not r["ok"] and r["agent"] in (agent, reference))
     out = {"metric": metric, "kind": m["kind"], "unit": m.get("unit"), "better": m.get("better"),
            "safety": bool(m.get("safety")), "agent": agent, "reference": reference,
-           "patients": len(got), "n": len(both),
+           "patients": len(got), "n": len(both), "incomplete_worlds": incomplete,
            "only_agent": sum(1 for a, b in got.values() if a is not None and b is None),
            "only_reference": sum(1 for a, b in got.values() if a is None and b is not None)}
     if not both:
@@ -162,6 +169,8 @@ def lines(result: Dict, analysis: Optional[Dict]) -> List[str]:
         if c["only_agent"] or c["only_reference"]:
             extra.append(f"reached under one only: {c['agent']} {c['only_agent']}, "
                          f"{c['reference']} {c['only_reference']}")
+        if c.get("incomplete_worlds"):
+            extra.append(f"{c['incomplete_worlds']} incomplete worlds left out")
         if c.get("sizing"):
             s = c["sizing"]
             extra.append(f"seeds needed for {s['minimal_difference']} at power {s['power']}: "

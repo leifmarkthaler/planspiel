@@ -24,6 +24,8 @@ def compute():
             for policy_name, policy in sorted(casts(sc).items()):   # one role: its policies; several: every cast
                 for seed in SEEDS:
                     final, _ = core.run(sc.initial_state(seed, **world), policy, sc, max_decisions=500)
+                    # a reference is a whole world, never one cut off at the decision cap
+                    assert final["done"], f"{name} w{w} {policy_name} seed {seed}: not ended in 500 decisions"
                     out[f"{name}|w{w}|{policy_name}|{seed}"] = core.digest(final)
     return out
 

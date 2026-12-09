@@ -1,5 +1,5 @@
 """
-Planspiel kernel - a checkpoint-native discrete-event simulation of a clinical world.
+Planspiel kernel - a discrete-event simulation of a clinical world as pure steps on a plain-JSON state.
 
     (state', observation, record) = step(state, action)
 
@@ -23,8 +23,10 @@ Planspiel kernel - a checkpoint-native discrete-event simulation of a clinical w
 - The agent sees an observation built from what was measured and reported -
   never the hidden disease state.
 
-The clinical model (engine.py) is illustrative: parameters are placeholders
-until reviewed, not validated physiology.
+The scenarios (planspiel.scenarios) are illustrative: their parameters are
+placeholders until clinically reviewed, not validated physiology. Exact
+playback and the reference hashes show that the code computes what it
+computed before - not that what it computes is clinically right.
 """
 
 import copy
@@ -298,7 +300,9 @@ def replay_step(state: Dict, record: Dict, engine) -> Tuple[Dict, Dict, Dict]:
 def run(state: Dict, policy, engine, max_decisions: int = 200) -> Tuple[Dict, List[Dict]]:
     """Run a world with a policy (observation -> action) - one for every
     decider, or a cast {role: policy} - without Gleitzeit, for tests and as
-    the baseline. Returns (final state, records)."""
+    the baseline. Returns (state, records) - after at most `max_decisions`
+    steps: the state may be unfinished (state["done"] False); a caller that
+    needs a whole world checks it."""
     observations = engine.observations(state)
     records = []
     for _ in range(max_decisions):

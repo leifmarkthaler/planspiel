@@ -40,7 +40,8 @@ def admit(seed, scenario, world):
     from planspiel.scenarios import load, pending_items
     engine = load(scenario)
     state = engine.initial_state(seed, **world)
-    return {"state": state, "scenario": scenario, "record": None, "done": False,
+    # a world may end before anyone decides (initial_state already done)
+    return {"state": state, "scenario": scenario, "record": None, "done": state["done"],
             "pending": pending_items(engine, {k: engine.observe(state, k) for k in state["pending"]}, state),
             "informants": core.informants(state, engine)}
 
@@ -65,6 +66,10 @@ def advance(previous, decisions):
     from planspiel import core
     from planspiel.scenarios import load, pending_items
     scenario = previous.get("scenario", "spondylodiscitis")   # runs from before scenarios were selectable
+    if previous["state"]["done"]:
+        # a loop checks `until` after an iteration: a world that was over at its
+        # start still gets one - it changes nothing and records no step
+        return {**previous, "record": None, "done": True, "pending": [], "informants": {}}
     # one list per role (a cast), or one list: the decisions of this moment
     decisions = [d for x in decisions for d in (x if isinstance(x, list) else [x])]
     actions = {d["actor"]: d["action"] for d in decisions if d}
@@ -129,15 +134,14 @@ def model_decision(item, model, options=None, scenario=DEFAULT):
 def decisions_of(previous, agent, options, scenario, role=None, name="decide"):
     """A map over the deciders due now (of `role`, if given), each decided by the
     agent of this moment (`agent`, a switching spec resolved per moment by due)."""
-    sides = agent.split(">", 1)[0], agent.split(">", 1)[1].rsplit("@", 1)[0] if ">" in agent else agent
-    models = [s.split(":", 1)[1] for s in sides if s.startswith("ollama:")]
-    if models and len(models) < 2:
-        raise ValueError(f"agent {agent!r}: switching between a scripted and a model agent within one world "
-                         "is not supported yet")
-    if models and len(set(models)) > 1:
-        raise ValueError(f"agent {agent!r}: switching between two models within one world is not supported yet")
-    if models:
-        return gz.map(lambda item: model_decision(item, models[0], options, scenario), due(previous, role, agent),
+    from planspiel.scenarios import switch_problem
+    problem = switch_problem(agent)
+    if problem:
+        raise ValueError(problem)
+    first = agent.split(">", 1)[0]
+    if first.startswith("ollama:"):
+        return gz.map(lambda item: model_decision(item, first.split(":", 1)[1], options, scenario),
+                      due(previous, role, agent),
                       name=name)
     return gz.map(lambda item: decide(item, scenario), due(previous, role, agent), name=name)
 
@@ -184,7 +188,8 @@ def records_of(results):
     """The transition records in decision order, from {task name: result}."""
     out, i = [], 1
     while f"advance#{i}" in results:
-        out.append(results[f"advance#{i}"]["record"])
+        if results[f"advance#{i}"]["record"] is not None:      # None: the world was over already
+            out.append(results[f"advance#{i}"]["record"])
         i += 1
     return out
 

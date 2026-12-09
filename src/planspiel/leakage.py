@@ -16,7 +16,14 @@ two classifiers learn to predict each hidden value from the observation -
                                together with another)
 
 - trained on one set of seeds and evaluated on other seeds (no world is in
-both). Reported per hidden value, overall and per decision moment (the
+both). The seed is the independent unit: every world configuration, policy,
+patient and moment of one seed shares its random streams, so its
+observations are correlated. Everything learnt from data - the classifiers,
+the feature encoding, the scaling, a numeric target's threshold - is fitted
+on the training seeds only and then frozen for the evaluation seeds. A value
+is judged only with enough support in *seeds* as well as observations: per
+class at least MIN_SEEDS seeds and MIN_CLASS observations, in training and
+in evaluation; the support is reported beside each result. Reported per hidden value, overall and per decision moment (the
 patient's 1st, 2nd, ... observation): AUROC with a 95 % bootstrap interval
 over the evaluation seeds, calibration (Brier score, expected calibration
 error), sensitivity and specificity at 0.5.
@@ -37,7 +44,7 @@ What it sees: every scalar of the observation (numbers as they are, text as
 one indicator per value, a presence indicator per field, how many entries a
 list field has) - times included, because the agent sees them too. Hidden
 values: booleans and categories (one class against the rest), numbers split
-at their median.
+at their median in the training seeds.
 
 Its own sensitivity is tested: a planted leak - two fields each independent
 of the diagnosis, together revealing it (tests/test_leakage.py) - is missed
@@ -56,7 +63,8 @@ from .checks import _leaves
 from .scenarios import hidden as hidden_of, load
 
 FLAG = 0.8                  # undeclared AUROC at or above: marked for review
-MIN_CLASS = 20              # per class, in training and in evaluation, before a value is judged
+MIN_CLASS = 20              # observations per class, in training and in evaluation, before a value is judged
+MIN_SEEDS = 10              # independent seeds per class (a seed with an observation of it), likewise
 BOOTSTRAP = 200
 SKIP = {"patient"}
 
@@ -104,7 +112,9 @@ def features(observation: Dict, drop: Iterable[str] = ()) -> Dict[str, float]:
 
 
 def targets(rows: List[Dict]) -> List[Dict]:
-    """The hidden values to predict: {key, label, of(hidden) -> 0/1}."""
+    """The hidden values to predict: {key, label, of(hidden) -> 0/1} - from
+    `rows`, which are the training rows (measure): a threshold or the classes
+    are fixed there, never with the evaluation data."""
     out = []
     for key in sorted({k for r in rows for k in r["hidden"]}):
         values = [r["hidden"][key] for r in rows if key in r["hidden"]]
@@ -130,6 +140,19 @@ def _ece(y, p, bins: int = 10) -> float:
         if idx:
             err += len(idx) / total * abs(sum(y[i] for i in idx) / len(idx) - sum(p[i] for i in idx) / len(idx))
     return err
+
+
+def support(y, seeds) -> Dict:
+    """How much there is of each class: observations and independent seeds."""
+    pos = {s for v, s in zip(y, seeds) if v}
+    neg = {s for v, s in zip(y, seeds) if not v}
+    return {"observations": len(y), "positives": sum(y), "seeds": len(set(seeds)),
+            "positive_seeds": len(pos), "negative_seeds": len(neg)}
+
+
+def enough(sup: Dict) -> bool:
+    return (min(sup["positives"], sup["observations"] - sup["positives"]) >= MIN_CLASS
+            and min(sup["positive_seeds"], sup["negative_seeds"]) >= MIN_SEEDS)
 
 
 def _scores(y, p, seeds) -> Dict:
@@ -185,7 +208,8 @@ def measure(rows: List[Dict], revealing: Optional[Dict] = None, train_share: flo
     test = [r for r in rows if r["seed"] not in train_seeds]
     out = []
     keys = set(keys) if keys is not None else None
-    for t in targets(rows):
+    tr_seeds, te_seeds = [r["seed"] for r in train], [r["seed"] for r in test]
+    for t in targets(train):
         if keys is not None and t["key"] not in keys:
             continue
         declared = revealing.get(t["key"], {})
@@ -195,9 +219,12 @@ def measure(rows: List[Dict], revealing: Optional[Dict] = None, train_share: flo
             drop = set(declared) if fields == "undeclared" else set()
             y_tr = [t["of"](r["hidden"]) for r in train]
             y_te = [t["of"](r["hidden"]) for r in test]
-            if min(sum(y_tr), len(y_tr) - sum(y_tr), sum(y_te), len(y_te) - sum(y_te)) < MIN_CLASS:
+            sup = {"train": support(y_tr, tr_seeds), "evaluation": support(y_te, te_seeds)}
+            if not (enough(sup["train"]) and enough(sup["evaluation"])):
                 out.append({"target": t["label"], "key": t["key"], "fields": fields, "model": None,
-                            "unjudged": f"fewer than {MIN_CLASS} observations of a class - more seeds or worlds"})
+                            "support": sup,
+                            "unjudged": f"fewer than {MIN_CLASS} observations or {MIN_SEEDS} seeds of a class "
+                                        "in training or evaluation - more seeds"})
                 continue
             vec = DictVectorizer(sparse=False)
             x_tr = vec.fit_transform([features(r["observation"], drop) for r in train])
@@ -205,17 +232,16 @@ def measure(rows: List[Dict], revealing: Optional[Dict] = None, train_share: flo
             for name, model in _models().items():
                 model.fit(x_tr, y_tr)
                 p = [float(v) for v in model.predict_proba(x_te)[:, 1]]
-                te_seeds = [r["seed"] for r in test]
                 by_moment = {}
                 for m in range(1, moments + 1):
                     idx = [i for i, r in enumerate(test) if r["moment"] == m]
                     ys = [y_te[i] for i in idx]
-                    if min(sum(ys), len(ys) - sum(ys)) >= MIN_CLASS:
+                    if enough(support(ys, [te_seeds[i] for i in idx])):
                         by_moment[m] = _scores(ys, [p[i] for i in idx], [te_seeds[i] for i in idx])["auroc"]
                 overall = _scores(y_te, p, te_seeds)
                 flag = fields == "undeclared" and overall["auroc"] >= FLAG
                 out.append({"target": t["label"], "key": t["key"], "fields": fields, "model": name,
-                            "overall": overall, "by_moment": by_moment, "flag": flag,
+                            "support": sup, "overall": overall, "by_moment": by_moment, "flag": flag,
                             "drivers": _drivers(model, x_te, y_te, vec.get_feature_names_out()) if flag else []})
     return out
 
@@ -238,7 +264,8 @@ def leakage(engine, seeds: Iterable[int] = range(200), worlds: Optional[List[Dic
 
 def report(result: Dict) -> str:
     lines = [f"Information in the observations - {result['scenario']}: {result['observations']} observations, "
-             f"{result['seeds']} seeds (trained on 60 %, evaluated on the others).",
+             f"{result['seeds']} seeds (trained on 60 %, evaluated on the others; the seed is the independent unit -",
+             f"a value is judged with at least {MIN_SEEDS} seeds and {MIN_CLASS} observations per class).",
              "AUROC 0.5: the observation says nothing about it; 1.0: it gives it away. 'undeclared': without",
              f"the fields the scenario declares as revealing it. Marked (!): undeclared AUROC >= {FLAG} - look at it.",
              "", f"{'hidden value':<34} {'fields':<11} {'model':<9} {'AUROC':>6} {'95 %':>14} {'Brier':>7} "

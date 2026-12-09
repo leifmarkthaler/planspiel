@@ -24,6 +24,7 @@ validate() then sees only well-formed actions and checks the world's rules
 (air transport in a storm, a referral without the finding it needs).
 """
 import json
+import math
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import core
@@ -48,8 +49,18 @@ def _choices(engine, state: Dict, key: str, field: str, spec: Dict) -> Optional[
     return None
 
 
+def _same(a: Any, b: Any) -> bool:
+    """Equal as JSON values: a boolean is never a number (in Python True == 1;
+    in JSON Schema's enum and const it is not)."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return isinstance(a, bool) and isinstance(b, bool) and a == b
+    return a == b
+
+
 def _applies(spec: Dict, action: Dict) -> bool:
-    return all(action.get(f) == v for f, v in (spec.get("when") or {}).items())
+    """The field's `when` holds: each named field is present with that value
+    (a missing discriminator: the field does not apply)."""
+    return all(f in action and _same(action[f], v) for f, v in (spec.get("when") or {}).items())
 
 
 def check(engine, state: Dict, key: str, action: Any) -> Tuple[Optional[Dict], Optional[str]]:
@@ -72,11 +83,13 @@ def check(engine, state: Dict, key: str, action: Any) -> Tuple[Optional[Dict], O
             return None, f"{field!r} only when {s['when']}"
         value = action[field]
         choices = _choices(engine, state, key, field, s)
-        if choices is not None and value not in choices:
+        if choices is not None and not any(_same(value, c) for c in choices):
             return None, f"{field!r}: not one of {choices}"
         if "type" in s:
             if not isinstance(value, TYPES[s["type"]]) or (s["type"] != "bool" and isinstance(value, bool)):
                 return None, f"{field!r}: not {s['type']}"
+            if isinstance(value, float) and not math.isfinite(value):
+                return None, f"{field!r}: not a finite number"
             if "min" in s and value < s["min"] or "max" in s and value > s["max"]:
                 return None, f"{field!r}: outside [{s.get('min')}, {s.get('max')}]"
         out[field] = value
@@ -84,8 +97,16 @@ def check(engine, state: Dict, key: str, action: Any) -> Tuple[Optional[Dict], O
 
 
 def json_schema(engine, state: Dict, key: str) -> Optional[Dict]:
-    """The role's actions as a JSON Schema (fields that depend on another are
-    optional here; check() enforces the dependency)."""
+    """The role's actions as a JSON Schema (draft 2020-12) that accepts what
+    check() accepts: a field with `when` is required (unless optional) when
+    each named field is present with that value, and forbidden otherwise
+    (if / then / else - the discriminator must be present for `if` to hold).
+
+    What check() adds: non-finite numbers (NaN, Infinity - not JSON) are
+    refused. The schema travels with the agent's item (item["answer"]["schema"])
+    for gz.validate_json or a provider's structured output; the model call
+    itself (workflow.model_decision) asks Ollama only for JSON (format="json")
+    and gets the answer format as text - the kernel's check() is what counts."""
     spec = spec_of(engine, key)
     if spec is None:
         return None
@@ -107,7 +128,21 @@ def json_schema(engine, state: Dict, key: str) -> Optional[Dict]:
         props[field] = p
         if not s.get("optional") and not s.get("when"):
             required.append(field)
-    return {"type": "object", "properties": props, "required": required, "additionalProperties": False}
+    schema = {"type": "object", "properties": props, "required": required, "additionalProperties": False}
+    conditions = []
+    for field, s in spec.items():
+        when = s.get("when")
+        if not when:
+            continue
+        cond: Dict[str, Any] = {"if": {"properties": {f: {"const": v} for f, v in when.items()},
+                                       "required": sorted(when)},
+                                "else": {"not": {"required": [field]}}}
+        if not s.get("optional"):
+            cond["then"] = {"required": [field]}
+        conditions.append(cond)
+    if conditions:
+        schema["allOf"] = conditions
+    return schema
 
 
 def answer_format(engine, state: Dict, key: str) -> Optional[str]:

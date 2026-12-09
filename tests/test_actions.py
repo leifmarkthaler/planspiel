@@ -113,3 +113,62 @@ def test_a_model_answer_is_passed_on_whole_when_the_form_is_declared():
     assert parse_action("no idea", declared=True) == "no idea"                    # the kernel: "not an object"
     assert parse_action('{"category": "standard"}') == {}                          # the old shape: action, hours
     assert parse_action('{"action": "wait", "hours": 2, "why": "x"}') == {"action": "wait", "hours": 2}
+
+
+# ---------------------------------------------------------------- the schema accepts what check() accepts
+
+def _schema_ok(schema, action):
+    import jsonschema
+    return jsonschema.Draft202012Validator(schema).is_valid(action)
+
+
+@pytest.mark.parametrize("action", [
+    GOOD,                                                                    # dependent field absent, not applicable
+    {**GOOD, "transport": "parents", "minutes": 30},                         # required and present
+    {**GOOD, "transport": "parents", "minutes": 30, "note": "x"},            # optional present
+    {**GOOD, "transport": "parents"},                                        # required and missing
+    {**GOOD, "minutes": 30},                                                 # forbidden and present
+    {"care": "inpatient", "destination": "klinikum", "minutes": 30},         # discriminator missing, field present
+    {"care": "inpatient", "destination": "klinikum"},                        # discriminator missing
+    {**GOOD, "transport": "parents", "minutes": True},                       # a boolean is no int
+    {**GOOD, "transport": "parents", "minutes": 500},
+    {**GOOD, "care": "maybe"},
+    {**GOOD, "colour": "red"},
+])
+def test_the_schema_and_check_agree(action):
+    """The audit's case: `minutes` required for transport "parents", forbidden
+    otherwise - the JSON Schema used to accept either regardless."""
+    pytest.importorskip("jsonschema")
+    m = dispatch_like()
+    schema = actions.json_schema(m, STATE, KEY)
+    assert _schema_ok(schema, action) == (actions.check(m, STATE, KEY, action)[1] is None)
+
+
+def test_an_optional_dependent_field_may_be_left_out_but_not_given_when_it_does_not_apply():
+    pytest.importorskip("jsonschema")
+    m = dispatch_like()
+    m.ACTIONS["dispatcher"]["minutes"]["optional"] = True
+    schema = actions.json_schema(m, STATE, KEY)
+    for action in ({**GOOD, "transport": "parents"}, {**GOOD, "transport": "parents", "minutes": 5},
+                   {**GOOD, "minutes": 5}):
+        assert _schema_ok(schema, action) == (actions.check(m, STATE, KEY, action)[1] is None)
+    assert actions.check(m, STATE, KEY, {**GOOD, "minutes": 5})[1].startswith("'minutes' only when")
+
+
+def test_booleans_are_not_numbers_in_enums_and_conditions():
+    pytest.importorskip("jsonschema")
+    m = types.ModuleType("flags")
+    m.ACTIONS = {"patient": {"level": {"enum": [0, 1]},
+                             "why": {"type": "str", "when": {"level": 1}}}}
+    schema = actions.json_schema(m, {}, "p1")
+    for action in ({"level": True}, {"level": 1, "why": "x"}, {"level": 0}, {"level": False},
+                   {"level": 1}, {"level": 0, "why": "x"}):
+        assert _schema_ok(schema, action) == (actions.check(m, {}, "p1", action)[1] is None), action
+    assert actions.check(m, {}, "p1", {"level": True})[1].startswith("'level': not one of")
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_a_non_finite_number_is_refused(value):
+    m = types.ModuleType("nums")
+    m.ACTIONS = {"patient": {"hours": {"type": "number", "min": 0}}}
+    assert actions.check(m, {}, "p1", {"hours": value})[1] == "'hours': not a finite number"

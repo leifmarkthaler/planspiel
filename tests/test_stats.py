@@ -88,3 +88,24 @@ def test_an_analysis_is_accepted():
     e = Experiment.model_validate({"name": "x", "seeds": [1], "agents": ["mri_now", "no_mri"],
                                    "analysis": {"primary": "neuro_grade", "minimal_difference": 0.5}})
     assert e.analysis.compare == [] and e.analysis.power == 0.8
+
+
+def test_incomplete_worlds_are_counted_not_silently_dropped():
+    from planspiel import stats
+    from planspiel.scenarios import spondylodiscitis as sc
+    from planspiel.scenarios.spondylodiscitis_policies import POLICIES
+    from planspiel import core
+    rows = []
+    for seed in range(3):
+        for agent in ("mri_now", "no_mri"):
+            start = sc.initial_state(seed)
+            final, records = core.run(start, POLICIES[agent], sc)
+            ok = not (seed == 2 and agent == "no_mri")             # one world did not complete
+            rows.append({"method": "original", "ok": ok, "agent": agent, "config": {"seed": seed},
+                         "start": start, "steps": [{"state": final, "record": records[-1]}]})
+    metric = next(k for k, m in sc.METRICS.items() if m["kind"] in stats.COMPARED)
+    c = stats.paired(rows, sc, "no_mri", "mri_now", metric)
+    assert c["incomplete_worlds"] == 1
+    assert any("1 incomplete worlds left out" in line
+               for line in stats.lines({"primary": [], "exploratory": [c], "primary_by_world": [],
+                                        "reference": "mri_now"}, None))
