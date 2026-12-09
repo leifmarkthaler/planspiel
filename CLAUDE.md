@@ -3,10 +3,12 @@
 ## Planspiel is a layer over Gleitzeit - never a second runtime
 
 Planspiel **defines**; Gleitzeit **runs, records, branches, archives and
-compares**. Every step that produces or evaluates a result runs as a
-Gleitzeit task in a Gleitzeit run, so it is recorded (inputs, outputs,
-versions, seal, provenance). A Python task runs on Gleitzeit too - "it is
-just Python" is never a reason to run it outside.
+compares** the simulation. Every step of a simulated world - agents
+deciding, the world advancing, a branch - runs as a Gleitzeit task in a
+Gleitzeit run, so it is recorded (inputs, outputs, versions, seal,
+provenance). A Python task runs on Gleitzeit too - "it is just Python" is
+never a reason to run a world's step outside. Evaluating finished worlds
+(checks, statistics, measures) is Planspiel's own - see below.
 
 What Planspiel is:
 
@@ -53,9 +55,14 @@ agent "A>B@k"; every decision's input carries only its moment's agent
 parameter that changes between original and branch may reach a task whose
 decision lies before the branch point.
 
-**Being moved:** the experiment's evaluation in the runner process
-(`experiment.py` -> a Gleitzeit run of Python tasks), and the local check /
-leakage CLIs (-> Gleitzeit workflows). Until then, do not extend them.
+**Evaluation and statistics are Planspiel's** (user, 2026-12-10): they are
+not part of the simulation, so they run in Planspiel - the experiment's checks
+(E1-E6), outcomes, paired comparisons and sizing (`experiment.py`,
+`stats.py`), the leakage measure (`leakage.py`). They read the worlds from
+Gleitzeit's runs; they never run, branch or record worlds themselves.
+The scenario checks (`checks.py`) drive worlds with the kernel directly - as
+tests of a scenario while it is written, like unit tests; a world whose
+result is used runs in Gleitzeit.
 
 ## Other rules
 
