@@ -1,0 +1,66 @@
+# Planspiel CI.
+# tests:   the suite on Python 3.11 and 3.12 (the kernel needs no Gleitzeit
+#          server), and the scenario checks for every packaged scenario.
+# live:    the batch pipeline through a real `gleitzeit serve` with Redis -
+#          one smoke experiment per scenario; every check must pass and the
+#          archive must verify with replay.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: python -m pip install -e ".[test]"
+      - name: Tests
+        run: python -m pytest -q
+      - name: Scenario checks
+        run: |
+          for s in spondylodiscitis cauda_equina; do
+            python -m planspiel.checks "$s" --world '{}' --world '{"patients": 3, "spacing_min": 0}'
+          done
+
+  live:
+    runs-on: ubuntu-latest
+    needs: tests
+    services:
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install (editable - the engine identity records this commit)
+        run: python -m pip install -e ".[test]"
+      - name: Start gleitzeit serve
+        run: |
+          gleitzeit serve > "$RUNNER_TEMP/serve.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sfL -o /dev/null http://localhost:8000/health && break
+            sleep 2
+          done
+          curl -sfL -o /dev/null http://localhost:8000/health || { cat "$RUNNER_TEMP/serve.log"; exit 1; }
+      - name: Batch experiments (both scenarios)
+        run: |
+          for e in ci-smoke cauda-smoke; do
+            python -m planspiel.experiment "experiments/$e.yaml" --out "$RUNNER_TEMP/$e"
+          done
+      - name: Server log
+        if: failure()
+        run: tail -n 300 "$RUNNER_TEMP/serve.log"

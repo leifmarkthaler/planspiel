@@ -1,0 +1,15 @@
+# CI: spondylodiscitis through the whole batch pipeline (E1-E5, archive,
+# verification with replay) - small enough for every push; not a result.
+name: ci-smoke
+scenario: spondylodiscitis
+seeds: [0, 1]
+worlds:
+  patients: [1, 2]
+  spacing_min: [30, 0]
+agents: [mri_now, no_mri]
+branching:
+  of_agents: [mri_now]
+  depths: [0.5]
+  alternatives: [no_mri]
+concurrency: 8
+max_moments: 90
