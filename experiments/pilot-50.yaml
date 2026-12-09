@@ -2,6 +2,7 @@
 # two patients (apart or together - competing for the MRI), scripted agents;
 # the "MRI now" worlds branched at 20 / 50 / 80 % of their decision moments.
 name: pilot-50
+scenario: spondylodiscitis
 seeds: {start: 0, stop: 50}
 worlds:
   patients: [1, 2]

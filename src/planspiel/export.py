@@ -50,27 +50,10 @@ def load(run_id: str) -> Dict:
 
 
 def timeline(state: Dict) -> Dict:
-    """Per patient, what happened and when (hours) - from the final state."""
-    out = {}
-    for pid, p in sorted(state["patients"].items()):
-        items = []
-        for o in p["orders"]:
-            items.append({"t": h(o["at"]), "kind": "order", "what": f"{o['what']} ordered"})
-        for r in p["results"]:
-            label = "labs released" if r["what"] == "labs" else "MRI report released"
-            detail = (f"CRP {r['crp_mg_l']} mg/l" if r["what"] == "labs" else r["report"])
-            items.append({"t": h(r["released_at"]), "kind": "result", "what": label, "detail": detail})
-        for t in p["treatments"]:
-            items.append({"t": h(t["at"]), "kind": "treatment", "what": t["what"]})
-        for e in p["events"]:
-            kind = ("deterioration" if "deterioration" in e["what"] or "sepsis grade" in e["what"]
-                    else "event")
-            if e["what"] in ("decompression",):
-                continue                                     # shown as a treatment
-            items.append({"t": h(e["at"]), "kind": kind, "what": e["what"]})
-        items.sort(key=lambda x: (x["t"], x["kind"]))
-        out[pid] = {"arrived": h(p["arrived"] or 0), "items": items, "outcome": engine.outcome(state, pid)}
-    return out
+    """Per patient, what happened and when (hours) - the scenario's timeline()."""
+    return {pid: {"arrived": h(p["arrived"] or 0), "items": engine.timeline(state, pid),
+                  "outcome": engine.outcome(state, pid)}
+            for pid, p in sorted(state["patients"].items())}
 
 
 def trajectory(label: str, runs: List[Dict], start_hash: str, start_clock: int = 0) -> Dict:

@@ -1,5 +1,6 @@
 # A small smoke run of the pilot design - the real pilot uses 50 seeds.
 name: pilot-smoke
+scenario: spondylodiscitis
 seeds: {start: 0, stop: 3}
 worlds:
   patients: [1, 2]

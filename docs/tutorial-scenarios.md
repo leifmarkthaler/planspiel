@@ -406,6 +406,59 @@ has to be importable where the workers run (see section 7).
 A model agent: `--agent ollama:qwen3.5:4b --options '{"temperature": 0, "seed": 1}'`.
 Model, digest, settings and the prompt's hash are recorded per decision.
 
+### Batch experiments
+
+`experiment.py` runs many worlds, branches them and checks every run (exact
+playback, branch = full rerun, isolation, the scenario's invariants), then
+archives and verifies them. It knows no clinic - a scenario declares what it
+needs:
+
+```python
+WORLD = {    # the keyword arguments of initial_state an experiment varies
+    "patients":    {"type": "int", "default": 1, "short": "p", "doc": "patients in the world"},
+    "spacing_min": {"type": "int", "default": 30, "short": "sp", "doc": "minutes between arrivals"},
+    "mri_units":   {"type": "int", "default": 1, "short": "u", "doc": "MRI scanners"},
+}
+METRICS = {  # every field of outcome(), with its meaning
+    "missed":       {"kind": "flag", "better": "lower", "safety": True,
+                     "doc": "a true CES left without decompression"},
+    "ces":          {"kind": "truth", "doc": "the hidden truth"},
+    "mri_report_h": {"kind": "time", "unit": "h", "better": "lower"},
+    ...
+}
+
+def invariants(final): ...     # optional: [problem] - what must hold in every finished world
+def redundant(world): ...      # optional: True for a combination that repeats another
+def timeline(state, pid): ...  # optional: what happened to a patient, for pages and images
+```
+
+Kinds: `time`, `grade`, `count`, `flag`, `category`, `truth` (the hidden
+state, reported as prevalence) and `label` (not reported). `METRICS` must
+cover `outcome()` exactly - a test checks it, so a new outcome field cannot
+go unreported. `scenarios.booking_problems` checks a slotted resource
+(scanners) for `invariants`.
+
+An experiment names its scenario and gives values for its axes; an axis left
+out takes its default:
+
+```yaml
+name: cauda-smoke
+scenario: cauda_equina
+seeds: {start: 0, stop: 3}
+worlds: {patients: [1, 2], spacing_min: [30, 0]}
+agents: [scan_first, mri_all]
+branching: {of_agents: [scan_first], depths: [0.5], alternatives: [mri_all]}
+```
+
+```
+$ python -m planspiel.experiment experiments/cauda-smoke.yaml
+```
+
+An axis the scenario lacks, a value of the wrong type or an agent the
+scenario does not have is refused before anything runs. The summary reports
+every measure per agent in its own terms - a rate with its 95 % interval, a
+mean and range, counts - safety measures first, never one score across them.
+
 ## 6. Inspect it - without Gleitzeit
 
 The archive holds content-addressed state snapshots and the records. Verify
@@ -512,10 +565,10 @@ Scripted policies are the module's `POLICIES`, or those of a module
 
 ## Limits today
 
-- The batch runner (`experiment.py`) and the comparison page (`export.py`)
-  are still written for spondylodiscitis (its MRI invariants and pages). A
-  new scenario runs, branches, archives, verifies and replays, but not yet
-  through the batch runner.
+- The comparison page (`export.py` and its demo data) is still written for
+  spondylodiscitis (its MRI allocations and the demo runs it reads); the
+  batch runner is not - it runs any scenario that declares `WORLD` and
+  `METRICS`.
 - Scenarios are code. `checks.py` catches mistakes; it is no sandbox for
   scenario files from unknown authors. A declarative layer is planned (P1.1):
   parameters and state as pydantic models with generated JSON Schema, rules

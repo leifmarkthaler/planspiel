@@ -22,7 +22,7 @@ The world ends when every patient is discharged, or at the horizon (48 h).
 """
 import copy
 import sys
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from .. import core
 
@@ -51,6 +51,44 @@ REVEALING = {
 }
 ALLOCATION_RULE = "earliest free scanner; at one moment: reported saddle numbness first, then patient id"
 WAIT_ONE_HOUR = {"action": "wait", "hours": 1}
+
+# For batch experiments (scenarios/__init__.py).
+WORLD = {
+    "patients": {"type": "int", "default": 1, "short": "p", "doc": "patients in the world"},
+    "spacing_min": {"type": "int", "default": 30, "short": "sp",
+                    "doc": "minutes between arrivals (0: together - they compete for the MRI)"},
+    "mri_units": {"type": "int", "default": 1, "short": "u", "doc": "MRI scanners"},
+}
+METRICS = {
+    "ces": {"kind": "truth", "doc": "the hidden truth: a true cauda equina syndrome"},
+    "bladder": {"kind": "truth", "doc": "the hidden bladder function at the end"},
+    "missed": {"kind": "flag", "better": "lower", "safety": True,
+               "doc": "a true CES left without decompression"},
+    "decompressed": {"kind": "flag", "doc": "decompressed"},
+    "mri_report_h": {"kind": "time", "unit": "h", "better": "lower", "doc": "MRI report (clock)"},
+    "discharged_h": {"kind": "time", "unit": "h", "doc": "discharge (clock)"},
+}
+
+
+def redundant(world: Dict) -> bool:
+    return world["patients"] == 1 and world["spacing_min"] == 0
+
+
+def invariants(final: Dict) -> List[str]:
+    from . import booking_problems
+    return booking_problems(final["resources"]["mri"], int(final["scenario"]["mri"]["slot_every_h"] * 60))
+
+
+def timeline(state: Dict, pid: str) -> List[Dict]:
+    p, out = state["patients"][pid], []
+    for o in p["orders"]:
+        out.append({"t": round(o["at"] / 60, 2), "kind": "order", "what": f"{o['what']} ordered"})
+    for r in p["results"]:
+        out.append({"t": round(r["at"] / 60, 2), "kind": "result", "what": f"{r['what']} result"})
+    for e in p["events"]:
+        kind = "treatment" if e["what"] == "decompression" else "event"
+        out.append({"t": round(e["at"] / 60, 2), "kind": kind, "what": e["what"]})
+    return sorted(out, key=lambda x: (x["t"], x["kind"]))
 
 
 # ---------------------------------------------------------------- the world at its start

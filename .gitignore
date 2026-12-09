@@ -7,3 +7,6 @@ __pycache__/
 dist/
 build/
 experiments/out/
+
+# design working space (drafts, reviews, plans) - not shipped
+docs/design/

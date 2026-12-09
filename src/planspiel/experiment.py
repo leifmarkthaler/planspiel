@@ -7,12 +7,14 @@ Batch experiments in Gleitzeit - the runner for the pilot (P0.6).
 An experiment (YAML, checked by the pydantic model `Experiment` below):
 
     name: pilot-smoke
+    scenario: spondylodiscitis           # a scenario of the package, or any importable module
     seeds: {start: 0, stop: 10}          # or a list: seeds: [3, 7, 11]
-    worlds:                              # every combination is one world configuration
-      patients: [1, 2]
+    worlds:                              # the scenario's WORLD axes; every combination is one world
+      patients: [1, 2]                   # configuration; an axis left out takes its default
       spacing_min: [30, 0]               # 0: patients arrive together (they compete for the MRI)
       mri_units: [1, 2]
-    agents: [mri_now, mri_12h, no_mri]   # each world x each agent = one original run
+    agents: [mri_now, mri_12h, no_mri]   # the scenario's scripted policies or ollama:<model>;
+                                         # each world x each agent = one original run
     branching:                           # optional, per original run of these agents
       of_agents: [mri_now]
       depths: [0.2, 0.5, 0.8]            # fraction of the original's decision moments
@@ -34,9 +36,14 @@ reaches max_moments). The experiments:
   E4 efficiency            per method (full rerun, checkpoint branch, playback):
                            wall time, decision moments executed, agent calls,
                            recorded bytes
-  E5 contention            worlds with 2+ patients: never more scans than scanners
-                           at a time, a scanner's slots a full slot apart; how
-                           often patients really competed
+  E5 invariants            every run: the scenario's invariants(final) hold (spondylo-
+                           discitis: never more scans than scanners at a time, a
+                           scanner's slots a full slot apart); how often patients
+                           really competed for a resource
+
+The runner knows no clinic: world axes, outcome meanings and invariants come
+from the scenario (WORLD, METRICS, invariants - scenarios/__init__.py); the
+summary reports every METRICS field per agent, safety measures first.
 
 Every expected agreement is 100 %; a discrepancy is a defect, not variance.
 It refuses to run with uncommitted changes in the simulator (--allow-dirty for a
@@ -56,19 +63,17 @@ import os
 import sys
 import time
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Union
+from types import ModuleType
+from typing import Any, Dict, List, Optional, Union
 
 import yaml
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from . import core
 from .archive import write_archive
 from .identity import engine_identity
-from .scenarios import spondylodiscitis as engine
-from .scenarios.spondylodiscitis_policies import POLICIES
+from .scenarios import DEFAULT, TYPES, contract, load, policies
 from .verify import verify
-
-SCENARIO_MODULE = "planspiel.scenarios.spondylodiscitis"
 
 
 # ---------------------------------------------------------------- the experiment description
@@ -76,12 +81,6 @@ SCENARIO_MODULE = "planspiel.scenarios.spondylodiscitis"
 class SeedRange(BaseModel):
     start: int = 0
     stop: int
-
-
-class Worlds(BaseModel):
-    patients: List[int] = [1]
-    spacing_min: List[int] = [30]
-    mri_units: List[int] = [1]
 
 
 class Branching(BaseModel):
@@ -99,34 +98,71 @@ class Branching(BaseModel):
 
 class Experiment(BaseModel):
     name: str
+    scenario: str = DEFAULT
     seeds: Union[SeedRange, List[int]]
-    worlds: Worlds = Worlds()
+    worlds: Dict[str, List[Any]] = {}          # the scenario's WORLD axes -> values
     agents: List[str] = Field(min_length=1)
     branching: Optional[Branching] = None
     concurrency: int = Field(default=8, ge=1)
     max_moments: int = Field(default=90, ge=1)
     options: Optional[Dict] = None             # a model agent's sampling settings
 
-    @field_validator("agents")
-    @classmethod
-    def _known(cls, v):
-        unknown = [a for a in v if not a.startswith("ollama:") and a not in POLICIES]
+    @model_validator(mode="after")
+    def _against_the_scenario(self):
+        try:
+            engine = load(self.scenario)
+        except (ImportError, TypeError) as e:
+            raise ValueError(f"scenario {self.scenario!r}: {e}")
+        problems = contract(engine)
+        if problems:
+            raise ValueError(f"scenario {self.scenario!r} cannot run in batch experiments: {'; '.join(problems)}")
+        for axis, values in self.worlds.items():
+            if axis not in engine.WORLD:
+                raise ValueError(f"world axis {axis!r} - scenario {self.scenario!r} has {sorted(engine.WORLD)}")
+            kind = engine.WORLD[axis]["type"]
+            wrong = [v for v in values if not isinstance(v, TYPES[kind]) or (kind != "bool" and isinstance(v, bool))]
+            if not values or wrong:
+                raise ValueError(f"world axis {axis!r}: values must be a non-empty list of {kind}, got {values}")
+        known = policies(engine)
+        named = self.agents + (self.branching.alternatives if self.branching else [])
+        unknown = [a for a in named if not a.startswith("ollama:") and a not in known]
         if unknown:
-            raise ValueError(f"unknown agents {unknown} - scripted: {sorted(POLICIES)} or ollama:<model>")
-        return v
+            raise ValueError(f"unknown agents {unknown} - scripted in {self.scenario!r}: {sorted(known)} "
+                             "or ollama:<model>")
+        return self
+
+    def engine(self) -> ModuleType:
+        return load(self.scenario)
 
     def seed_list(self) -> List[int]:
         return list(self.seeds) if isinstance(self.seeds, list) else list(range(self.seeds.start, self.seeds.stop))
 
     def world_configs(self) -> List[Dict]:
-        w = self.worlds
-        return [{"seed": s, "patients": p, "spacing_min": sp, "mri_units": u}
-                for s, p, sp, u in itertools.product(self.seed_list(), w.patients, w.spacing_min, w.mri_units)
-                if not (p == 1 and sp == 0)]          # one patient: spacing does not matter
+        """{"seed": s, <axis>: value, ...} for every seed and combination of the
+        axes' values (an axis not given: its default); combinations the
+        scenario calls redundant are left out."""
+        engine = self.engine()
+        axes = list(engine.WORLD)
+        values = [self.worlds.get(a, [engine.WORLD[a]["default"]]) for a in axes]
+        redundant = getattr(engine, "redundant", lambda world: False)
+        out = []
+        for seed in self.seed_list():
+            for combo in itertools.product(*values):
+                world = dict(zip(axes, combo))
+                if not redundant(world):
+                    out.append({"seed": seed, **world})
+        return out
 
 
-def world_id(cfg: Dict, agent: str) -> str:
-    return f"s{cfg['seed']}-p{cfg['patients']}-sp{cfg['spacing_min']}-u{cfg['mri_units']}-{agent.replace(':', '_')}"
+def world_of(cfg: Dict) -> Dict:
+    """initial_state's keyword arguments of a configuration."""
+    return {k: v for k, v in cfg.items() if k != "seed"}
+
+
+def world_id(cfg: Dict, agent: str, axes: Dict) -> str:
+    """s<seed>-<short><value>-...-<agent>, e.g. s0-p1-sp30-u1-mri_now - a file name in the archive."""
+    parts = [f"s{cfg['seed']}"] + [f"{spec.get('short', name)}{cfg[name]}" for name, spec in axes.items()]
+    return "-".join(parts + [agent]).replace(":", "_").replace("/", "_")
 
 
 # ---------------------------------------------------------------- running through Gleitzeit
@@ -136,6 +172,7 @@ class Runner:
         from .branch import encounter_from
         from .workflow import encounter
         self.exp, self.encounter, self.encounter_from = exp, encounter, encounter_from
+        self.engine = exp.engine()
         self.gate = asyncio.Semaphore(exp.concurrency)
         self.rows: List[Dict] = []
 
@@ -157,25 +194,27 @@ class Runner:
         """An original world - one Gleitzeit run, continued while its loop
         reaches max_moments before the world ends."""
         e = self.exp
-        run, wall = await self._submit(self.encounter, cfg["seed"], agent, cfg["patients"], cfg["spacing_min"],
-                                       cfg["mri_units"], e.options, e.max_moments)
+        run, wall = await self._submit(self.encounter, cfg["seed"], agent, None, None, None, e.options,
+                                       e.max_moments, e.scenario, world_of(cfg))
         start = run.results["admit"]["state"]
         runs, steps, walls = [run], self._steps(run), [wall]
         while run.ok and steps and not steps[-1]["done"]:
             state = steps[-1]["state"]
             run, wall = await self._submit(self.encounter_from, state, agent, run.workflow_id, state["decisions"],
-                                           core.digest(state), "continuation", e.options, e.max_moments)
+                                           core.digest(state), "continuation", e.options, e.max_moments,
+                                           e.scenario)
             runs.append(run)
             walls.append(wall)
             steps += self._steps(run)
-        return self._record(world_id(cfg, agent), cfg, agent, "original", runs, start, steps, sum(walls))
+        return self._record(world_id(cfg, agent, self.engine.WORLD), cfg, agent, "original", runs, start, steps,
+                            sum(walls))
 
     async def branch(self, original: Dict, k: int, alt: str) -> Dict:
         """From the original's state after decision k, policy `alt` - a new run."""
         e = self.exp
         checkpoint = original["steps"][k - 1]["state"]
         run, wall = await self._submit(self.encounter_from, checkpoint, alt, original["runs"][0], k,
-                                       core.digest(checkpoint), "branch", e.options, e.max_moments)
+                                       core.digest(checkpoint), "branch", e.options, e.max_moments, e.scenario)
         steps = self._steps(run)
         rec = self._record(f"{original['id']}/k{k}-{alt}", original["config"], alt, "checkpoint_branch", [run],
                            checkpoint, steps, wall)
@@ -186,8 +225,8 @@ class Runner:
         """The same counterfactual from the start: the original's policy up to k, then `alt`."""
         e, cfg = self.exp, original["config"]
         spec = f"{original['agent']}>{alt}@{k}"
-        run, wall = await self._submit(self.encounter, cfg["seed"], spec, cfg["patients"], cfg["spacing_min"],
-                                       cfg["mri_units"], e.options, e.max_moments)
+        run, wall = await self._submit(self.encounter, cfg["seed"], spec, None, None, None, e.options,
+                                       e.max_moments, e.scenario, world_of(cfg))
         rec = self._record(f"{original['id']}/full-k{k}-{alt}", cfg, spec, "full_rerun", [run],
                            run.results["admit"]["state"], self._steps(run), wall)
         rec.update(compares_to=f"{original['id']}/k{k}-{alt}")
@@ -210,7 +249,7 @@ class Runner:
 
 # ---------------------------------------------------------------- the checks
 
-def playback_check(row: Dict) -> Optional[str]:
+def playback_check(row: Dict, engine: ModuleType) -> Optional[str]:
     """E1 - None if the kernel reproduces every recorded step."""
     state, t0 = row["start"], time.perf_counter()
     for i, step in enumerate(row["steps"], 1):
@@ -221,19 +260,46 @@ def playback_check(row: Dict) -> Optional[str]:
     return None if core.digest(state) == row["final_hash"] else f"{row['id']}: final state differs"
 
 
-def contention_check(row: Dict) -> Optional[str]:
-    """E5 - scanner invariants on the world's final state."""
-    final = row["steps"][-1]["state"] if row["steps"] else row["start"]
-    mri = final["resources"]["mri"]
-    slot = final["scenario"]["mri"]["slot_every_h"] * 60
-    for unit in range(len(mri["next_free"])):
-        starts = sorted(b["start"] for b in mri["bookings"] if b["unit"] == unit)
-        if any(b - a < slot for a, b in zip(starts, starts[1:])):
-            return f"{row['id']}: scanner {unit} booked twice within a slot"
-    from collections import Counter
-    if max(Counter(b["start"] for b in mri["bookings"]).values(), default=0) > len(mri["next_free"]):
-        return f"{row['id']}: more scans at one time than scanners"
-    return None
+def final_state(row: Dict) -> Dict:
+    return row["steps"][-1]["state"] if row["steps"] else row["start"]
+
+
+def invariants_check(row: Dict, engine: ModuleType) -> Optional[str]:
+    """E5 - the scenario's invariants on the world's final state."""
+    problems = getattr(engine, "invariants", lambda final: [])(final_state(row))
+    return f"{row['id']}: {'; '.join(problems)}" if problems else None
+
+
+def outcomes(rows: List[Dict], engine: ModuleType) -> List[Dict]:
+    """Per agent, every METRICS field over the patients of its original worlds
+    (ok runs only) - safety measures first, then in METRICS order. No score
+    across fields: each is reported in its own terms."""
+    by_agent: Dict[str, List[Dict]] = {}
+    for r in rows:
+        if r["method"] == "original" and r["ok"]:
+            final = final_state(r)
+            by_agent.setdefault(r["agent"], []).extend(engine.outcome(final, pid) for pid in sorted(final["patients"]))
+    order = sorted(engine.METRICS, key=lambda k: not engine.METRICS[k].get("safety"))
+    table = []
+    for agent, outs in by_agent.items():
+        for field in order:
+            m = engine.METRICS[field]
+            if m["kind"] == "label":
+                continue
+            values = [o[field] for o in outs if o.get(field) is not None]
+            row = {"agent": agent, "metric": field, "kind": m["kind"], "unit": m.get("unit"),
+                   "better": m.get("better"), "safety": bool(m.get("safety")), "patients": len(outs),
+                   "n": len(values)}
+            if m["kind"] in ("flag", "truth") and all(isinstance(v, bool) for v in values):
+                row.update(true=sum(values), rate=round(sum(values) / len(values), 4) if values else None,
+                           wilson95=wilson(sum(values), len(values)))
+            elif m["kind"] in ("category", "truth"):
+                row.update(counts={str(v): values.count(v) for v in sorted(set(values), key=str)})
+            else:
+                row.update(mean=round(sum(values) / len(values), 3) if values else None,
+                           min=min(values, default=None), max=max(values, default=None))
+            table.append(row)
+    return table
 
 
 def wilson(passed: int, n: int, z: float = 1.96):
@@ -258,6 +324,7 @@ def check(name: str, results: List[Optional[str]]) -> Dict:
 async def run_experiment(exp: Experiment, out: str) -> Dict:
     from .branch import history, task_results
     runner = Runner(exp)
+    engine = runner.engine
     t_start = time.perf_counter()
     configs = exp.world_configs()
     originals = await asyncio.gather(*(runner.world(c, a) for c in configs for a in exp.agents))
@@ -291,7 +358,7 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     checks = [
         check("runs completed (world ended, every Gleitzeit run succeeded)",
               [None if r["ok"] else f"{r['id']}: {r['statuses']}" for r in rows]),
-        check("E1 exact playback", [playback_check(r) for r in rows]),
+        check("E1 exact playback", [playback_check(r, engine) for r in rows]),
         check("E2 branch = full rerun (same final state)",
               [None if p["branch"]["final_hash"] == p["full"]["final_hash"] else
                f"{p['branch']['id']}: branch and full rerun differ" for p in pairs]),
@@ -304,11 +371,10 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
         check("E3 original untouched by its branches",
               [None if before[i] == after[i] and after[i][0].get("verified") else f"{i}: changed"
                for i in before]),
-        check("E5 scanner invariants",
-              [contention_check(r) for r in rows if r["config"]["patients"] >= 2]),
+        check("E5 scenario invariants", [invariants_check(r, engine) for r in rows]),
     ]
-    competed = sum(1 for r in rows if r["config"]["patients"] >= 2
-                   for s in r["steps"] for a in s["record"]["allocations"] if a["competing"] >= 2)
+    competed = sum(1 for r in rows for s in r["steps"] for a in s["record"].get("allocations", [])
+                   if a.get("competing", 1) >= 2)
 
     # E4 efficiency per depth
     efficiency = []
@@ -345,10 +411,13 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
                         if r["method"] == "checkpoint_branch" else None),
              "start_state": r["start"], "steps": [(s["record"], s["state"]) for s in r["steps"]]}
         worlds.append(w)
-    write_archive(archive_dir, worlds, SCENARIO_MODULE, note=f"experiment {exp.name}")
+    write_archive(archive_dir, worlds, engine.__name__, note=f"experiment {exp.name}")
     verification = verify(archive_dir, replay=True)
 
-    summary = {"experiment": exp.name, "engine": engine_identity(), "worlds": len(originals),
+    summary = {"experiment": exp.name, "engine": engine_identity(),
+               "scenario": {"module": engine.__name__, "name": engine.SCENARIO.get("name"),
+                            "version": engine.SCENARIO.get("version")},
+               "outcomes": outcomes(rows, engine), "worlds": len(originals),
                "gleitzeit_runs": sum(len(r["runs"]) for r in rows), "wall_total_s": wall_total,
                "checks": checks, "contention_events": competed, "efficiency": efficiency,
                "archive": {"path": archive_dir, "verified": verification["verified"],
@@ -363,15 +432,40 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     return summary
 
 
+def outcome_lines(table: List[Dict]) -> List[str]:
+    """The outcomes per agent - every measure in its own terms (rate with its
+    95 % Wilson interval, mean and range, or counts); safety measures first."""
+    if not table:
+        return []
+    lines = ["Outcomes per agent (original worlds, every patient) - synthetic, no clinical evidence:", "",
+             "| Agent | Measure | Safety | Better | n | Value |", "|---|---|---|---|---|---|"]
+    for t in table:
+        unit = f" {t['unit']}" if t.get("unit") else ""
+        if "rate" in t:
+            value = f"{t['true']}/{t['n']} = {t['rate']} {t['wilson95']}"
+        elif "counts" in t:
+            value = ", ".join(f"{k}: {v}" for k, v in t["counts"].items())
+        else:
+            value = (f"mean {t['mean']}{unit} (min {t['min']}, max {t['max']})" if t["n"]
+                     else "never reached")
+        lines.append(f"| {t['agent']} | {t['metric']} | {'yes' if t['safety'] else ''} | {t['better'] or ''} | "
+                     f"{t['n']}/{t['patients']} | {value} |")
+    return lines
+
+
 def markdown(s: Dict) -> str:
     lines = [f"# Experiment {s['experiment']}", "",
              f"Engine {s['engine']['commit']} (dirty: {s['engine']['dirty']}), Gleitzeit "
              f"{s['engine']['gleitzeit']['version']} {s['engine']['gleitzeit'].get('commit') or ''}.",
+             f"Scenario {s['scenario']['name']} {s['scenario']['version']} ({s['scenario']['module']}).",
              f"{s['worlds']} original worlds, {s['gleitzeit_runs']} Gleitzeit runs, {s['wall_total_s']} s.", "",
              "| Check | n | passed | 95 % CI |", "|---|---|---|---|"]
     for c in s["checks"]:
         lines.append(f"| {c['check']} | {c['n']} | {c['passed']} | {c['wilson95']} |")
-    lines += ["", f"Contention: {s['contention_events']} MRI allocations with competing patients.", "",
+    lines += ["", f"Contention: {s['contention_events']} allocations of a shared resource with competing patients.",
+              ""]
+    lines += outcome_lines(s["outcomes"])
+    lines += ["",
               "Wall times are measured under load (runs share the workers) - the ratios of decision moments",
               "and agent calls are the robust measure.", "",
               "| Depth | n | full rerun: moments / agent calls / s | checkpoint branch: moments / agent calls / s "

@@ -1,0 +1,15 @@
+# The second scenario through the whole batch pipeline (E1-E5, archive,
+# verification) - a smoke run, not a result.
+name: cauda-smoke
+scenario: cauda_equina
+seeds: {start: 0, stop: 3}
+worlds:
+  patients: [1, 2]
+  spacing_min: [30, 0]
+agents: [scan_first, mri_all]
+branching:
+  of_agents: [scan_first]
+  depths: [0.5]
+  alternatives: [mri_all]
+concurrency: 8
+max_moments: 90

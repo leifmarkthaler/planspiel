@@ -55,6 +55,59 @@ REVEALING = {
 }
 ALLOCATION_RULE = "urgency (neurological grade on examination), then patient id"
 
+# For batch experiments (scenarios/__init__.py): the world axes an experiment
+# varies, and what each field of outcome() means.
+WORLD = {
+    "patients": {"type": "int", "default": 1, "short": "p", "doc": "patients in the world"},
+    "spacing_min": {"type": "int", "default": 30, "short": "sp",
+                    "doc": "minutes between arrivals (0: together - they compete for the MRI)"},
+    "mri_units": {"type": "int", "default": 1, "short": "u", "doc": "MRI scanners"},
+}
+METRICS = {
+    "patient": {"kind": "label"},
+    "end": {"kind": "label", "doc": "why the world ended"},
+    "clock_h": {"kind": "label", "unit": "h", "doc": "the clock when the world ended"},
+    "neuro_grade": {"kind": "grade", "better": "lower", "safety": True,
+                    "doc": "neurological deficit at the end, 0 (none) - 4 (paraplegia)"},
+    "sepsis_grade": {"kind": "grade", "better": "lower", "safety": True, "doc": "sepsis at the end, 0 - 3"},
+    "decompressed": {"kind": "flag", "doc": "the abscess was decompressed"},
+    "time_to_mri_report_h": {"kind": "time", "unit": "h", "better": "lower", "doc": "arrival to MRI report"},
+    "time_to_antibiotics_h": {"kind": "time", "unit": "h", "better": "lower", "doc": "arrival to antibiotics"},
+    "time_to_decompression_h": {"kind": "time", "unit": "h", "better": "lower", "doc": "arrival to decompression"},
+    "decisions": {"kind": "count", "doc": "decision moments in the world"},
+}
+
+
+def redundant(world: Dict) -> bool:
+    """One patient: the spacing does not matter - 0 repeats the other."""
+    return world["patients"] == 1 and world["spacing_min"] == 0
+
+
+def invariants(final: Dict) -> List[str]:
+    """The scanner rules: a unit's slots a full slot apart, never more scans
+    at a time than scanners."""
+    from . import booking_problems
+    return booking_problems(final["resources"]["mri"], int(final["scenario"]["mri"]["slot_every_h"] * 60))
+
+
+def timeline(state: Dict, pid: str) -> List[Dict]:
+    """What happened to one patient, in hours - for the comparison page and images."""
+    p, out = state["patients"][pid], []
+    for o in p["orders"]:
+        out.append({"t": round(o["at"] / 60, 2), "kind": "order", "what": f"{o['what']} ordered"})
+    for r in p["results"]:
+        label = "labs released" if r["what"] == "labs" else "MRI report released"
+        detail = f"CRP {r['crp_mg_l']} mg/l" if r["what"] == "labs" else r["report"]
+        out.append({"t": round(r["released_at"] / 60, 2), "kind": "result", "what": label, "detail": detail})
+    for t in p["treatments"]:
+        out.append({"t": round(t["at"] / 60, 2), "kind": "treatment", "what": t["what"]})
+    for e in p["events"]:
+        if e["what"] == "decompression":
+            continue                                     # shown as a treatment
+        kind = "deterioration" if "deterioration" in e["what"] or "sepsis grade" in e["what"] else "event"
+        out.append({"t": round(e["at"] / 60, 2), "kind": kind, "what": e["what"]})
+    return sorted(out, key=lambda x: (x["t"], x["kind"]))
+
 
 def initial_state(seed: int, scenario: Optional[Dict] = None, patients: Optional[int] = None,
                   spacing_min: int = 30, mri_units: Optional[int] = None) -> Dict:
