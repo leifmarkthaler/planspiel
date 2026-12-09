@@ -104,7 +104,7 @@ def add_run(g: Graph, run: Dict, kind: str, scenario: str, agent: str):
     pending_by_round = {}
     for name, result in run["results"].items():
         if name.startswith("due#"):
-            pending_by_round[int(name.split("#")[1])] = [x["patient"] for x in result]
+            pending_by_round[int(name.split("#")[1])] = [x.get("actor", x.get("patient")) for x in result]
     for n, result in run["records"]:
         r = result["record"]
         before = g.node(f"state:{r['previous_state_hash']}", "State", hash=r["previous_state_hash"])

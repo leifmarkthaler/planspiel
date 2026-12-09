@@ -39,7 +39,9 @@ For batch experiments (experiment.py) - the runner knows no clinic, only these:
 """
 import importlib
 from types import ModuleType
-from typing import Callable, Dict, List
+from typing import Callable, Dict, List, Optional
+
+from ..core import who
 
 DEFAULT = "spondylodiscitis"
 REQUIRED = ("initial_state", "validate", "apply", "handle", "observe", "observations", "finished", "outcome",
@@ -93,17 +95,64 @@ def booking_problems(resource: Dict, slot_min: int, what: str = "scanner") -> Li
     return problems(resource, slot_min, what)
 
 
-def policies(engine: ModuleType) -> Dict[str, Callable[[Dict], Dict]]:
-    """The scenario's scripted agents: its POLICIES, or those of <module>_policies."""
+def roles(engine: ModuleType) -> Dict[str, Dict]:
+    """The scenario's roles - ROLES, or the one role of a scenario without:
+    the patient deciding about itself. {role: {doc, decides (default True)}}."""
+    return getattr(engine, "ROLES", None) or {"patient": {"doc": "the patient's own decider"}}
+
+
+def deciding(engine: ModuleType) -> List[str]:
+    """The roles that decide (an informant answers, it does not decide)."""
+    return [r for r, spec in roles(engine).items() if spec.get("decides", True)]
+
+
+def _all_policies(engine: ModuleType) -> Dict:
     if hasattr(engine, "POLICIES"):
         return engine.POLICIES
     return importlib.import_module(engine.__name__ + "_policies").POLICIES
 
 
-def resolve(engine: ModuleType, spec: str, decision: int) -> Callable[[Dict], Dict]:
+def policies(engine: ModuleType, role: Optional[str] = None) -> Dict[str, Callable[[Dict], Dict]]:
+    """The scripted agents of a role: with ROLES, POLICIES is {role: {name:
+    policy}}; without, {name: policy} for the one role."""
+    known = _all_policies(engine)
+    if not hasattr(engine, "ROLES"):
+        return known
+    role = role or deciding(engine)[0]
+    return known.get(role, {})
+
+
+def hidden(engine: ModuleType, state: Dict, key: str) -> Dict:
+    """The hidden truth a decision is about - the scenario's hidden_of(state,
+    key), else the hidden values of the key's subject patient ({} if none)."""
+    if hasattr(engine, "hidden_of"):
+        return engine.hidden_of(state, key)
+    subject = who(key, engine)["subject"]
+    patient = state["patients"].get(subject) if subject else None
+    return dict((patient or {}).get("hidden") or {})
+
+
+def cast(engine: ModuleType, agent) -> Dict[str, str]:
+    """Who plays every deciding role: an agent spec ("mri_now", "ollama:<model>",
+    "A>B@k") for a scenario with one deciding role, or {role: spec} covering
+    them all."""
+    need = deciding(engine)
+    if isinstance(agent, str):
+        if len(need) != 1:
+            raise ValueError(f"name an agent per role - {need} decide")
+        return {need[0]: agent}
+    missing = [r for r in need if r not in agent]
+    extra = [r for r in agent if r not in need]
+    if missing or extra:
+        raise ValueError(f"the cast must name an agent for each deciding role {need}"
+                         + (f" - missing {missing}" if missing else "") + (f" - not roles: {extra}" if extra else ""))
+    return dict(agent)
+
+
+def resolve(engine: ModuleType, spec: str, decision: int, role: Optional[str] = None) -> Callable[[Dict], Dict]:
     """A policy by name - or a switching one, "A>B@k": A for decision moments
     1..k, B from k+1 on (the full-rerun counterpart of a branch after k)."""
-    known = policies(engine)
+    known = policies(engine, role)
     if ">" in spec:
         first, rest = spec.split(">", 1)
         then, at = rest.rsplit("@", 1)

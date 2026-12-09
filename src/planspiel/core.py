@@ -236,6 +236,40 @@ def step(state: Dict, actions: Dict[str, Dict], engine,
     return s, observations, record
 
 
+# ---------------------------------------------------------------- actors
+
+DEFAULT_ROLE = "patient"
+
+
+def who(key: str, engine=None) -> Dict[str, Optional[str]]:
+    """Who decides, from a decision key in `pending`:
+
+        "role:actor/subject"   e.g. "dispatcher:desk1/c37" - desk 1 decides about call 37
+        "role:actor"           an actor deciding about nothing in particular (a hospital's day)
+        "p1"                   the scenario's one role: the patient deciding about itself
+
+    The role of a key without one is the scenario's only role (ROLES, else
+    "patient"). The kernel treats keys as opaque; this is for those who
+    route by role - agents per role, checks per role."""
+    if ":" in key:
+        role, rest = key.split(":", 1)
+        actor, _, subject = rest.partition("/")
+        return {"role": role, "actor": actor, "subject": subject or None}
+    roles = list(getattr(engine, "ROLES", None) or [DEFAULT_ROLE])
+    return {"role": roles[0], "actor": key, "subject": key}
+
+
+def policy_for(policy, key: str, engine=None):
+    """A policy (observation -> action) for one decision key: `policy` itself,
+    or - a cast {role: policy} - the one of the key's role."""
+    if callable(policy):
+        return policy
+    role = who(key, engine)["role"]
+    if role not in policy:
+        raise KeyError(f"no agent for role {role!r} (key {key}) - the cast has {sorted(policy)}")
+    return policy[role]
+
+
 def informants(state: Dict, engine) -> Dict[str, Any]:
     """What an informant (a parent on the phone) knows of each patient who
     decides now - the scenario's informant(state, pid): more than the agent
@@ -256,15 +290,16 @@ def replay_step(state: Dict, record: Dict, engine) -> Tuple[Dict, Dict, Dict]:
 
 
 def run(state: Dict, policy, engine, max_decisions: int = 200) -> Tuple[Dict, List[Dict]]:
-    """Run a world with a policy (observation -> action, the same for every
-    patient) - without Gleitzeit, for tests and as the baseline. Returns
-    (final state, records)."""
+    """Run a world with a policy (observation -> action) - one for every
+    decider, or a cast {role: policy} - without Gleitzeit, for tests and as
+    the baseline. Returns (final state, records)."""
     observations = engine.observations(state)
     records = []
     for _ in range(max_decisions):
         if state.get("done"):
             break
-        state, observations, record = step(state, {pid: policy(o) for pid, o in observations.items()}, engine)
+        state, observations, record = step(
+            state, {k: policy_for(policy, k, engine)(o) for k, o in observations.items()}, engine)
         records.append(record)
     return state, records
 

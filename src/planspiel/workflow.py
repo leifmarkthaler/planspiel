@@ -41,17 +41,24 @@ def admit(seed, scenario, world):
     engine = load(scenario)
     state = engine.initial_state(seed, **world)
     return {"state": state, "scenario": scenario, "record": None, "done": False,
-            "pending": [{"patient": pid, "observation": engine.observe(state, pid)} for pid in state["pending"]],
+            "pending": pending_items(engine, {k: engine.observe(state, k) for k in state["pending"]}),
             "informants": core.informants(state, engine)}
+
+
+def pending_items(engine, observations):
+    """What an agent's task gets: who decides (the decision key, its role) and
+    that decider's observation - nothing else."""
+    from planspiel import core
+    return [{"actor": k, "role": core.who(k, engine)["role"], "observation": o} for k, o in observations.items()]
 
 
 @gz.task(timeout=60)
 def decide(item, policy, scenario="spondylodiscitis"):
-    """An agent - it sees one patient's observation, nothing else."""
+    """An agent - it sees one decider's observation, nothing else."""
     from planspiel.agents import scripted_provenance
     from planspiel.scenarios import load, resolve
-    return {"patient": item["patient"],
-            "action": resolve(load(scenario), policy, item.get("decision", 1))(item["observation"]),
+    return {"actor": item["actor"],
+            "action": resolve(load(scenario), policy, item.get("decision", 1), item.get("role"))(item["observation"]),
             "provenance": scripted_provenance(policy)}
 
 
@@ -62,36 +69,41 @@ def advance(previous, decisions):
     from planspiel import core
     from planspiel.scenarios import load
     scenario = previous.get("scenario", "spondylodiscitis")   # runs from before scenarios were selectable
-    actions = {d["patient"]: d["action"] for d in decisions if d}
+    # one list per role (a cast), or one list: the decisions of this moment
+    decisions = [d for x in decisions for d in (x if isinstance(x, list) else [x])]
+    actions = {d["actor"]: d["action"] for d in decisions if d}
     # what came from outside at this moment (a conversation's transcript), next to the action
-    inputs = {d["patient"]: d["input"] for d in decisions if d and "input" in d}
+    inputs = {d["actor"]: d["input"] for d in decisions if d and "input" in d}
     engine = load(scenario)
     state, observations, record = core.step(previous["state"], actions, engine, inputs)
-    # who decided, per patient: model, digest, settings, prompt and answer hashes - or the policy
-    record["agents"] = {d["patient"]: d.get("provenance") for d in decisions if d}
+    # who decided, per decider: model, digest, settings, prompt and answer hashes - or the policy
+    record["agents"] = {d["actor"]: d.get("provenance") for d in decisions if d}
     # the informants' views travel beside `pending`, not in it: an agent's task gets
     # its `pending` item and must never see what only the informant knows
     return {"state": state, "scenario": scenario, "record": record, "done": state["done"],
-            "pending": [{"patient": pid, "observation": o} for pid, o in observations.items()],
+            "pending": pending_items(engine, observations),
             "informants": core.informants(state, engine)}
 
 
 @gz.task(timeout=60)
-def due(previous):
+def due(previous, role=None):
     """Who decides at this moment ({patient, observation} each, plus the number
     of this decision moment - a counter, not hidden state) - a task of its own:
     a map's items are a task's result (and so the run records who decided)."""
     n = previous["state"]["decisions"] + 1
-    return [{**item, "decision": n} for item in previous["pending"]]
+    return [{**item, "decision": n} for item in previous["pending"] if role is None or item.get("role") == role]
 
 
 @gz.task(timeout=60)
 def prompt(item, scenario="spondylodiscitis"):
-    """The model agent's request - the scenario's prompt(), from one patient's observation only."""
+    """The model agent's request - the scenario's prompt(), from one decider's
+    observation only (with ROLES: prompt(observation, role))."""
     from planspiel.scenarios import load
     engine = load(scenario)
     if not hasattr(engine, "prompt"):
         raise TypeError(f"scenario {scenario} has no prompt(observation) - it has no model agents yet")
+    if hasattr(engine, "ROLES"):
+        return engine.prompt(item["observation"], item["role"])
     return engine.prompt(item["observation"])
 
 
@@ -102,7 +114,7 @@ def read_action(item, request, reply):
     as invalid, the patient waits an hour) - with its provenance."""
     from planspiel.agents import model_provenance, parse_action
     text = (reply or {}).get("response", "") if isinstance(reply, dict) else str(reply)
-    return {"patient": item["patient"], "action": parse_action(text),
+    return {"actor": item["actor"], "action": parse_action(text),
             "provenance": model_provenance(reply, request)}
 
 
@@ -113,18 +125,26 @@ def model_decision(item, model, options=None, scenario=DEFAULT):
     return read_action(item, request, reply)
 
 
-def course(previous, agent, options=None, scenario=DEFAULT):
-    """agent: a scripted policy of the scenario (spondylodiscitis: mri_now,
-    mri_12h, no_mri) or "ollama:<model>"; options: the model's sampling
-    settings (temperature, seed, ...) - given explicitly for experiments, else
-    the model's own defaults apply (recorded)."""
+def decisions_of(previous, agent, options, scenario, role=None, name="decide"):
+    """A map over the deciders due now (of `role`, if given), each with `agent`."""
     if agent.startswith("ollama:"):
         model = agent.split(":", 1)[1]
-        decisions = gz.map(lambda item: model_decision(item, model, options, scenario), due(previous),
-                           name="decide")
-    else:
-        decisions = gz.map(lambda item: decide(item, agent, scenario), due(previous), name="decide")
-    return advance(previous, decisions)
+        return gz.map(lambda item: model_decision(item, model, options, scenario), due(previous, role), name=name)
+    return gz.map(lambda item: decide(item, agent, scenario), due(previous, role), name=name)
+
+
+def course(previous, agent, options=None, scenario=DEFAULT):
+    """agent: who decides - a scripted policy of the scenario (spondylodiscitis:
+    mri_now, mri_12h, no_mri) or "ollama:<model>"; or a cast {role: agent} -
+    every role its own agent, one map per role (a role with nobody due at a
+    moment: an empty map). options: the model's sampling settings
+    (temperature, seed, ...) - given explicitly for experiments, else the
+    model's own defaults apply (recorded)."""
+    if isinstance(agent, str):
+        return advance(previous, decisions_of(previous, agent, options, scenario))
+    parts = [decisions_of(previous, spec, options, scenario, role, f"decide_{role}")
+             for role, spec in sorted(agent.items())]
+    return advance(previous, parts)
 
 
 MAX_MOMENTS = 90     # per run: Gleitzeit's defaults allow 100 loop iterations, 200 graph versions

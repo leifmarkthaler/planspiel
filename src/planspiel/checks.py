@@ -58,7 +58,7 @@ import sys
 from typing import Dict, Iterable, List, Optional
 
 from . import core
-from .scenarios import REQUIRED, load, policies as policies_of
+from .scenarios import REQUIRED, deciding, hidden as hidden_of, load, policies as policies_of
 
 BAD_ACTIONS = [None, {"action": None}, {"action": "teleport"}, {"action": "wait", "hours": 99}, "not a dict"]
 
@@ -81,13 +81,14 @@ def _drive(engine, start: Dict, policy, budget: int, pairs: Optional[List] = Non
 
     def pair(s, observed):
         if pairs is not None:
-            for pid, o in observed.items():
-                pairs.append((s["patients"][pid].get("hidden") or {}, o))
+            for key, o in observed.items():
+                pairs.append((hidden_of(engine, s, key), o, core.who(key, engine)["role"]))
     pair(state, obs)
     for _ in range(budget):
         if state["done"]:
             break
-        state, obs, record = core.step(state, {p: policy(o) for p, o in obs.items()}, engine)
+        state, obs, record = core.step(state, {k: core.policy_for(policy, k, engine)(o) for k, o in obs.items()},
+                                       engine)
         steps.append((record, state))
         seen.append(obs)
         pair(state, obs)
@@ -167,6 +168,7 @@ def information(pairs: List, revealing: Optional[Dict] = None, unjudged: Optiona
         d = revealing.get(key, {})
         return d.get(field) or d.get("*")
     findings = []
+    pairs = [p[:2] for p in pairs]                 # (hidden, observation[, role]) - one role's pairs
     keys = sorted({k for h, _ in pairs for k in h})
     for key in keys:
         rows = [(h[key], [(f, v) for f, v in _leaves(o) if not _skipped(f)]) for h, o in pairs if key in h]
@@ -229,6 +231,18 @@ def information(pairs: List, revealing: Optional[Dict] = None, unjudged: Optiona
     return findings
 
 
+def casts(engine) -> Dict[str, object]:
+    """Every combination of the roles' scripted policies, by name ("a" or
+    "dispatcher=a,hospital=b") - what the checks drive the worlds with."""
+    import itertools
+    need = deciding(engine)
+    per_role = [sorted(policies_of(engine, r).items()) for r in need]
+    if len(need) == 1:
+        return dict(per_role[0])
+    return {",".join(f"{r}={n}" for r, (n, _) in zip(need, combo)): {r: p for r, (_, p) in zip(need, combo)}
+            for combo in itertools.product(*per_role)}
+
+
 def describe(f: Dict) -> str:
     if f["kind"] == "present":
         what = (f"{f['field']} is present only when {f['hidden']} = {f['class']!r} "
@@ -239,7 +253,8 @@ def describe(f: Dict) -> str:
         what = f"{f['field']} copies {f['hidden']} ({f['share']:.0%} of {f['n']})"
     else:
         what = f"{f['field']} follows {f['hidden']} perfectly (rank correlation {f['share']})"
-    return what + (f" - declared: {f['declared']}" if f["declared"] else "")
+    role = f" [{f['role']}]" if f.get("role") and f["role"] != core.DEFAULT_ROLE else ""
+    return what + role + (f" - declared: {f['declared']}" if f["declared"] else "")
 
 
 def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[List[Dict]] = None,
@@ -255,7 +270,7 @@ def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[Li
     if missing or "version" not in getattr(engine, "SCENARIO", {}):
         failures["interface"].append(f"missing: {missing or ['SCENARIO version']}")
         return failures
-    policies = policies or policies_of(engine)
+    policies = policies or casts(engine)
     hidden = set(getattr(engine, "HIDDEN_KEYS", ())) | {"hidden"}
     for world in worlds or [{}]:
         for seed in seeds:
@@ -284,21 +299,27 @@ def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[Li
                 if len(steps) >= 2:
                     k = len(steps) // 2
                     checkpoint = steps[k - 1][1]
-                    branched, _ = core.run(checkpoint, policy, engine, max_decisions=budget)
+                    branched, _ = core.run(checkpoint, policy, engine, max_decisions=budget)  # policy or cast
                     if core.digest(branched) != core.digest(final):
                         failures["branching"].append(f"{where}: branch after decision {k} differs")
             # malformed actions at the first moment: recorded, never raised
             start = engine.initial_state(seed, **world)
             for bad in BAD_ACTIONS:
                 try:
-                    _, _, record = core.step(start, {p: bad for p in start["pending"]}, engine)
+                    _, _, record = core.step(start, {k: bad for k in start["pending"]}, engine)
                 except Exception as e:          # noqa: BLE001 - the point is that nothing raises
                     failures["invalid"].append(f"seed {seed} action {bad!r}: raised {type(e).__name__}: {e}")
                     continue
                 if start["pending"] and not record["invalid_actions"]:
                     failures["invalid"].append(f"seed {seed} action {bad!r}: accepted as valid")
     unjudged: List = []
-    findings = information(pairs, getattr(engine, "REVEALING", None), unjudged)
+    findings = []
+    for role in sorted({p[2] for p in pairs}):         # each role's view on its own
+        revealing = getattr(engine, "REVEALING", None)
+        if revealing and hasattr(engine, "ROLES"):
+            revealing = revealing.get(role)            # with ROLES: REVEALING per role
+        for f in information([p for p in pairs if p[2] == role], revealing, unjudged):
+            findings.append({**f, "role": role})
     failures["information"] = [describe(f) for f in findings if not f["declared"]]
     if details is not None:
         details["information"] = findings

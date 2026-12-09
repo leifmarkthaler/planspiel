@@ -1,0 +1,21 @@
+# CI: a scenario with several roles through the whole batch pipeline - the
+# triage desk's agents compared, the doctors played by a fixed agent.
+name: ci-triage
+scenario: triage_desk
+seeds: [0, 1]
+worlds:
+  patients: [6]
+  spacing_min: [0]
+  doctors: [1, 2]
+role: triage
+agents: [by_pain, all_urgent]
+cast: {doctor: by_exam}
+branching:
+  of_agents: [by_pain]
+  depths: [0.5]
+  alternatives: [all_urgent]
+concurrency: 8
+max_moments: 90
+analysis:
+  primary: harmed
+  compare: [by_pain, all_urgent]

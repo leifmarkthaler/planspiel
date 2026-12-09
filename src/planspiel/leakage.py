@@ -53,7 +53,7 @@ from typing import Dict, Iterable, List, Optional
 
 from . import core
 from .checks import _leaves
-from .scenarios import load, policies as policies_of
+from .scenarios import hidden as hidden_of, load
 
 FLAG = 0.8                  # undeclared AUROC at or above: marked for review
 MIN_CLASS = 20              # per class, in training and in evaluation, before a value is judged
@@ -73,13 +73,14 @@ def collect(engine, seeds: Iterable[int], worlds: List[Dict], policies: Dict, bu
                 state = engine.initial_state(seed, **world)
                 obs, seen = engine.observations(state), {}
                 for _ in range(budget + 1):
-                    for pid, o in obs.items():
-                        seen[pid] = seen.get(pid, 0) + 1
-                        rows.append({"seed": seed, "moment": seen[pid],
-                                     "hidden": dict(state["patients"][pid].get("hidden") or {}), "observation": o})
+                    for key, o in obs.items():
+                        seen[key] = seen.get(key, 0) + 1
+                        rows.append({"seed": seed, "moment": seen[key], "role": core.who(key, engine)["role"],
+                                     "hidden": hidden_of(engine, state, key), "observation": o})
                     if state["done"]:
                         break
-                    state, obs, _ = core.step(state, {p: policy(o) for p, o in obs.items()}, engine)
+                    state, obs, _ = core.step(state, {k: core.policy_for(policy, k, engine)(o)
+                                                      for k, o in obs.items()}, engine)
     return rows
 
 
@@ -222,9 +223,17 @@ def measure(rows: List[Dict], revealing: Optional[Dict] = None, train_share: flo
 def leakage(engine, seeds: Iterable[int] = range(200), worlds: Optional[List[Dict]] = None,
             policies: Optional[Dict] = None, budget: int = 500, keys: Optional[Iterable[str]] = None) -> Dict:
     """keys: only these hidden values (default: all)."""
-    rows = collect(engine, seeds, worlds or [{}], policies or policies_of(engine), budget)
+    from .checks import casts
+    rows = collect(engine, seeds, worlds or [{}], policies or casts(engine), budget)
+    results = []
+    for role in sorted({r["role"] for r in rows}):             # each role's view on its own
+        revealing = getattr(engine, "REVEALING", None)
+        if revealing and hasattr(engine, "ROLES"):
+            revealing = revealing.get(role)
+        results += [{**r, "role": role}
+                    for r in measure([x for x in rows if x["role"] == role], revealing, keys=keys)]
     return {"scenario": getattr(engine, "SCENARIO", {}).get("name"), "observations": len(rows),
-            "seeds": len({r["seed"] for r in rows}), "results": measure(rows, getattr(engine, "REVEALING", None), keys=keys)}
+            "seeds": len({r["seed"] for r in rows}), "results": results}
 
 
 def report(result: Dict) -> str:

@@ -73,7 +73,7 @@ from . import core
 from .archive import write_archive
 from .identity import engine_identity
 from . import stats
-from .scenarios import DEFAULT, TYPES, contract, load, policies
+from .scenarios import DEFAULT, TYPES, contract, deciding, load, policies
 from .stats import COMPARED
 from .verify import verify
 
@@ -113,7 +113,9 @@ class Experiment(BaseModel):
     scenario: str = DEFAULT
     seeds: Union[SeedRange, List[int]]
     worlds: Dict[str, List[Any]] = {}          # the scenario's WORLD axes -> values
-    agents: List[str] = Field(min_length=1)
+    role: Optional[str] = None                 # the role whose agents are compared (default: the only one)
+    agents: List[str] = Field(min_length=1)    # that role's agents - the experiment's alternatives
+    cast: Dict[str, str] = {}                  # the other deciding roles: one fixed agent each
     branching: Optional[Branching] = None
     concurrency: int = Field(default=8, ge=1)
     max_moments: int = Field(default=90, ge=1)
@@ -143,13 +145,34 @@ class Experiment(BaseModel):
                 raise ValueError(f"primary {a.primary!r}: one of {sorted(k for k, x in engine.METRICS.items() if x['kind'] in COMPARED)}")
             if [x for x in a.compare if x not in self.agents] or len(a.compare or self.agents) < 2:
                 raise ValueError(f"analysis.compare: two or more of the experiment's agents {self.agents}")
-        known = policies(engine)
-        named = self.agents + (self.branching.alternatives if self.branching else [])
-        unknown = [a for a in named if not a.startswith("ollama:") and a not in known]
-        if unknown:
-            raise ValueError(f"unknown agents {unknown} - scripted in {self.scenario!r}: {sorted(known)} "
-                             "or ollama:<model>")
+        need = deciding(engine)
+        if self.role is None:
+            if len(need) > 1:
+                raise ValueError(f"name the compared role - {need} decide in {self.scenario!r}")
+            self.role = need[0]
+        if self.role not in need:
+            raise ValueError(f"role {self.role!r} - the deciding roles of {self.scenario!r} are {need}")
+        others = [r for r in need if r != self.role]
+        if sorted(self.cast) != sorted(others):
+            raise ValueError(f"cast: one fixed agent for each other deciding role {others}, got {sorted(self.cast)}")
+
+        def check(role, names):
+            known = policies(engine, role)
+            unknown = [a for a in names if not a.startswith("ollama:") and a not in known]
+            if unknown:
+                raise ValueError(f"unknown agents {unknown} for role {role!r} - scripted: {sorted(known)} "
+                                 "or ollama:<model>")
+        check(self.role, self.agents + (self.branching.alternatives if self.branching else []))
+        for role, agent in self.cast.items():
+            check(role, [agent])
         return self
+
+    def cast_of(self, agent: str):
+        """What a world runs with: the agent alone (one deciding role), or the
+        cast with `agent` in the compared role."""
+        if not self.cast:
+            return agent
+        return {**self.cast, self.role: agent}
 
     def engine(self) -> ModuleType:
         return load(self.scenario)
@@ -214,13 +237,14 @@ class Runner:
         """An original world - one Gleitzeit run, continued while its loop
         reaches max_moments before the world ends."""
         e = self.exp
-        run, wall = await self._submit(self.encounter, cfg["seed"], agent, None, None, None, e.options,
+        run, wall = await self._submit(self.encounter, cfg["seed"], e.cast_of(agent), None, None, None, e.options,
                                        e.max_moments, e.scenario, world_of(cfg))
         start = run.results["admit"]["state"]
         runs, steps, walls = [run], self._steps(run), [wall]
         while run.ok and steps and not steps[-1]["done"]:
             state = steps[-1]["state"]
-            run, wall = await self._submit(self.encounter_from, state, agent, run.workflow_id, state["decisions"],
+            run, wall = await self._submit(self.encounter_from, state, e.cast_of(agent), run.workflow_id,
+                                           state["decisions"],
                                            core.digest(state), "continuation", e.options, e.max_moments,
                                            e.scenario)
             runs.append(run)
@@ -233,7 +257,7 @@ class Runner:
         """From the original's state after decision k, policy `alt` - a new run."""
         e = self.exp
         checkpoint = original["steps"][k - 1]["state"]
-        run, wall = await self._submit(self.encounter_from, checkpoint, alt, original["runs"][0], k,
+        run, wall = await self._submit(self.encounter_from, checkpoint, e.cast_of(alt), original["runs"][0], k,
                                        core.digest(checkpoint), "branch", e.options, e.max_moments, e.scenario)
         steps = self._steps(run)
         rec = self._record(f"{original['id']}/k{k}-{alt}", original["config"], alt, "checkpoint_branch", [run],
@@ -245,7 +269,7 @@ class Runner:
         """The same counterfactual from the start: the original's policy up to k, then `alt`."""
         e, cfg = self.exp, original["config"]
         spec = f"{original['agent']}>{alt}@{k}"
-        run, wall = await self._submit(self.encounter, cfg["seed"], spec, None, None, None, e.options,
+        run, wall = await self._submit(self.encounter, cfg["seed"], e.cast_of(spec), None, None, None, e.options,
                                        e.max_moments, e.scenario, world_of(cfg))
         rec = self._record(f"{original['id']}/full-k{k}-{alt}", cfg, spec, "full_rerun", [run],
                            run.results["admit"]["state"], self._steps(run), wall)

@@ -30,7 +30,7 @@ import gleitzeit as gz
 from gleitzeit.client import GleitzeitClient
 
 from planspiel.scenarios import DEFAULT
-from planspiel.workflow import course, encounter
+from planspiel.workflow import course, encounter, pending_items
 
 API = os.environ.get("GLEITZEIT_API_URL", "http://localhost:8000")
 
@@ -52,8 +52,7 @@ def resume(checkpoint, origin, scenario="spondylodiscitis"):
     engine = load(scenario)
     return {"state": checkpoint, "scenario": scenario, "record": None, "done": checkpoint["done"],
             "origin": origin["checkpoint_hash"],
-            "pending": [{"patient": pid, "observation": engine.observe(checkpoint, pid)}
-                        for pid in checkpoint["pending"]],
+            "pending": pending_items(engine, {k: engine.observe(checkpoint, k) for k in checkpoint["pending"]}),
             "informants": core.informants(checkpoint, engine)}
 
 
