@@ -1,0 +1,32 @@
+"""Writes tests/data/reference_hashes.json - the final state of every packaged
+scenario over seeds, world shapes and scripted policies. Regenerate ONLY when
+a change of the worlds' course is intended (and say so in the commit):
+    PYTHONPATH=src python tests/make_reference_hashes.py"""
+import json
+import os
+
+from planspiel import core
+from planspiel.scenarios import load, policies
+
+SCENARIOS = ["spondylodiscitis", "cauda_equina"]
+WORLDS = [{"patients": 1}, {"patients": 2, "spacing_min": 0}, {"patients": 3, "spacing_min": 0, "mri_units": 2}]
+SEEDS = range(20)
+
+
+def compute():
+    out = {}
+    for name in SCENARIOS:
+        sc = load(name)
+        for w, world in enumerate(WORLDS):
+            for policy_name, policy in sorted(policies(sc).items()):
+                for seed in SEEDS:
+                    final, _ = core.run(sc.initial_state(seed, **world), policy, sc, max_decisions=500)
+                    out[f"{name}|w{w}|{policy_name}|{seed}"] = core.digest(final)
+    return out
+
+
+if __name__ == "__main__":
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "reference_hashes.json")
+    with open(path, "w") as f:
+        json.dump({"worlds": WORLDS, "hashes": compute()}, f, indent=0, sort_keys=True)
+    print(path)
