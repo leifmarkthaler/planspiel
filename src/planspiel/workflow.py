@@ -41,7 +41,7 @@ def admit(seed, scenario, world):
     engine = load(scenario)
     state = engine.initial_state(seed, **world)
     return {"state": state, "scenario": scenario, "record": None, "done": False,
-            "pending": pending_items(engine, {k: engine.observe(state, k) for k in state["pending"]}),
+            "pending": pending_items(engine, {k: engine.observe(state, k) for k in state["pending"]}, state),
             "informants": core.informants(state, engine)}
 
 
@@ -74,7 +74,7 @@ def advance(previous, decisions):
     # the informants' views travel beside `pending`, not in it: an agent's task gets
     # its `pending` item and must never see what only the informant knows
     return {"state": state, "scenario": scenario, "record": record, "done": state["done"],
-            "pending": pending_items(engine, observations),
+            "pending": pending_items(engine, observations, state),
             "informants": core.informants(state, engine)}
 
 
@@ -95,9 +95,10 @@ def prompt(item, scenario="spondylodiscitis"):
     engine = load(scenario)
     if not hasattr(engine, "prompt"):
         raise TypeError(f"scenario {scenario} has no prompt(observation) - it has no model agents yet")
-    if hasattr(engine, "ROLES"):
-        return engine.prompt(item["observation"], item["role"])
-    return engine.prompt(item["observation"])
+    situation = (engine.prompt(item["observation"], item["role"]) if hasattr(engine, "ROLES")
+                 else engine.prompt(item["observation"]))
+    # with ACTIONS the answer format comes from the declaration the kernel checks against
+    return situation + ("\n\n" + item["answer"]["format"] if item.get("answer") else "")
 
 
 @gz.task(timeout=60)
@@ -107,7 +108,7 @@ def read_action(item, request, reply):
     as invalid, the patient waits an hour) - with its provenance."""
     from planspiel.agents import model_provenance, parse_action
     text = (reply or {}).get("response", "") if isinstance(reply, dict) else str(reply)
-    return {"actor": item["actor"], "action": parse_action(text),
+    return {"actor": item["actor"], "action": parse_action(text, declared=bool(item.get("answer"))),
             "provenance": model_provenance(reply, request)}
 
 

@@ -242,7 +242,7 @@ def validate(state, pid, action):
     if not isinstance(action, dict) or action.get("action") is None:
         return WAIT_ONE_HOUR, {"category": "unparseable", "reason": "no action"}
     kind = action["action"]
-    if kind not in ACTIONS:
+    if kind not in ACTION_NAMES:
         return WAIT_ONE_HOUR, {"category": "unknown", "reason": f"unknown action {kind!r}"}
     ...
     if kind == "refer_surgery" and not _mri_shows_compression(p):
@@ -279,6 +279,29 @@ travel time). Every allocation goes into the step's record (`allocations`:
 unit, requested, start, until, rank, competing, rule), not into the state.
 `resources.problems(pool, slot)` checks a pool's invariants for
 `invariants()`.
+
+### The form of an action: `ACTIONS`
+
+A scenario can declare what an action of each role looks like, once:
+
+```python
+ACTIONS = {
+    "dispatcher": {
+        "care":        {"enum": ["outpatient", "inpatient"]},
+        "destination": {"enum_from": "hospitals"},          # choices(state, key, "hospitals")
+        "transport":   {"enum": ["parents", "ambulance", "air"]},
+        "minutes":     {"type": "int", "min": 1, "max": 120, "when": {"transport": "parents"}},
+    },
+}
+```
+
+The kernel checks the form before `validate` (strictly: an unknown,
+missing or out-of-range field is recorded as invalid, never repaired), so
+`validate` checks only the world's rules. A model agent's prompt gets the
+answer format generated from the same declaration (`actions.answer_format`),
+and Gleitzeit the JSON schema (`actions.json_schema`) - prompt and check
+cannot disagree. `scenarios/triage_desk.py` is the example; the first two
+scenarios still validate by hand (`ACTION_NAMES`).
 
 ### What the agent sees, and the end
 

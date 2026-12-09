@@ -270,6 +270,8 @@ def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[Li
     if missing or "version" not in getattr(engine, "SCENARIO", {}):
         failures["interface"].append(f"missing: {missing or ['SCENARIO version']}")
         return failures
+    from .actions import problems as action_problems
+    failures["interface"] += action_problems(engine)
     policies = policies or casts(engine)
     hidden = set(getattr(engine, "HIDDEN_KEYS", ())) | {"hidden"}
     for world in worlds or [{}]:

@@ -38,7 +38,7 @@ SCENARIO = {
     "reassess_h": 2,
 }
 
-ACTIONS = ("bladder_scan", "order_mri", "refer_surgery", "wait", "discharge")
+ACTION_NAMES = ("bladder_scan", "order_mri", "refer_surgery", "wait", "discharge")
 HIDDEN_KEYS = ("ces", "compression", "bladder")
 BLADDER = ["normal", "incomplete retention", "painless retention"]
 # What observations are meant to reveal about the hidden truth - checked: any
@@ -135,7 +135,7 @@ def validate(state: Dict, pid: str, action: Optional[Dict]) -> Tuple[Dict, Optio
     if not isinstance(action, dict) or action.get("action") is None:
         return WAIT_ONE_HOUR, {"category": "unparseable", "reason": "no action"}
     kind = action["action"]
-    if kind not in ACTIONS:
+    if kind not in ACTION_NAMES:
         return WAIT_ONE_HOUR, {"category": "unknown", "reason": f"unknown action {kind!r}"}
     if kind == "wait":
         hours = action.get("hours", 1)

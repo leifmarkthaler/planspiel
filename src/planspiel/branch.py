@@ -52,7 +52,8 @@ def resume(checkpoint, origin, scenario="spondylodiscitis"):
     engine = load(scenario)
     return {"state": checkpoint, "scenario": scenario, "record": None, "done": checkpoint["done"],
             "origin": origin["checkpoint_hash"],
-            "pending": pending_items(engine, {k: engine.observe(checkpoint, k) for k in checkpoint["pending"]}),
+            "pending": pending_items(engine, {k: engine.observe(checkpoint, k) for k in checkpoint["pending"]},
+                                     checkpoint),
             "informants": core.informants(checkpoint, engine)}
 
 

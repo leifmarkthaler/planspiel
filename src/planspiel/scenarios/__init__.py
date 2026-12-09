@@ -23,6 +23,11 @@ by a model in Gleitzeit - core.step's `inputs`):
                                                observes, less than the hidden state) - only
                                                for the informant's simulator, never the agent
 
+Optional, the form of an action (actions.py) - checked before validate():
+
+    ACTIONS                                    {role: {field: spec}} - enum, enum_from, type/min/max, when
+    choices(state, key, name) -> [values]      for enum_from (e.g. the region's hospitals)
+
 Optional, for worlds whose units are not (only) patients:
 
     subjects(state) -> [id]                    what outcomes are reported for (default: the patients)
@@ -83,6 +88,8 @@ def contract(engine: ModuleType) -> List[str]:
         shorts = [spec.get("short", name) for name, spec in world.items()]
         if len(set(shorts)) != len(shorts):
             problems.append("WORLD: two axes share a short name (world ids would collide)")
+    from ..actions import problems as action_problems
+    problems += action_problems(engine)
     metrics = getattr(engine, "METRICS", None)
     if not isinstance(metrics, dict) or not metrics:
         problems.append("no METRICS (the meaning of outcome()'s fields)")
@@ -146,10 +153,18 @@ def hidden(engine: ModuleType, state: Dict, key: str) -> Dict:
     return dict((patient or {}).get("hidden") or {})
 
 
-def pending_items(engine: ModuleType, observations: Dict[str, Dict]) -> List[Dict]:
+def pending_items(engine: ModuleType, observations: Dict[str, Dict], state: Optional[Dict] = None) -> List[Dict]:
     """What an agent's task gets in Gleitzeit: who decides (the decision key,
-    its role) and that decider's observation - nothing else."""
-    return [{"actor": k, "role": who(k, engine)["role"], "observation": o} for k, o in observations.items()]
+    its role), that decider's observation and - with ACTIONS - the answer's
+    JSON schema and format; nothing else."""
+    from ..actions import answer_format, json_schema
+    out = []
+    for k, o in observations.items():
+        item = {"actor": k, "role": who(k, engine)["role"], "observation": o}
+        if state is not None and getattr(engine, "ACTIONS", None):
+            item["answer"] = {"schema": json_schema(engine, state, k), "format": answer_format(engine, state, k)}
+        out.append(item)
+    return out
 
 
 def cast(engine: ModuleType, agent) -> Dict[str, str]:

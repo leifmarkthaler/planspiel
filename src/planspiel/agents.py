@@ -16,15 +16,21 @@ def _sha(text: str) -> str:
     return "sha256:" + hashlib.sha256((text or "").encode("utf-8")).hexdigest()
 
 
-def parse_action(text: str) -> Dict[str, Any]:
-    """The first JSON object in a model's answer, reduced to action and hours.
-    Nothing is guessed: no object, or not an action, gives {"action": None} -
-    the engine records it as unparseable."""
+def parse_action(text: str, declared: bool = False) -> Any:
+    """The first JSON object in a model's answer. Nothing is guessed.
+
+    declared (the scenario has ACTIONS): the object as it is - the kernel
+    checks its form (actions.check) and records what is wrong; no object:
+    the text itself, recorded as "not an object".
+    Not declared (the first scenarios' shape): reduced to action and hours;
+    no object, or not an action, gives {"action": None}."""
     try:
         found = re.search(r"\{.*\}", text or "", re.S)
         action = json.loads(found.group(0)) if found else None
     except ValueError:
         action = None
+    if declared:
+        return action if isinstance(action, dict) else (text or "")
     if not isinstance(action, dict):
         return {"action": None}
     return {k: v for k, v in action.items() if k in ("action", "hours")}

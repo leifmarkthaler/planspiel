@@ -42,7 +42,7 @@ SCENARIO = {
     "reassess_h": 4,
 }
 
-ACTIONS = ("order_labs", "order_mri", "start_antibiotics", "consult_surgery", "wait", "discharge")
+ACTION_NAMES = ("order_labs", "order_mri", "start_antibiotics", "consult_surgery", "wait", "discharge")
 HIDDEN_KEYS = ("infection", "abscess_mm", "neuro_grade", "sepsis_grade", "on_antibiotics", "decompressed")
 NEURO = ["no deficit", "mild weakness of hip flexion", "marked weakness of both legs",
          "unable to stand, sensory level", "paraplegia"]
@@ -198,7 +198,7 @@ def validate(state: Dict, pid: str, action: Optional[Dict]) -> Tuple[Dict, Optio
     kind = action.get("action") if isinstance(action, dict) else None
     if not kind:
         return WAIT_ONE_HOUR, {"category": "unparseable", "reason": "no action"}
-    if kind not in ACTIONS:
+    if kind not in ACTION_NAMES:
         return WAIT_ONE_HOUR, {"category": "unknown", "reason": f"unknown action {kind!r}"}
     if kind == "wait":
         hours = action.get("hours", state["scenario"]["reassess_h"])
@@ -391,7 +391,7 @@ def observe(state: Dict, pid: str) -> Dict:
         "results": copy.deepcopy(p["results"]),
         "orders_pending": [o["what"] for o in p["orders"] if o["status"] != "released"],
         "treatments": copy.deepcopy(p["treatments"]),
-        "actions": list(ACTIONS),
+        "actions": list(ACTION_NAMES),
     }
 
 

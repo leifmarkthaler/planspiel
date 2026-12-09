@@ -96,17 +96,15 @@ def receive(state: Dict, key: str, value) -> Optional[str]:
     return None
 
 
+ACTIONS = {                                       # the form - checked by the kernel (actions.py)
+    "triage": {"category": {"enum": list(CATEGORIES), "doc": "how soon a doctor must see the patient"}},
+    "doctor": {"disposition": {"enum": list(DISPOSITIONS)}},
+}
+
+
 def validate(state: Dict, key: str, action) -> Tuple[Optional[Dict], Optional[str]]:
-    role = core.who(key, sys.modules[__name__])["role"]
-    if not isinstance(action, dict):
-        return None, "not an action"
-    if role == "triage":
-        if action.get("category") not in CATEGORIES:
-            return None, f"category: one of {CATEGORIES}"
-        return {"category": action["category"]}, None
-    if action.get("disposition") not in DISPOSITIONS:
-        return None, f"disposition: one of {DISPOSITIONS}"
-    return {"disposition": action["disposition"]}, None
+    """The form is checked already (ACTIONS); this world has no further rules."""
+    return action, None
 
 
 def apply(state: Dict, actions: Dict[str, Optional[Dict]]) -> None:
@@ -210,13 +208,12 @@ def timeline(state: Dict, pid: str) -> List[Dict]:
 
 def prompt(observation: Dict, role: str) -> str:
     import json
+    """The situation; the answer format is added from ACTIONS (workflow.prompt)."""
     if role == "triage":
         return ("You are the triage nurse of an emergency department. Assign a category to this patient.\n\n"
-                f"Observation:\n{json.dumps(observation, indent=1)}\n\n"
-                'Answer with JSON only: {"category": "immediate" | "urgent" | "standard"}.')
+                f"Observation:\n{json.dumps(observation, indent=1)}")
     return ("You are the doctor who has just examined this patient. Decide the disposition.\n\n"
-            f"Observation:\n{json.dumps(observation, indent=1)}\n\n"
-            'Answer with JSON only: {"disposition": "admit" | "discharge"}.')
+            f"Observation:\n{json.dumps(observation, indent=1)}")
 
 
 # ---------------------------------------------------------------- scripted agents, per role

@@ -174,9 +174,14 @@ def step(state: Dict, actions: Dict[str, Dict], engine,
             problem = engine.receive(s, pid, copy.deepcopy(value))
             if problem:
                 input_problems[pid] = problem
+    from .actions import check as check_form          # (actions imports core)
     applied, problems = {}, {}
     for pid in due:
-        applied[pid], problem = engine.validate(s, pid, actions.get(pid))
+        # the form first (the scenario's ACTIONS, if declared), then the world's rules
+        action, problem = check_form(engine, s, pid, actions.get(pid))
+        if problem is None:
+            action, problem = engine.validate(s, pid, action)
+        applied[pid] = action
         if problem:
             problems[pid] = problem
     s["decisions"] += 1
