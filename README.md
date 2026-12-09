@@ -1,11 +1,9 @@
 # Planspiel
 
-(Formerly Gleitzeit Simulator - renamed 2026-12-09; archives written under the old
-name still verify and replay.) Part of dosagents.com, next to
-[Gleitzeit](https://github.com/leifmarkthaler/gleitzeit), which it runs on.
 
 Reproducible stochastic discrete-event simulation for the evaluation of
-clinical AI agents. Work in progress, synthetic data only; the clinical model
+clinical AI agents. Runs on [Gleitzeit](https://github.com/leifmarkthaler/gleitzeit). 
+Work in progress, synthetic data only; the clinical model
 is a placeholder - nothing it produces is clinical evidence.
 
 - **Engine** (`planspiel.core`): a serialisable world state, keyed
