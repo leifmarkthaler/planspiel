@@ -483,6 +483,26 @@ branching: {of_agents: [scan_first], depths: [0.5], alternatives: [mri_all]}
 $ python -m planspiel.experiment experiments/cauda-smoke.yaml
 ```
 
+With two or more agents the summary also compares them, **paired**: the
+same seed and world give the same patients (common random numbers), so each
+patient yields a difference, agent minus reference, and the 95 % interval is
+a bootstrap over seeds (a seed's patients are not independent). What is to be
+shown is fixed before the run, in the experiment file:
+
+```yaml
+analysis:
+  primary: neuro_grade          # a time, grade, count or flag of METRICS
+  compare: [mri_now, no_mri]    # reference first (default: the agents)
+  minimal_difference: 1.0       # the smallest difference that matters
+  alpha: 0.05                   # optional, as power (0.8)
+```
+
+The primary comparison comes first, with its digest, per world configuration
+and with the seeds the minimal difference needs (from the spread of the
+per-seed differences - a pilot sizes the real experiment); all other
+measures follow as exploratory, without correction for multiple
+comparisons. A time reached under one agent only is counted, not compared.
+
 An axis the scenario lacks, a value of the wrong type or an agent the
 scenario does not have is refused before anything runs. The summary reports
 every measure per agent in its own terms - a rate with its 95 % interval, a

@@ -72,7 +72,9 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from . import core
 from .archive import write_archive
 from .identity import engine_identity
+from . import stats
 from .scenarios import DEFAULT, TYPES, contract, load, policies
+from .stats import COMPARED
 from .verify import verify
 
 
@@ -96,6 +98,16 @@ class Branching(BaseModel):
         return v
 
 
+class Analysis(BaseModel):
+    """Fixed before the run (stats.py): the primary outcome, the reference
+    agent (first of `compare`), the minimal difference that matters."""
+    primary: str
+    compare: List[str] = []                    # reference first; default: the experiment's agents
+    minimal_difference: Optional[float] = None
+    alpha: float = Field(default=0.05, gt=0, lt=1)
+    power: float = Field(default=0.8, gt=0, lt=1)
+
+
 class Experiment(BaseModel):
     name: str
     scenario: str = DEFAULT
@@ -106,6 +118,7 @@ class Experiment(BaseModel):
     concurrency: int = Field(default=8, ge=1)
     max_moments: int = Field(default=90, ge=1)
     options: Optional[Dict] = None             # a model agent's sampling settings
+    analysis: Optional[Analysis] = None
 
     @model_validator(mode="after")
     def _against_the_scenario(self):
@@ -123,6 +136,13 @@ class Experiment(BaseModel):
             wrong = [v for v in values if not isinstance(v, TYPES[kind]) or (kind != "bool" and isinstance(v, bool))]
             if not values or wrong:
                 raise ValueError(f"world axis {axis!r}: values must be a non-empty list of {kind}, got {values}")
+        if self.analysis:
+            a = self.analysis
+            m = engine.METRICS.get(a.primary)
+            if m is None or m["kind"] not in COMPARED:
+                raise ValueError(f"primary {a.primary!r}: one of {sorted(k for k, x in engine.METRICS.items() if x['kind'] in COMPARED)}")
+            if [x for x in a.compare if x not in self.agents] or len(a.compare or self.agents) < 2:
+                raise ValueError(f"analysis.compare: two or more of the experiment's agents {self.agents}")
         known = policies(engine)
         named = self.agents + (self.branching.alternatives if self.branching else [])
         unknown = [a for a in named if not a.startswith("ollama:") and a not in known]
@@ -418,6 +438,9 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
                "scenario": {"module": engine.__name__, "name": engine.SCENARIO.get("name"),
                             "version": engine.SCENARIO.get("version")},
                "outcomes": outcomes(rows, engine), "worlds": len(originals),
+               "analysis": analysis_spec(exp),
+               "comparisons": stats.compare(rows, engine, exp.analysis.model_dump() if exp.analysis else None,
+                                            exp.agents) if len(exp.agents) >= 2 else None,
                "gleitzeit_runs": sum(len(r["runs"]) for r in rows), "wall_total_s": wall_total,
                "checks": checks, "contention_events": competed, "efficiency": efficiency,
                "archive": {"path": archive_dir, "verified": verification["verified"],
@@ -430,6 +453,14 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     with open(os.path.join(out, "summary.md"), "w") as f:
         f.write(markdown(summary))
     return summary
+
+
+def analysis_spec(exp: Experiment) -> Optional[Dict]:
+    """The analysis as fixed in the experiment file, with its digest."""
+    if not exp.analysis:
+        return None
+    spec = exp.analysis.model_dump()
+    return {**spec, "_digest": core.digest(spec)}
 
 
 def outcome_lines(table: List[Dict]) -> List[str]:
@@ -465,6 +496,8 @@ def markdown(s: Dict) -> str:
     lines += ["", f"Contention: {s['contention_events']} allocations of a shared resource with competing patients.",
               ""]
     lines += outcome_lines(s["outcomes"])
+    if s.get("comparisons"):
+        lines += stats.lines(s["comparisons"], s.get("analysis"))
     lines += ["",
               "Wall times are measured under load (runs share the workers) - the ratios of decision moments",
               "and agent calls are the robust measure.", "",

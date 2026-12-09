@@ -15,3 +15,7 @@ branching:
   alternatives: [no_mri]
 concurrency: 8
 max_moments: 90
+analysis:                                # fixed before the run (stats.py)
+  primary: neuro_grade                   # neurological grade at the end - lower is better
+  compare: [mri_now, no_mri]             # reference first: no_mri minus mri_now
+  minimal_difference: 1.0                # one grade
