@@ -6,16 +6,13 @@
 
 Planspiel is a Python framework for discrete-event simulation, agent evaluation and statistical experimentation.
 
-Worlds are defined through entities, events, resources and stochastic processes. They can evolve independently or interact with deterministic policies, human participants and AI agents.
+Worlds are defined through entities, events, resources and stochastic processes. They can evolve independently or interact with deterministic policies and AI agents.
 
 Simulation states can be branched to evaluate alternative interventions while preserving controlled stochastic conditions.
 
 Planspiel provides paired statistical inference, synthetic dataset generation and access to underlying simulation ground truth.
 
 Execution, persistence, replay and provenance are handled by [Gleitzeit](https://github.com/leifmarkthaler/gleitzeit), while exported results and datasets can be viewed and analysed independently.
-
-Work in progress, synthetic data only; the clinical model
-is a placeholder - nothing it produces is clinical evidence.
 
 - **Engine** (`planspiel.core`): a serialisable world state, keyed
   random streams, a virtual clock and event queue, a pure `step(state,
