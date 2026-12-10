@@ -20,11 +20,12 @@ is a placeholder - nothing it produces is clinical evidence.
   results, missed visits; placeholder numbers). And an analytical
   causal reference (`causal_reference`): known structural equations and a
   closed-form oracle that every run, branch and rerun is checked against.
+  **[Writing a scenario](docs/tutorial-scenarios.md)** - build, check, run
+  in Gleitzeit, inspect.
 - **Validation** ([docs/validation](docs/validation/README.md)): a Monte
   Carlo benchmark of the paired statistics (bias, coverage, negative
   controls - `python -m planspiel.validation`) and the causal reference
-  through Gleitzeit. **[Writing a scenario](docs/tutorial-scenarios.md)** - build,
-  check, run in Gleitzeit, inspect.
+  through Gleitzeit.
 <img src="https://raw.githubusercontent.com/leifmarkthaler/planspiel/main/docs/images/spondylodiscitis-timeline.svg" alt="One synthetic patient of the spondylodiscitis scenario under three policies: MRI at once - decompressed at 8.8 h; MRI after 12 h - decompressed at 16.8 h; no MRI - neurological deterioration at 63 and 66 h, not decompressed" width="100%">
 
 *One synthetic patient (seed 7), three scripted policies - regenerate with
@@ -38,6 +39,27 @@ is a placeholder - nothing it produces is clinical evidence.
   unit-tested - it is not a second way to run worlds. A counterfactual
   branch is a Gleitzeit replay of the original run; evaluation and
   statistics of finished worlds are Planspiel's own (see `CLAUDE.md`).
+
+**Current limits** (documented, not yet lifted):
+
+- A Gleitzeit run holds at most `max_moments` decision moments (90 by
+  default); a longer world continues in further runs. **A branch can start
+  only within the original's first run** - a requested depth beyond it is
+  clipped, and the experiment report shows the decision moment it landed on.
+- Within one world an agent may switch between scripted policies, or keep
+  one model; switching between a scripted and a model agent, or between two
+  models, is refused before anything runs.
+- Exact playback (E1) re-executes recorded actions - deterministic by
+  construction. A branch equalling a fresh full rerun (E2) is expected only
+  for deterministic agents; model agents at a non-zero temperature may
+  legitimately differ.
+
+Inspired by the Clinical Environment Simulator concept of Luo et al. (Nature
+Medicine 2026, doi:10.1038/s41591-026-04252-6); an independent
+implementation.
+
+    pip install -e ".[test]"
+    pytest
 
 ## Statistical methodology
 
@@ -137,26 +159,5 @@ It does not attempt to explain the internal representations, attention mechanism
 Counterfactual explanations remain conditional on the assumptions of the simulation model. Interactions between decisions may prevent their individual effects from being uniquely or additively attributed.
 
 The objective is to move beyond descriptive explanations toward experimentally testable explanations of agent behavior.
-
-**Current limits** (documented, not yet lifted):
-
-- A Gleitzeit run holds at most `max_moments` decision moments (90 by
-  default); a longer world continues in further runs. **A branch can start
-  only within the original's first run** - a requested depth beyond it is
-  clipped, and the experiment report shows the decision moment it landed on.
-- Within one world an agent may switch between scripted policies, or keep
-  one model; switching between a scripted and a model agent, or between two
-  models, is refused before anything runs.
-- Exact playback (E1) re-executes recorded actions - deterministic by
-  construction. A branch equalling a fresh full rerun (E2) is expected only
-  for deterministic agents; model agents at a non-zero temperature may
-  legitimately differ.
-
-Inspired by the Clinical Environment Simulator concept of Luo et al. (Nature
-Medicine 2026, doi:10.1038/s41591-026-04252-6); an independent
-implementation.
-
-    pip install -e ".[test]"
-    pytest
 
 Licensed under the Apache License 2.0 (see LICENSE).
