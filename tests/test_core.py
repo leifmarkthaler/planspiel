@@ -214,7 +214,7 @@ def test_the_source_digest_identifies_the_code_wherever_it_lies(tmp_path):
     assert identity.engine_identity()["source_digest"] == here
 
 
-def test_resources_count_and_the_environment_records_gleitzeit_itself(tmp_path):
+def test_resources_count_and_the_environment_records_gleitzeit_itself(tmp_path, monkeypatch):
     """A changed YAML resource changes the source digest; changed Gleitzeit
     code with an unchanged version changes the environment, not the engine."""
     import shutil
@@ -230,8 +230,18 @@ def test_resources_count_and_the_environment_records_gleitzeit_itself(tmp_path):
     same_version = identity.source_digest(str(gz))
     (gz / "__init__.py").write_text((gz / "__init__.py").read_text() + "\n# patched\n")
     assert identity.source_digest(str(gz)) != same_version
-    me = identity.engine_identity()
-    assert me["environment"]["gleitzeit_source_digest"] == identity.source_digest(os.path.dirname(gleitzeit.__file__))
+    # which directory the identity hashes - not its content, which may change under a live checkout
+    hashed = []
+    real = identity.source_digest
+    monkeypatch.setattr(identity, "source_digest", lambda root=identity.ROOT, deps=None: hashed.append(root) or
+                        real(root, deps))
+    identity._engine_identity.cache_clear()
+    try:
+        me = identity.engine_identity()
+    finally:
+        identity._engine_identity.cache_clear()
+    assert os.path.dirname(os.path.abspath(gleitzeit.__file__)) in hashed and identity.ROOT in hashed
+    assert me["environment"]["gleitzeit_source_digest"].startswith("sha256:")
     assert me["environment"]["dependencies"]["gleitzeit"] == gleitzeit.__version__
 
 

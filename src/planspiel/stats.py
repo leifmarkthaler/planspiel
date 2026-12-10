@@ -31,9 +31,13 @@ Kinds compared: time, grade, count, flag. Not compared: category, truth (the
 hidden state - the same across agents at the start), label.
 
 The analysis is fixed before the experiment runs (its `analysis:` section):
-the primary outcome, the reference agent, the minimal difference that
-matters. Its digest goes into the summary. Everything else is reported as
-exploratory, without correction for multiple comparisons.
+the primary outcome, the reference agent, the primary contrasts, the
+minimal difference that matters. Its digest goes into the summary. A
+primary family of more than one contrast gets Bonferroni simultaneous
+intervals (alpha / m each); per-world and every other comparison are
+exploratory, without correction. "favours" is an inferential conclusion -
+only with an interval that excludes 0, is not of zero width, from at least
+FEW_SEEDS seeds; otherwise only the descriptive direction is reported.
 
 Estimands (Analysis.estimand - fixed before the run, in its digest):
 
@@ -402,15 +406,21 @@ def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, al
         by_seed.setdefault(seed, []).append((a, b))
     diffs = clusters_of({s: [a - b for a, b in v] for s, v in by_seed.items()})
     diff = estimate(diffs, estimand)
-    ci = cluster_bootstrap(diffs, estimand, alpha, reps)
-    favours = None
-    degenerate = bool(ci) and ci[0] == ci[1]
-    # a degenerate interval (every resample equal) is no evidence of a difference: no winner
-    if ci and not degenerate and m.get("better") and (ci[0] > 0 or ci[1] < 0):
-        agent_better = (diff < 0) == (m["better"] == "lower")
-        favours = agent if agent_better else reference
-    out.update(difference=diff, ci=ci, favours=favours, seeds=len(diffs), few_seeds=len(diffs) < FEW_SEEDS,
-               degenerate=degenerate,
+    if not 0 < alpha < 1:
+        raise ValueError(f"alpha {alpha} - between 0 and 1")
+    dist = bootstrap_distribution(diffs, estimand, reps)
+    ci = None if dist is None else [quantile(dist, alpha / 2), quantile(dist, 1 - alpha / 2)]
+    degenerate = dist is not None and dist[0] == dist[-1]          # every resample equal
+    zero_width = bool(ci) and ci[0] == ci[1]                       # equal bounds - resamples may still differ
+    few = len(diffs) < FEW_SEEDS
+    better_side = None
+    if diff and m.get("better"):
+        better_side = agent if (diff < 0) == (m["better"] == "lower") else reference
+    # an inferential conclusion needs an interval that excludes 0, is not of zero width, and
+    # enough seeds; otherwise only the descriptive direction is reported
+    favours = better_side if (ci and not zero_width and not few and (ci[0] > 0 or ci[1] < 0)) else None
+    out.update(difference=diff, ci=ci, favours=favours, direction=better_side, seeds=len(diffs), few_seeds=few,
+               degenerate=degenerate, zero_width=zero_width,
                agent_mean=estimate(clusters_of({s: [a for a, _ in v] for s, v in by_seed.items()}), estimand),
                reference_mean=estimate(clusters_of({s: [b for _, b in v] for s, v in by_seed.items()}), estimand))
     if minimal_difference:
@@ -430,12 +440,19 @@ def compare(rows: List[Dict], engine, analysis: Optional[Dict], agents: List[str
     reps = analysis.get("bootstrap", BOOTSTRAP)
     primary = analysis.get("primary")
     metrics = [k for k, m in engine.METRICS.items() if m["kind"] in COMPARED]
+    # the primary family: the contrasts named in advance (default: every agent against the reference);
+    # more than one -> Bonferroni simultaneous intervals at alpha / m
+    family = analysis.get("primary_contrasts") or others
+    method = analysis.get("multiplicity", "bonferroni")
+    alpha_primary = alpha / len(family) if method == "bonferroni" and len(family) > 1 else alpha
     out = {"reference": reference, "alpha": alpha, "estimand": estimand,
+           "multiplicity": {"family": list(family), "method": method if len(family) > 1 else "none (one contrast)",
+                            "alpha_per_contrast": alpha_primary},
            "primary": [], "exploratory": [], "primary_by_world": []}
     for agent in others:
         for metric in metrics:
-            is_primary = metric == primary
-            c = paired(rows, engine, agent, reference, metric, alpha,
+            is_primary = metric == primary and agent in family
+            c = paired(rows, engine, agent, reference, metric, alpha_primary if is_primary else alpha,
                        analysis.get("minimal_difference") if is_primary else None, analysis.get("power", 0.8),
                        estimand, reps)
             out["primary" if is_primary else "exploratory"].append(c)
@@ -471,6 +488,10 @@ def lines(result: Dict, analysis: Optional[Dict]) -> List[str]:
             extra.append(f"few seeds ({c['seeds']}) - weak evidence")
         if c.get("degenerate"):
             extra.append("degenerate interval (every resample equal) - not demonstrated certainty")
+        elif c.get("zero_width"):
+            extra.append("zero-width interval (resamples differ, the quantiles coincide) - not demonstrated certainty")
+        if c.get("direction") and not c.get("favours") and c["difference"] is not None:
+            extra.append(f"direction only: {c['direction']} (descriptive - no inferential conclusion)")
         if c.get("conditional"):
             extra.append(f"conditional: both reached it ({c['agent']} {c['reached'][c['agent']]}, "
                          f"{c['reference']} {c['reached'][c['reference']]} of {c['patients']})")
@@ -499,12 +520,17 @@ def lines(result: Dict, analysis: Optional[Dict]) -> List[str]:
             "|---|---|---|---|---|---|---|---|---|"]
     out = []
     if result["primary"]:
+        mult = result.get("multiplicity") or {}
+        a_p = mult.get("alpha_per_contrast", alpha)
         out += ["", f"Primary outcome, fixed before the run: {analysis['primary']} (analysis digest "
                     f"{analysis.get('_digest', '?').split(':')[-1][:12]}). Paired per patient, agent minus reference; "
-                    f"estimand {result.get('estimand', 'patient_weighted')}.", ""]
-        out += head + [row(c) for c in result["primary"]]
+                    f"estimand {result.get('estimand', 'patient_weighted')}. Primary family: "
+                    f"{len(mult.get('family', result['primary']))} contrast(s), {mult.get('method', 'none')}"
+                    + (f" - simultaneous intervals, each at {(1 - a_p) * 100:g} %." if a_p != alpha else "."), ""]
+        out += [h.replace(f"{(1 - alpha) * 100:g} % CI", f"{(1 - a_p) * 100:g} % CI") for h in head]
+        out += [row(c) for c in result["primary"]]
         if result["primary_by_world"]:
-            out += ["", "Primary outcome per world configuration:", ""] + head
+            out += ["", "Primary outcome per world configuration (exploratory, unadjusted):", ""] + head
             out += [row(c, ", ".join(f"{k}={v}" for k, v in c["world"].items())) for c in result["primary_by_world"]]
     out += ["", "Exploratory comparisons (not fixed in advance, no correction for multiple comparisons):", ""]
     out += head + [row(c) for c in result["exploratory"]]

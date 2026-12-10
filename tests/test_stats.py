@@ -35,7 +35,10 @@ def test_an_agent_against_itself_differs_by_nothing(rows):
 def test_the_difference_and_who_it_favours(rows):
     c = stats.paired(rows, engine, "no_mri", "mri_now", "neuro_grade")
     assert c["difference"] > 0 and c["ci"][0] > 0          # no MRI: worse grades
-    assert c["favours"] == "mri_now"                        # lower is better
+    # 8 seeds: below FEW_SEEDS - the direction is reported, no inferential "favours"
+    assert c["direction"] == "mri_now" and c["favours"] is None and c["few_seeds"]
+    more = _rows(["mri_now", "no_mri"], seeds=range(12))
+    assert stats.paired(more, engine, "no_mri", "mri_now", "neuro_grade")["favours"] == "mri_now"   # lower is better
     assert c["difference"] == pytest.approx(c["agent_mean"] - c["reference_mean"], abs=1e-12)
 
 
@@ -396,3 +399,51 @@ def test_bounds_refuse_non_binary_values():
     rows = fake_rows({"A": {0: {"p1": {"f": 0.5}}}, "B": {0: {"p1": {"f": None}}}})
     with pytest.raises(ValueError, match="0/1"):
         stats.bounds(rows, e, "A", "B", "f")
+
+
+# ---------------------------------------------------------------- review of bb425dd: primary family, weak evidence
+
+def _three_agents():
+    e = fake_engine()
+    vals = {name: {s: {"p1": {"y": float((s * k) % 3)}, "p2": {"y": float((s + k) % 2)}} for s in range(12)}
+            for name, k in (("R", 1), ("A", 2), ("B", 3))}
+    return e, fake_rows(vals)
+
+
+def test_a_primary_family_gets_simultaneous_intervals():
+    e, rows = _three_agents()
+    res = stats.compare(rows, e, {"primary": "y", "compare": ["R", "A", "B"], "alpha": 0.05}, ["R", "A", "B"])
+    assert res["multiplicity"] == {"family": ["A", "B"], "method": "bonferroni", "alpha_per_contrast": 0.025}
+    assert [c["inference"]["alpha"] for c in res["primary"]] == [0.025, 0.025]
+    assert all(c["inference"]["alpha"] == 0.05 for c in res["exploratory"] + res["primary_by_world"])
+    text = "\n".join(stats.lines(res, {"primary": "y", "_digest": "x"}))
+    assert "2 contrast(s), bonferroni - simultaneous intervals, each at 97.5 %" in text
+    assert "97.5 % CI (seeds)" in text and "per world configuration (exploratory, unadjusted)" in text
+    one = stats.compare(rows, e, {"primary": "y", "compare": ["R", "A", "B"], "primary_contrasts": ["B"]},
+                        ["R", "A", "B"])
+    assert [c["agent"] for c in one["primary"]] == ["B"] and one["primary"][0]["inference"]["alpha"] == 0.05
+    assert "A" in {c["agent"] for c in one["exploratory"] if c["metric"] == "y"}
+
+
+@pytest.mark.parametrize("bad", [{"primary_contrasts": ["mri_now"]}, {"primary_contrasts": ["nobody"]},
+                                 {"multiplicity": "none"}])
+def test_a_primary_family_is_validated(bad):
+    with pytest.raises(ValidationError):
+        Experiment.model_validate({"name": "x", "seeds": [1], "agents": ["mri_now", "no_mri", "mri_12h"],
+                                   "analysis": {"primary": "neuro_grade", **bad}})
+    Experiment.model_validate({"name": "x", "seeds": [1], "agents": ["mri_now", "no_mri", "mri_12h"],
+                               "analysis": {"primary": "neuro_grade", "multiplicity": "none",
+                                            "primary_contrasts": ["no_mri"]}})
+
+
+def test_zero_width_is_not_called_degenerate():
+    """400 seeds, one of them with a difference: at alpha 0.9 the 45 % and 55 %
+    quantiles coincide (zero width), but the resamples differ (not degenerate)."""
+    e = fake_engine()
+    a = {s: {"p1": {"y": 1.0 if s == 0 else 0.0}} for s in range(400)}
+    b = {s: {"p1": {"y": 0.0}} for s in range(400)}
+    c = stats.paired(fake_rows({"A": a, "B": b}), e, "A", "B", "y", alpha=0.9)
+    assert c["zero_width"] and not c["degenerate"] and c["favours"] is None
+    text = "\n".join(stats.lines({"primary": [], "exploratory": [c], "primary_by_world": [], "reference": "B",
+                                  "alpha": 0.9}, None))
+    assert "zero-width interval (resamples differ" in text and "every resample equal" not in text

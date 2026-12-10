@@ -142,6 +142,8 @@ class Analysis(BaseModel):
     alpha: float = Field(default=0.05, gt=0, lt=1)
     power: float = Field(default=0.8, gt=0, lt=1)
     estimand: Literal["patient_weighted", "seed_weighted"] = "patient_weighted"   # stats.py
+    primary_contrasts: List[str] = []          # agents compared with the reference as primary (default: all)
+    multiplicity: Literal["bonferroni", "none"] = "bonferroni"   # for a primary family of more than one
     bootstrap: int = Field(default=2000, ge=200)   # resamples (e.g. 2,000 exploratory, 10,000 final)
 
 
@@ -196,6 +198,12 @@ class Experiment(BaseModel):
                 raise ValueError(f"primary {a.primary!r}: one of {sorted(k for k, x in engine.METRICS.items() if x['kind'] in COMPARED)}")
             if [x for x in a.compare if x not in self.agents] or len(a.compare or self.agents) < 2:
                 raise ValueError(f"analysis.compare: two or more of the experiment's agents {self.agents}")
+            others = (a.compare or self.agents)[1:]
+            if [x for x in a.primary_contrasts if x not in others]:
+                raise ValueError(f"analysis.primary_contrasts: agents compared with the reference - one of {others}")
+            if a.multiplicity == "none" and len(a.primary_contrasts or others) > 1:
+                raise ValueError("analysis.multiplicity none needs one primary contrast - name it in "
+                                 "primary_contrasts, or keep bonferroni for the family")
         need = deciding(engine)
         if self.role is None:
             if len(need) > 1:
