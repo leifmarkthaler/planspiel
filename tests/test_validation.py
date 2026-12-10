@@ -49,11 +49,24 @@ def test_it_is_reproducible():
 
 def test_the_ademp_grid_is_the_designed_one():
     s = validation.ademp_settings()
-    assert len([k for k, v in s.items() if not v["negative"]]) == 36
+    assert len([k for k, v in s.items() if not v["negative"]]) == 48          # amendment 1: + mixed effect
     assert len([k for k, v in s.items() if v["negative"]]) == 6
     assert s["S30-unequal-rr0.5-patient_weighted"]["truth"] == pytest.approx(-0.11)
     assert s["S30-unequal-rr0.5-seed_weighted"]["truth"] == pytest.approx(-0.15)
     assert s["S30-fixed-none-rare-rr0.5"]["truth"] == pytest.approx(-0.01)
+    assert s["S30-fixed-strong-common-mixed"]["truth"] == pytest.approx(-0.075)
+    assert s["S30-fixed-none-rare-mixed"]["truth"] == pytest.approx(-0.005)
+
+
+def test_the_generated_effects_match_their_truths():
+    """Each generator's mean against the truth derived before the run (amendment 1, table)."""
+    import random
+    for name in ("S100-fixed-strong-common-mixed", "S100-fixed-none-common-null", "S100-fixed-strong-rare-rr0.5"):
+        spec = validation.ademp_settings()[name]
+        rng = random.Random(name)
+        diffs = [d for _ in range(20) for ds in validation.gen_fixed(rng, 100, spec["between"], spec["rate"],
+                                                                     spec["effect"]) for d in ds]
+        assert abs(sum(diffs) / len(diffs) - spec["truth"]) < 4 * (0.6 / len(diffs)) ** 0.5, name
 
 
 def test_the_null_generator_has_mean_zero_and_variation():
@@ -71,6 +84,7 @@ def test_a_small_ademp_run():
         {(names[2], "percentile")}
     assert rows[(names[2], "percentile")]["bias"] == pytest.approx(-0.04, abs=0.03)   # -0.15 against -0.11
     assert all(r["failures"] == 0 for r in res["rows"])
+    assert all(r["coverage_unconditional"] == r["coverage"] for r in res["rows"])   # no failure: equal
     assert "Decision (rule fixed before the run)" in validation.ademp_report(res)
 
 

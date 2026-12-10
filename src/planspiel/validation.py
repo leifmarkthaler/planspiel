@@ -181,11 +181,17 @@ RISK = {"common": {"none": (0.30,), "strong": (0.10, 0.50)}, "rare": {"none": (0
 
 
 def _patient_diff(rng: random.Random, p0: float, effect: str) -> float:
-    """One patient's Y(1) - Y(0) with a shared U. null: a zero-mean
-    heterogeneous effect (risk x1.5 or x0.5, equally likely - otherwise a
-    shared U makes every difference 0); rr0.5: risk halved."""
+    """One patient's Y(1) - Y(0) with a shared U (ademp.md, amendment 1).
+    null: discordant - risk x1.5 or x0.5, equally likely (equal marginal risks;
+    a plain treated = untreated would make every difference 0); rr0.5: risk
+    halved; mixed: risk x0.25 or x1.25 - benefit and harm, mean x0.75."""
     u = rng.random()
-    p1 = p0 / 2 if effect == "rr0.5" else (p0 * 1.5 if rng.random() < 0.5 else p0 * 0.5)
+    if effect == "rr0.5":
+        p1 = p0 / 2
+    elif effect == "mixed":
+        p1 = p0 * 0.25 if rng.random() < 0.5 else p0 * 1.25
+    else:
+        p1 = p0 * 1.5 if rng.random() < 0.5 else p0 * 0.5
     return float(u < p1) - float(u < p0)
 
 
@@ -196,7 +202,8 @@ def gen_fixed(rng, seeds, between, rate, effect, size=10) -> List[List[float]]:
 
 
 def truth_fixed(rate, effect) -> float:
-    return 0.0 if effect == "null" else -sum(RISK[rate]["none"]) / 2
+    mean_p0 = sum(RISK[rate]["none"])                   # the same mean under "strong"
+    return {"null": 0.0, "rr0.5": -mean_p0 / 2, "mixed": -0.25 * mean_p0}[effect]
 
 
 def gen_unequal(rng, seeds, effect) -> List[List[float]]:
@@ -219,7 +226,7 @@ def ademp_settings(seed_counts=ADEMP_SEEDS) -> Dict[str, Dict]:
     for S in seed_counts:
         for between in ("none", "strong"):
             for rate in ("common", "rare"):
-                for effect in ("null", "rr0.5"):
+                for effect in ("null", "rr0.5", "mixed"):
                     out[f"S{S}-fixed-{between}-{rate}-{effect}"] = {
                         "seeds": S, "kind": "fixed", "between": between, "rate": rate, "effect": effect,
                         "estimand": "patient_weighted", "truth": truth_fixed(rate, effect), "methods": METHODS,
@@ -249,16 +256,19 @@ def _ademp_one(args) -> Dict:
     clusters = ([(d, 1) for ds in data for d in ds] if spec.get("patients_as_clusters")
                 else [(sum(ds), len(ds)) for ds in data])
     est = stats.estimate(clusters, spec["estimand"])
-    res = {"est": est, "ci": {}, "se": {}}
+    res = {"est": est, "ci": {}, "se": {}, "degenerate": {}}
     dist = stats.bootstrap_distribution(clusters, spec["estimand"], boot, rng_seed=rep)
     for m in spec["methods"]:
         if m == "percentile":
             res["ci"][m] = None if dist is None else [stats.quantile(dist, alpha / 2), stats.quantile(dist, 1 - alpha / 2)]
+            res["degenerate"][m] = dist is not None and dist[0] == dist[-1]
         elif m == "bca":
             res["ci"][m] = stats.bca_interval(clusters, spec["estimand"], alpha, dist=dist)
+            res["degenerate"][m] = dist is not None and dist[0] == dist[-1]
         else:
             t = stats.t_interval(clusters, spec["estimand"], alpha)
             res["ci"][m], res["se"][m] = (t if t else (None, None))
+            res["degenerate"][m] = res["se"][m] == 0
     return res
 
 
@@ -294,9 +304,11 @@ def run_ademp(reps: int = 5000, alpha: float = 0.05, bootstrap: int = 2000, work
                 "mean_model_se": sum(ses) / len(ses) if ses else None,
                 "rmse": math.sqrt(sum((e - truth) ** 2 for e in ests) / reps),
                 "coverage": cover, "coverage_mcse": math.sqrt(cover * (1 - cover) / len(ok)) if ok else None,
+                "coverage_unconditional": sum(1 for c in cis if c and c[0] <= truth <= c[1]) / len(cis),
                 "mean_width": sum(hi - lo for lo, hi in ok) / len(ok) if ok else None,
                 "rejection": sum(1 for lo, hi in ok if lo > 0 or hi < 0) / len(ok) if ok else None,
-                "degenerate": sum(1 for lo, hi in ok if lo == hi) / len(ok) if ok else None,
+                "degenerate": sum(1 for r in part if r["degenerate"].get(m)) / reps,
+                "zero_width": sum(1 for lo, hi in ok if lo == hi) / len(ok) if ok else None,
                 "failures": len(cis) - len(ok),
                 "adequate": cover is not None and cover >= threshold})
     return {"phase": phase, "reps": reps, "bootstrap": bootstrap, "alpha": alpha, "threshold": threshold,
@@ -333,14 +345,16 @@ def decide(rows: List[Dict]) -> Dict:
 def ademp_report(res: Dict) -> str:
     lines = [f"ADEMP benchmark - phase {res['phase']}, {res['reps']} repetitions, {res['bootstrap']} resamples, "
              f"adequate: coverage >= {res['threshold']:.4f}", "",
-             "| Setting | method | truth | bias (MCSE) | emp. SE | model SE | RMSE | coverage (MCSE) | width | "
-             "rejects 0 | degenerate | fail | adequate |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| Setting | method | truth | bias (MCSE) | emp. SE | model SE | RMSE | coverage (MCSE) | uncond. | width | "
+             "rejects 0 | degenerate | zero-width | fail | adequate |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     f = lambda x, d=4: "-" if x is None else f"{x:.{d}f}"  # noqa: E731
     for r in res["rows"]:
         lines.append(f"| {r['setting']} | {r['method']} | {r['truth']:+.4f} | {r['bias']:+.4f} ({f(r['bias_mcse'])}) | "
                      f"{f(r['empirical_se'])} | {f(r['mean_model_se'])} | {f(r['rmse'])} | {f(r['coverage'])} "
-                     f"({f(r['coverage_mcse'])}) | {f(r['mean_width'])} | {f(r['rejection'], 3)} | "
-                     f"{f(r['degenerate'], 3)} | {r['failures']} | {'yes' if r['adequate'] else 'NO'} |")
+                     f"({f(r['coverage_mcse'])}) | {f(r['coverage_unconditional'])} | {f(r['mean_width'])} | "
+                     f"{f(r['rejection'], 3)} | {f(r['degenerate'], 3)} | {f(r['zero_width'], 3)} | {r['failures']} | "
+                     f"{'yes' if r['adequate'] else 'NO'} |")
     d = res["decision"]
     lines += ["", f"Decision (rule fixed before the run): {d['verdict']}.",
               f"Percentile inadequate (S >= 30): {', '.join(d['percentile_inadequate']) or 'none'}."]
