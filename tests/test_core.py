@@ -338,3 +338,17 @@ def test_a_keyed_value_may_be_asked_for_in_observe():
     before = core.digest(s)
     core.keyed(s, "noise", ["p1", s["clock"]])
     assert core.digest(s) == before
+
+
+def test_a_decision_due_when_the_queue_runs_empty_is_still_taken():
+    """The last event of the queue makes someone decide: the world goes on to
+    that decision (it used to end as "no more events" with the decider
+    pending - 148 of 160 triage_desk reference worlds lost their last doctor's
+    decision). Found by the causal reference's oracle."""
+    from planspiel.scenarios import causal_reference as c, triage_desk as td
+    from planspiel.checks import casts
+    final, records = core.run(c.initial_state(1, patients=2), c.POLICIES["treat_all"], c)
+    assert [r["decided"] for r in records] == [["p01"], ["p02"]]
+    assert final["patients"]["p02"]["treated"] is True and final["end"] == "all patients discharged"
+    final, records = core.run(td.initial_state(1, patients=4), casts(td)["triage=all_urgent,doctor=by_exam"], td)
+    assert final["end"] == "all patients discharged" and not records[-1]["resulting_state_hash"] is None

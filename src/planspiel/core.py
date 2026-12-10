@@ -206,7 +206,7 @@ def step(state: Dict, actions: Dict[str, Dict], engine,
     ended = engine.finished(s)
     if ended and not s.get("done"):                 # a string: the scenario's own end reason
         s["done"], s["end"] = True, ended if isinstance(ended, str) else "all patients discharged"
-    if not s["queue"] and not s.get("done"):
+    if not s["queue"] and not s.get("done") and not s["pending"]:   # a decider due ends nothing
         s["done"], s["end"] = True, "no more events"
     if s.get("done"):
         s["pending"] = []
