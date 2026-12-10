@@ -1,0 +1,12 @@
+# NEGATIVE CONTROL: the causal reference with a deliberately broken noise coupling (noise: sequential -
+# X and U drawn from a sequential stream that treatment-triggered events also consume). E7 MUST FAIL
+# and the experiment exits 1; if it passes, the check is blind.
+name: causal-reference-negative
+scenario: causal_reference
+seeds: {start: 0, stop: 10}
+worlds:
+  patients: [10]
+  noise: [sequential]
+agents: [treat_none, treat_all]
+concurrency: 8
+max_moments: 90

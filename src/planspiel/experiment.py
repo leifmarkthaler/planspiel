@@ -51,6 +51,9 @@ reaches max_moments). The experiments:
   E6 Gleitzeit verifies    every run: Gleitzeit's history against its seal (the
                            runs are Gleitzeit's records - archived, exportable as
                            PROV / RO-Crate by Gleitzeit)
+  E7 oracle                a scenario with a closed-form model (oracle(final, agent,
+                           world) - scenarios/causal_reference.py): every complete
+                           world, branch and full rerun against it
 
 The runner knows no clinic: world axes, outcome meanings and invariants come
 from the scenario (WORLD, METRICS, invariants - scenarios/__init__.py); the
@@ -354,6 +357,7 @@ class Runner:
         row = self._record(world_id(cfg, agent, self.engine.WORLD), cfg, agent, "original", runs, start, steps, wall,
                            problem)
         row["first_run_moments"] = len(self._steps(runs[0]))
+        row["spec"] = agent
         # the first run's advance tasks: a branch must reuse exactly these for decisions 1..k
         row["advance_tasks"] = {n: t.get("task_id") for n, t in runs[0].tasks.items() if n.startswith("advance#")}
         return row
@@ -374,7 +378,7 @@ class Runner:
         runs, steps, wall, problem = await self._follow(run, e.cast_of(spec), wall, original["start"])
         rec = self._record(f"{original['id']}/k{k}-{alt}", cfg, alt, "replay_branch", runs, original["start"],
                            steps, wall, problem)
-        rec.update(parent=original["id"], after_decision=k, replay_of=original["runs"][0],
+        rec.update(parent=original["id"], after_decision=k, replay_of=original["runs"][0], spec=spec,
                    reused_moments=reused(run, "advance"),
                    prefix_reused=prefix_reused(run, original["runs"][0], original.get("advance_tasks") or {}, k))
         rec["executed_moments"] = rec["moments"] - rec["reused_moments"]
@@ -396,7 +400,7 @@ class Runner:
             runs, steps, wall, problem = await self._follow(run, e.cast_of(spec), wall, start)
         rec = self._record(f"{original['id']}/full-k{k}-{alt}", cfg, spec, "full_rerun", runs, start, steps, wall,
                            problem)
-        rec.update(compares_to=f"{original['id']}/k{k}-{alt}")
+        rec.update(compares_to=f"{original['id']}/k{k}-{alt}", spec=spec)
         return rec
 
     async def guarded(self, job, wid: str, cfg: Dict, agent: str, method: str) -> Dict:
@@ -566,6 +570,16 @@ def wilson(passed: int, n: int, z: float = 1.96):
     return [round(max(0.0, c - h), 4), round(min(1.0, c + h), 4)]
 
 
+def oracle_check(row: Dict, engine: ModuleType) -> Optional[str]:
+    """E7 - a scenario with a closed-form model (oracle(final, agent, world) ->
+    [problem]): the world the runs produced against it, for originals,
+    branches ("A>B@k") and full reruns alike."""
+    problems = engine.oracle(final_state(row), row.get("spec") or row["agent"], world_of(row["config"]))
+    if not problems:
+        return None
+    return f"{row['id']}: {problems[0]}" + (f" (+{len(problems) - 1} more)" if len(problems) > 1 else "")
+
+
 def check(name: str, results: List[Optional[str]]) -> Dict:
     """A check over its cases: passed, failed - or not executed (no case: zero
     comparisons are no evidence; a requested check that was not executed fails
@@ -669,6 +683,9 @@ def evaluate(rows: List[Dict], pairs: List[Dict], engine: ModuleType, branching:
             check("E3 original untouched by its branches", list(isolation.values())),
         ]
     checks.append(check("E5 scenario invariants", [invariants_check(r, engine) for r in rows]))
+    if hasattr(engine, "oracle"):
+        checks.append(check("E7 scenario oracle (every complete world against its closed form)",
+                            [oracle_check(r, engine) for r in rows if r["ok"]]))
     checks.append(check("E6 every run verified by Gleitzeit (history against its seal)",
                         [None if ok else f"{wid}: not verified" for wid, ok in verified.items()]))
 

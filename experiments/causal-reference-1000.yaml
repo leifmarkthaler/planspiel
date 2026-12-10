@@ -1,0 +1,21 @@
+# OPT-IN (hours): the causal reference at 1,000 seeds - the noise-alignment benchmark. Not run in CI.
+# test, not a clinical study. E7 checks every original, branch and full rerun against the closed-form
+# structural model; the primary comparison has a known answer (risk difference -0.15 treat_all vs
+# treat_none; treat_high: -0.10).
+name: causal-reference-1000
+scenario: causal_reference
+seeds: {start: 0, stop: 1000}
+worlds:
+  patients: [10]
+agents: [treat_none, treat_all, treat_high]
+branching:                        # the conditional policy switch: treat_none for the first k patients
+  of_agents: [treat_none]
+  depths: [0.5]
+  alternatives: [treat_all]
+analysis:
+  primary: adverse
+  compare: [treat_none, treat_all, treat_high]
+  estimand: patient_weighted
+  bootstrap: 10000
+concurrency: 8
+max_moments: 90
