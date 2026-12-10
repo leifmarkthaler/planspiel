@@ -271,3 +271,55 @@ def test_the_estimand_is_in_the_analysis_digest():
                                                         "analysis": {"primary": "neuro_grade", **kw}}))
     assert spec()["estimand"] == "patient_weighted"
     assert spec()["_digest"] != spec(estimand="seed_weighted")["_digest"]
+
+
+# ---------------------------------------------------------------- the roadmap review: degenerate, bounds
+
+def test_a_degenerate_interval_names_no_winner():
+    """Every seed with the same nonzero difference: every resample equal - not evidence."""
+    e = fake_engine()
+    a = {s: {"p1": {"y": 1.0}} for s in range(12)}
+    b = {s: {"p1": {"y": 0.0}} for s in range(12)}
+    c = stats.paired(fake_rows({"A": a, "B": b}), e, "A", "B", "y")
+    assert c["ci"] == [1.0, 1.0] and c["degenerate"] and c["favours"] is None
+
+
+def flag_engine():
+    m = types.ModuleType("flags")
+    m.METRICS = {"f": {"kind": "flag", "better": "lower"}}
+    m.outcome = lambda state, pid: dict(state["patients"][pid])
+    return m
+
+
+def test_bounds_contain_every_completion_of_the_missing():
+    """A's world of seed 1 lost (B's known: 2 patients), B's world of seed 2 lost
+    (A's known), a patient's flag missing under A in seed 0, seed 3 lost under both."""
+    import itertools
+    e = flag_engine()
+    a = {0: {"p1": {"f": 1.0}, "p2": {"f": None}}, 1: {"p1": {"f": 0.0}, "p2": {"f": 0.0}},
+         2: {"p1": {"f": 1.0}}, 3: {"p1": {"f": 0.0}}}
+    b = {0: {"p1": {"f": 0.0}, "p2": {"f": 1.0}}, 1: {"p1": {"f": 1.0}, "p2": {"f": 0.0}},
+         2: {"p1": {"f": 0.0}}, 3: {"p1": {"f": 0.0}}}
+    ok = {("A", 1): False, ("B", 2): False, ("A", 3): False, ("B", 3): False}
+    rows = fake_rows({"A": a, "B": b}, ok=ok)
+    bd = stats.bounds(rows, e, "A", "B", "f")
+    assert bd["subjects"] == 5 and bd["missing_values"] == 4 and bd["worlds_unknown_size"] == 1
+    # every completion of the 4 missing values (0 or 1 each) lies within the bounds
+    known = {("0", "p1"): (1, 0)}
+    slots = [("0", "p2", None, 1), ("1", "p1", None, 1), ("1", "p2", None, 0), ("2", "p1", 1, None)]
+    for fill in itertools.product((0, 1), repeat=4):
+        total = sum(x - y for x, y in known.values())
+        for (s_, p_, x, y), v in zip(slots, fill):
+            total += (v if x is None else x) - (v if y is None else y)
+        assert bd["lower"] - 1e-12 <= total / 5 <= bd["upper"] + 1e-12
+    c = stats.paired(rows, e, "A", "B", "f")
+    assert c["bounds"] == bd
+    text = "\n".join(stats.lines({"primary": [], "exploratory": [c], "primary_by_world": [], "reference": "B"}, None))
+    assert "worst/best case over 4 missing" in text and "1 worlds lost under both" in text
+
+
+def test_no_bounds_when_nothing_is_missing():
+    e = flag_engine()
+    a = {s: {"p1": {"f": 1.0}} for s in range(3)}
+    b = {s: {"p1": {"f": 0.0}} for s in range(3)}
+    assert "bounds" not in stats.paired(fake_rows({"A": a, "B": b}), e, "A", "B", "f")

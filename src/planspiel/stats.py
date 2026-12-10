@@ -177,24 +177,64 @@ def _world_key(r: Dict):
     return r["config"]["seed"], tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed"))
 
 
+def _by_patient(rows: List[Dict], engine, name: str, metric: str) -> Dict:
+    """(seed, world key, patient) -> value, over the agent's complete worlds.
+    A key twice is an error, never overwritten."""
+    out = {}
+    for r in rows:
+        if r["method"] == "original" and r["ok"] and r["agent"] == name:
+            final = r["steps"][-1]["state"] if r["steps"] else r["start"]
+            seed, world = _world_key(r)
+            for pid in subjects(engine, final):
+                key = (seed, world, pid)
+                if key in out:
+                    raise ValueError(f"{name}: patient {pid} of seed {seed} {dict(world)} twice")
+                out[key] = _value(engine.outcome(final, pid).get(metric))
+    return out
+
+
 def pairs(rows: List[Dict], engine, agent: str, reference: str, metric: str) -> Dict:
     """Per patient, (seed, world key, patient) -> (agent's value, reference's
-    value), over worlds complete under both agents. A key twice under one
-    agent is an error, never overwritten."""
-    def by_patient(name):
-        out = {}
-        for r in rows:
-            if r["method"] == "original" and r["ok"] and r["agent"] == name:
-                final = r["steps"][-1]["state"] if r["steps"] else r["start"]
-                seed, world = _world_key(r)
-                for pid in subjects(engine, final):
-                    key = (seed, world, pid)
-                    if key in out:
-                        raise ValueError(f"{name}: patient {pid} of seed {seed} {dict(world)} twice")
-                    out[key] = _value(engine.outcome(final, pid).get(metric))
-        return out
-    a, b = by_patient(agent), by_patient(reference)
+    value), over worlds complete under both agents."""
+    a, b = _by_patient(rows, engine, agent, metric), _by_patient(rows, engine, reference, metric)
     return {k: (a[k], b[k]) for k in sorted(set(a) & set(b), key=str)}
+
+
+def bounds(rows: List[Dict], engine, agent: str, reference: str, metric: str) -> Dict:
+    """For a flag (0/1): the patient-weighted difference if every missing value
+    were the worst, or the best, possible - over every patient seen in a
+    complete world of either agent (a patient whose world was lost under one
+    agent has the other agent's value; a missing value under one agent is 0 or
+    1). Worlds lost under both agents have an unknown number of patients: they
+    are counted, not bounded. Complete-case estimates lie within the bounds
+    only if those worlds are ignorable - the bounds show how much the missing
+    could move the comparison, not a correction."""
+    a, b = _by_patient(rows, engine, agent, metric), _by_patient(rows, engine, reference, metric)
+    lo = hi = 0.0
+    missing = 0
+    keys = set(a) | set(b)
+    for k in keys:
+        x, y = a.get(k), b.get(k)
+        if x is not None and y is not None:
+            lo, hi = lo + x - y, hi + x - y
+            continue
+        missing += 1
+        if x is not None:
+            lo, hi = lo + x - 1, hi + x
+        elif y is not None:
+            lo, hi = lo - y, hi + 1 - y
+        else:
+            lo, hi = lo - 1, hi + 1
+    den = denominators(rows, engine, agent, reference)
+    complete = {w for name in (agent, reference) for w in _complete_worlds(rows, name)}
+    attempted = {_world_key(r) for r in rows if r["method"] == "original" and r["agent"] in (agent, reference)}
+    return {"lower": lo / len(keys) if keys else None, "upper": hi / len(keys) if keys else None,
+            "subjects": len(keys), "missing_values": missing,
+            "worlds_unknown_size": len(attempted - complete), "lost_worlds": den["lost_worlds"]}
+
+
+def _complete_worlds(rows: List[Dict], name: str) -> set:
+    return {_world_key(r) for r in rows if r["method"] == "original" and r["ok"] and r["agent"] == name}
 
 
 def denominators(rows: List[Dict], engine, agent: str, reference: str) -> Dict:
@@ -250,15 +290,21 @@ def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, al
     diff = estimate(diffs, estimand)
     ci = cluster_bootstrap(diffs, estimand, alpha, reps)
     favours = None
-    if ci and m.get("better") and (ci[0] > 0 or ci[1] < 0):
+    degenerate = bool(ci) and ci[0] == ci[1]
+    # a degenerate interval (every resample equal) is no evidence of a difference: no winner
+    if ci and not degenerate and m.get("better") and (ci[0] > 0 or ci[1] < 0):
         agent_better = (diff < 0) == (m["better"] == "lower")
         favours = agent if agent_better else reference
     out.update(difference=diff, ci=ci, favours=favours, seeds=len(diffs), few_seeds=len(diffs) < FEW_SEEDS,
-               degenerate=bool(ci) and ci[0] == ci[1],
+               degenerate=degenerate,
                agent_mean=estimate(clusters_of({s: [a for a, _ in v] for s, v in by_seed.items()}), estimand),
                reference_mean=estimate(clusters_of({s: [b for _, b in v] for s, v in by_seed.items()}), estimand))
     if minimal_difference:
         out["sizing"] = sizing(diffs, estimand, minimal_difference, alpha, power)
+    if m["kind"] == "flag" and estimand == "patient_weighted":
+        b = bounds(rows, engine, agent, reference, metric)
+        if b["missing_values"] or b["worlds_unknown_size"]:
+            out["bounds"] = b
     return out
 
 
@@ -323,6 +369,13 @@ def lines(result: Dict, analysis: Optional[Dict]) -> List[str]:
                          f"{c['reference']} {c['only_reference']}")
         if c.get("incomplete_worlds"):
             extra.append(f"{c['incomplete_worlds']} incomplete worlds left out")
+        if c.get("bounds"):
+            b = c["bounds"]
+            text = (f"worst/best case over {b['missing_values']} missing: [{r4(b['lower'])}, {r4(b['upper'])}]"
+                    if b["subjects"] else "no patient to bound")
+            if b["worlds_unknown_size"]:
+                text += f" (+{b['worlds_unknown_size']} worlds lost under both - size unknown, not bounded)"
+            extra.append(text)
         if c.get("sizing"):
             s = c["sizing"]
             need = s["seeds_needed"] if s["seeds_needed"] is not None else s.get("note", "indeterminate")
