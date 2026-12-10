@@ -36,7 +36,7 @@ Optional, for worlds whose units are not (only) patients:
 
 For batch experiments (experiment.py) - the runner knows no clinic, only these:
 
-    WORLD                                      its world axes: {name: {type, default, short, doc}} -
+    WORLD                                      its world axes: {name: {type, default, short, doc, min?, max?}} -
                                                initial_state's keyword arguments an experiment varies
     METRICS                                    each field of outcome(): {kind, unit, better, safety, doc}
                                                kind: time | grade | count | flag | category | truth | label
@@ -87,6 +87,12 @@ def contract(engine: ModuleType) -> List[str]:
                 problems.append(f"WORLD axis {name}: type {spec.get('type')!r} - one of {sorted(TYPES)}")
             elif not isinstance(spec.get("default"), TYPES[spec["type"]]):
                 problems.append(f"WORLD axis {name}: default {spec.get('default')!r} is not {spec['type']}")
+            else:
+                lo, hi = spec.get("min"), spec.get("max")
+                if any(b is not None and (isinstance(b, bool) or not isinstance(b, (int, float))) for b in (lo, hi)):
+                    problems.append(f"WORLD axis {name}: min / max must be numbers")
+                elif (lo is not None and spec["default"] < lo) or (hi is not None and spec["default"] > hi):
+                    problems.append(f"WORLD axis {name}: default {spec['default']!r} outside [{lo}, {hi}]")
         shorts = [spec.get("short", name) for name, spec in world.items()]
         if len(set(shorts)) != len(shorts):
             problems.append("WORLD: two axes share a short name (world ids would collide)")

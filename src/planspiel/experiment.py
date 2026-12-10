@@ -180,6 +180,10 @@ class Experiment(BaseModel):
             wrong = [v for v in values if not isinstance(v, TYPES[kind]) or (kind != "bool" and isinstance(v, bool))]
             if not values or wrong:
                 raise ValueError(f"world axis {axis!r}: values must be a non-empty list of {kind}, got {values}")
+            lo, hi = engine.WORLD[axis].get("min"), engine.WORLD[axis].get("max")
+            outside = [v for v in values if (lo is not None and v < lo) or (hi is not None and v > hi)]
+            if outside:
+                raise ValueError(f"world axis {axis!r}: {outside} outside [{lo}, {hi}]")
         if self.analysis:
             a = self.analysis
             m = engine.METRICS.get(a.primary)

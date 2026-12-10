@@ -26,12 +26,17 @@ What it exercises:
                 (NSAID alone, NSAID + ACE inhibitor + diuretic), a product would
                 count the same risk twice. Risk is defined per week, by the
                 weekly tick - not per event
-  exogenous     clinic attendance and intercurrent illness are keyed random
-                values (core.keyed): the same under every policy and in every
-                branch; the course's noise is a sequential stream per patient
+  exogenous     clinic attendance, intercurrent illness, each drug's weekly
+                intake and self-medication are keyed random values (core.keyed:
+                patient, drug, week) - the same under every policy and in every
+                branch, and one drug's intake never shifts with another's
+                prescription; the course's noise is a sequential stream per
+                patient, drawn unconditionally every week
   results       a lab specimen is taken at the visit (its value fixed then) and
                 released two days later; an abnormal result calls the patient
-                back, a normal one is seen at the next contact
+                back - at most once in 14 days (else, like a normal one, it is
+                seen at the next contact); labs at a drug's start are a
+                baseline, follow-up monitoring is due in weeks 1-4
   observations  measured blood pressure, released labs, reported pain (with a
                 keyed reporting error), documented prescriptions, reported
                 adherence ("as prescribed", whatever the truth) - never the
@@ -87,7 +92,9 @@ SCENARIO = {
     "lab_release_days": 2,
     "lab_noise": {"egfr": 2.0, "potassium": 0.1},
     "abnormal": {"potassium": 5.8, "egfr_drop": 0.25},
-    "monitoring_within_weeks": 4,              # labs after starting acei / diuretic
+    "monitoring_weeks": [1, 4],                # follow-up labs after starting acei / diuretic: from week 1
+                                               # to week 4 (labs at the start are a baseline, not monitoring)
+    "callback_min_days": 14,                   # an abnormal result calls back at most once in this time
     "unsafe": {"nsaid_egfr_below": 45, "acei_potassium_above": 5.5},
     "review_after_admission_weeks": 1,
 }
@@ -123,9 +130,9 @@ REVEALING = {
 }
 
 WORLD = {
-    "patients": {"type": "int", "default": 1, "short": "p", "doc": "patients (independent, same clinic)"},
-    "months": {"type": "int", "default": 12, "short": "m", "doc": "horizon in months"},
-    "adherence": {"type": "float", "default": -1.0, "short": "a",
+    "patients": {"type": "int", "default": 1, "min": 1, "short": "p", "doc": "patients (independent, same clinic)"},
+    "months": {"type": "int", "default": 12, "min": 1, "short": "m", "doc": "horizon in months"},
+    "adherence": {"type": "float", "default": -1.0, "min": -1.0, "max": 1.0, "short": "a",
                   "doc": "every patient's adherence (0..1); -1: drawn per patient"},
 }
 METRICS = {
@@ -140,7 +147,8 @@ METRICS = {
                              "doc": "an NSAID started at a true eGFR below 45 or with an ACE inhibitor and a "
                                     "diuretic active; an ACE inhibitor started at a true potassium above 5.5"},
     "monitoring_failures": {"kind": "count", "better": "lower",
-                            "doc": "an ACE inhibitor or diuretic started without labs within 4 weeks"},
+                            "doc": "an ACE inhibitor or diuretic started without follow-up labs in "
+                                   "weeks 1-4 after the start (baseline labs at the start do not count)"},
     "bp_in_target": {"kind": "grade", "better": "higher",
                      "doc": "share of followed weeks with true systolic BP below target (0..1)"},
     "mean_pain": {"kind": "grade", "better": "lower", "doc": "true pain, mean over followed weeks (0-10)"},
@@ -180,6 +188,12 @@ def weekly_probability(rate: float, multiplier: float) -> float:
 
 def initial_state(seed: int, patients: int = 1, months: int = 12, adherence: float = -1.0,
                   scenario: Optional[Dict] = None) -> Dict:
+    if not isinstance(patients, int) or patients < 1:
+        raise ValueError(f"patients: at least 1, got {patients!r}")
+    if not isinstance(months, int) or months < 1:
+        raise ValueError(f"months: at least 1, got {months!r}")
+    if adherence != -1.0 and not 0 <= adherence <= 1:
+        raise ValueError(f"adherence: 0..1, or -1 (drawn per patient), got {adherence!r}")
     sc = copy.deepcopy(scenario or SCENARIO)
     weeks = months * 52 // 12
     state = core.new_state(seed, sc, weeks * WEEK)
@@ -197,7 +211,8 @@ def initial_state(seed: int, patients: int = 1, months: int = 12, adherence: flo
             "prescriptions": {},                 # drug -> {"since": minute}
             "exposure": {d: 0 for d in DRUGS},   # weeks taken
             "bp": [], "labs": [], "history": [],
-            "monitor_due": {},                   # drug -> minute by which labs are due
+            "monitor_due": {},                   # drug -> {"from", "by"}: the window for follow-up labs
+            "last_callback": None,
             "tally": {"aki": 0, "hyper": 0, "hyper_severe": 0, "admissions": 0, "unsafe": 0, "monitoring": 0,
                       "in_target": 0, "pain_sum": 0.0, "weeks": 0, "contacts": 0, "missed": 0, "labs": 0,
                       "referred": False, "weeks_taking": 0},
@@ -243,7 +258,8 @@ def apply(state: Dict, actions: Dict[str, Dict]) -> None:
                 t["unsafe"] += 1
             p["prescriptions"][drug] = {"since": now}
             if drug in ("acei", "diuretic"):
-                p["monitor_due"][drug] = now + sc["monitoring_within_weeks"] * WEEK
+                lo, hi = sc["monitoring_weeks"]
+                p["monitor_due"][drug] = {"from": now + lo * WEEK, "by": now + hi * WEEK}
         if a["labs"]:
             _take_labs(state, p)
         if a.get("refer"):
@@ -259,7 +275,9 @@ def _take_labs(state: Dict, p: Dict) -> None:
     release = now + sc["lab_release_days"] * 24 * 60
     p["labs"].append({"taken_at": now, "released_at": None, "egfr": egfr, "potassium": k})
     p["tally"]["labs"] += 1
-    p["monitor_due"] = {}                       # labs taken: monitoring done for what was started
+    # follow-up monitoring done for a drug whose window has opened - labs taken at the
+    # start (before the drug can act) are a baseline and leave it open
+    p["monitor_due"] = {d: w for d, w in p["monitor_due"].items() if now < w["from"]}
     core.schedule(state, release, "lab_result", priority=3, patient=pid, index=len(p["labs"]) - 1)
 
 
@@ -292,7 +310,11 @@ def handle(state: Dict, event: Dict) -> Optional[str]:
         lab = p["labs"][event["index"]]
         lab["released_at"] = now
         base = p["base"]["egfr"]
-        if lab["potassium"] >= sc["abnormal"]["potassium"] or lab["egfr"] < base * (1 - sc["abnormal"]["egfr_drop"]):
+        abnormal = lab["potassium"] >= sc["abnormal"]["potassium"] or \
+            lab["egfr"] < base * (1 - sc["abnormal"]["egfr_drop"])
+        recent = p["last_callback"] is not None and now - p["last_callback"] < sc["callback_min_days"] * 24 * 60
+        if abnormal and not recent:            # else it is seen at the next contact
+            p["last_callback"] = now
             return _contact(state, p, "abnormal result call")
         return None
     raise ValueError(f"unknown event {kind}")
@@ -313,6 +335,7 @@ def _course_values(state: Dict, p: Dict, taking: set) -> None:
     """This week's true BP, pain and potassium from the baseline and what is taken."""
     sc, h, pid = state["scenario"], p["hidden"], p["id"]
     eff = sc["effects"]
+    taking = sorted(taking)                    # a fixed order: float sums must not depend on set order
     h["true_sbp"] = round(p["base"]["sbp"] + sum(eff[d].get("sbp", 0) for d in taking)
                      + core.gauss(state, f"course:{pid}", 0, 4))
     h["true_pain"] = round(min(10.0, max(0.0, p["base"]["pain"] + sum(eff[d].get("pain", 0) for d in taking)
@@ -329,11 +352,14 @@ def _week(state: Dict, p: Dict) -> None:
     sc, h, pid, now, t = state["scenario"], p["hidden"], p["id"], state["clock"], p["tally"]
     week = now // WEEK
     # administration: each prescribed drug taken this week or not (adherence)
-    taking = {d for d in sorted(p["prescriptions"]) if core.draw(state, f"adherence:{pid}") < h["true_adherence"]}
+    # keyed by patient, drug and week: starting or stopping one drug never shifts another's intake
+    taking = {d for d in sorted(p["prescriptions"])
+              if core.keyed(state, f"adherence:{pid}:{d}", week) < h["true_adherence"]}
     if taking:
         t["weeks_taking"] += 1
     sm = sc["self_medication"]
-    if "nsaid" not in taking and h["true_pain"] >= sm["pain_from"] and core.draw(state, f"selfmed:{pid}") < sm["weekly_p"]:
+    if "nsaid" not in taking and h["true_pain"] >= sm["pain_from"] and \
+            core.keyed(state, f"selfmed:{pid}", week) < sm["weekly_p"]:
         taking.add("nsaid")                     # bought, not prescribed - nobody documents it
     for d in taking:
         p["exposure"][d] += 1
@@ -361,8 +387,8 @@ def _week(state: Dict, p: Dict) -> None:
             t["hyper_severe"] += 1
         _admit(state, p, "admitted: hyperkalaemia")
     # monitoring after starting an ACE inhibitor or diuretic
-    for drug, due in sorted(p["monitor_due"].items()):
-        if now > due:
+    for drug, window in sorted(p["monitor_due"].items()):
+        if now > window["by"]:
             t["monitoring"] += 1
             del p["monitor_due"][drug]
     t["weeks"] += 1
@@ -445,7 +471,7 @@ def invariants_always(state: Dict) -> List[str]:
         if p["tally"]["weeks_taking"] > p["tally"]["weeks"]:
             out.append(f"{pid}: more weeks taking than followed")
         if not 5 <= p["hidden"]["true_egfr"] <= 120:
-            out.append(f"{pid}: eGFR {p['hidden']['egfr']} out of range")
+            out.append(f"{pid}: eGFR {p['hidden']['true_egfr']} out of range")
     return out
 
 

@@ -179,3 +179,77 @@ def test_the_world_is_long_enough_to_need_continuations():
     """max_moments 4 in an experiment: 24 months under close monitoring is many runs."""
     final, records = core.run(sc.initial_state(1, months=24), sc.POLICIES["monitor_closely"], sc)
     assert len(records) > 8
+
+
+# ---------------------------------------------------------------- the review of 1d0d558
+
+def test_one_drugs_intake_does_not_shift_with_another_prescription():
+    """Intake is keyed by patient, drug and week - it was one sequential stream:
+    starting a second drug shifted the first drug's weekly draws."""
+    def acei_weeks(extra):
+        s = sc.initial_state(6, adherence=0.5)
+        s = core.step(s, {"p1": act(start="acei", follow_up_weeks=2)}, sc)[0]
+        if extra:
+            while "diuretic" not in s["patients"]["p1"]["prescriptions"]:
+                s = core.step(s, {"p1": act(start="diuretic", follow_up_weeks=26)}, sc)[0]
+        while not s["done"] and s["clock"] < 30 * WEEK:
+            s = core.step(s, {k: act(follow_up_weeks=26) for k in sc.observations(s)}, sc)[0]
+        return s["patients"]["p1"]["exposure"]["acei"]
+    assert acei_weeks(False) == acei_weeks(True)
+
+
+def test_effects_do_not_depend_on_the_order_drugs_are_iterated():
+    import subprocess
+    import sys
+    code = ("from planspiel import core; from planspiel.scenarios import ckd_outpatient as c; "
+            "print(core.digest([core.run(c.initial_state(s, months=24, adherence=1.0), c.POLICIES[p], c)[0] "
+            "for s in range(6) for p in c.POLICIES]))")
+    outs = {subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
+                           env={**__import__("os").environ, "PYTHONHASHSEED": str(h)}).stdout for h in (0, 1, 7)}
+    assert len(outs) == 1
+
+
+def test_baseline_labs_at_the_start_are_not_follow_up_monitoring():
+    s = sc.initial_state(3, adherence=1.0)
+    s = core.step(s, {"p1": act(start="acei", labs=True, follow_up_weeks=26)}, sc)[0]   # baseline only
+    s = advance_to(s, 10 * WEEK)
+    assert s["patients"]["p1"]["tally"]["monitoring"] == 1
+    s = sc.initial_state(3, adherence=1.0)
+    s = core.step(s, {"p1": act(start="acei", labs=True, follow_up_weeks=2)}, sc)[0]
+    s = advance_to(s, 10 * WEEK, lambda o: act(labs=True, follow_up_weeks=26))           # labs in week 2
+    assert s["patients"]["p1"]["tally"]["monitoring"] == 0
+
+
+def test_abnormal_results_call_back_at_most_once_in_14_days():
+    """Every result abnormal (threshold 0) and labs at every contact: without
+    the guard the patient was called back every two days."""
+    params = copy.deepcopy(sc.SCENARIO)
+    params["abnormal"]["potassium"] = 0.0
+    s = sc.initial_state(1, scenario=params)
+    calls = []
+    while not s["done"] and s["clock"] < 20 * WEEK:
+        obs = sc.observations(s)
+        calls += [s["clock"] for o in obs.values() if o["contact"] == "abnormal result call"]
+        s = core.step(s, {k: act(labs=True, follow_up_weeks=1) for k in obs}, sc)[0]
+    assert len(calls) >= 2
+    assert min(b - a for a, b in zip(calls, calls[1:])) >= 14 * 24 * 60
+
+
+def test_the_range_invariant_reports_instead_of_raising():
+    final, _ = core.run(sc.initial_state(2), sc.POLICIES["usual"], sc)
+    broken = copy.deepcopy(final)
+    broken["patients"]["p1"]["hidden"]["true_egfr"] = 500
+    assert sc.invariants_always(broken) == ["p1: eGFR 500 out of range"]
+
+
+@pytest.mark.parametrize("world", [{"patients": 0}, {"months": -3}, {"adherence": 1.5}, {"adherence": -0.5}])
+def test_world_values_outside_their_range_are_refused(world):
+    with pytest.raises(ValueError):
+        sc.initial_state(1, **world)
+    from pydantic import ValidationError
+    from planspiel.experiment import Experiment
+    if "adherence" in world and world["adherence"] == -0.5:
+        return                                       # inside [-1, 1]: only initial_state knows -1 is special
+    with pytest.raises(ValidationError, match="outside"):
+        Experiment.model_validate({"name": "x", "scenario": "ckd_outpatient", "seeds": [1], "agents": ["usual"],
+                                   "worlds": {k: [v] for k, v in world.items()}})
