@@ -442,3 +442,32 @@ def test_a_decision_due_when_the_queue_runs_empty_is_still_taken():
     assert final["patients"]["p02"]["treated"] is True and final["end"] == "all patients discharged"
     final, records = core.run(td.initial_state(1, patients=4), casts(td)["triage=all_urgent,doctor=by_exam"], td)
     assert final["end"] == "all patients discharged" and not records[-1]["resulting_state_hash"] is None
+
+
+# ---------------------------------------------------------------- the observer (dataset export)
+
+def test_an_observer_changes_nothing_and_sees_every_phase_in_order():
+    from planspiel.scenarios import ckd_outpatient as ckd
+    start = ckd.initial_state(2, months=3)
+    seen = []
+
+    def watch(phase, info, snapshot):
+        seen.append(phase)
+        snapshot["clock"] = -1                                  # a detached copy: no effect
+        snapshot["rng"]["anything"] = 99
+        if phase == "after_event":
+            info["event"]["kind"] = "tampered"
+
+    a, b = start, start
+    while not a["done"]:
+        obs = ckd.observations(a)
+        acts = {k: ckd.POLICIES["usual"](o) for k, o in obs.items()}
+        a, _, ra = core.step(a, acts, ckd)
+        b, _, rb = core.step(b, acts, ckd, observer=watch)
+        assert ra["resulting_state_hash"] == rb["resulting_state_hash"]
+        assert ra["processed_events"] == rb["processed_events"]
+    assert seen[0] == "after_action" and "after_event" in seen and seen[-1] == "at_observation"
+    # per step: one after_action, then events, then one at_observation
+    steps = "".join({"after_action": "A", "after_event": "e", "at_observation": "O"}[p] for p in seen)
+    import re
+    assert re.fullmatch(r"(Ae*O)+", steps)

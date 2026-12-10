@@ -45,6 +45,8 @@ For batch experiments (experiment.py) - the runner knows no clinic, only these:
     invariants_always(state) -> [problem]      optional: what must hold in every state the world passes
                                                (checked at the start and after every decision)
     redundant(world) -> bool                   optional: a combination that repeats another (left out)
+    truth(state) -> {subject: {variable: value}} optional: the hidden truth a dataset exports
+                                               (planspiel.dataset; default: each patient's `hidden`)
     oracle(final, agent, world) -> [problem]   optional: the world against a closed-form model of
                                                the scenario (experiment check E7) - causal_reference
     timeline(state, pid) -> [item]             optional: what happened to a patient, for pages and images

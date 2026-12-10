@@ -34,7 +34,8 @@ Source = "https://github.com/leifmarkthaler/planspiel"
 
 [project.optional-dependencies]
 leakage = ["scikit-learn>=1.4"]                   # planspiel.leakage
-test = ["pytest>=8", "scikit-learn>=1.4", "jsonschema>=4", "simpy>=4"]   # jsonschema: schema = check(); simpy: the independent comparator
+dataset = ["pyarrow>=14"]                         # planspiel.dataset (Parquet; JSON lines need nothing)
+test = ["pytest>=8", "scikit-learn>=1.4", "jsonschema>=4", "simpy>=4", "pyarrow>=14"]   # jsonschema: schema = check(); simpy: the independent comparator
 
 [tool.setuptools.packages.find]
 where = ["src"]

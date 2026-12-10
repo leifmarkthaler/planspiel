@@ -150,6 +150,14 @@ def outcome(state: Dict, pid: str) -> Dict:
     return {"high_risk": p["x"], "adverse": p["adverse"], "treated": p["treated"]}
 
 
+def truth(state: Dict) -> Dict[str, Dict]:
+    """The structural truth per patient for a dataset (planspiel.dataset):
+    the risk group X, the disturbance U and both potential outcomes (once set)."""
+    return {pid: {"x": p["x"], "u": p["hidden"].get("u"), "y0": p["hidden"].get("y0"), "y1": p["hidden"].get("y1"),
+                  "treated": p["treated"]}
+            for pid, p in sorted(state["patients"].items())}
+
+
 def invariants_always(state: Dict) -> List[str]:
     """No harm in this model: Y(1) <= Y(0) for every patient with an outcome."""
     return [f"{pid}: Y(1) > Y(0)" for pid, p in sorted(state["patients"].items())

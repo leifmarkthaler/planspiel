@@ -7,6 +7,7 @@ def test_the_workflow_modules_import():
     import planspiel.branch  # noqa: F401
     import planspiel.experiment  # noqa: F401
     import planspiel.workflow  # noqa: F401
+    import planspiel.dataset  # noqa: F401
 
 
 # ---------------------------------------------------------------- the tasks' bodies, without a server

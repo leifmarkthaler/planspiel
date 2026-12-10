@@ -138,7 +138,7 @@ def first_moment(state: Dict, engine) -> Dict:
 
 
 def step(state: Dict, actions: Dict[str, Dict], engine,
-         inputs: Optional[Dict[str, Any]] = None) -> Tuple[Dict, Dict, Dict]:
+         inputs: Optional[Dict[str, Any]] = None, observer=None) -> Tuple[Dict, Dict, Dict]:
     """Apply the actions of the patients who had to decide ({patient: action}),
     run the events up to the next decision. Returns (the new state, the
     observations of the patients who decide next - {patient: observation},
@@ -154,7 +154,18 @@ def step(state: Dict, actions: Dict[str, Dict], engine,
     Gleitzeit. The scenario takes it in with receive(state, pid, input) (so it
     becomes part of the world's history and of later observations); the
     record keeps it and its hash, and replay feeds the recording back
-    (replay_step) - no model needed."""
+    (replay_step) - no model needed.
+
+    `observer` (optional - None changes nothing): observer(phase, info,
+    snapshot), called with a detached copy of the state - it cannot change the
+    world, its events or its random streams, and a step with an observer ends
+    in the same state hash as one without:
+      "after_action"    the actions applied (info: decision, actions)
+      "after_event"     each event handled (info: the event with its time "at")
+      "at_observation"  what the deciders of the next moment see (info: observations)
+    In that order within a step - an intervention and an event at the same
+    virtual time keep their causal order. Used to export recorded worlds
+    (dataset.py), never to run them."""
     before = digest(state)
     s = copy.deepcopy(state)
     if s.get("done"):
@@ -188,6 +199,8 @@ def step(state: Dict, actions: Dict[str, Dict], engine,
             problems[pid] = problem
     s["decisions"] += 1
     engine.apply(s, applied)
+    if observer is not None:
+        observer("after_action", {"decision": s["decisions"], "actions": copy.deepcopy(applied)}, copy.deepcopy(s))
     s["pending"] = []
     processed: List[Dict] = []
     while s["queue"] and not s.get("done"):
@@ -197,6 +210,8 @@ def step(state: Dict, actions: Dict[str, Dict], engine,
         s["clock"] = at
         decides = engine.handle(s, event)
         processed.append({"at": at, **event})
+        if observer is not None:
+            observer("after_event", {"event": copy.deepcopy({"at": at, **event})}, copy.deepcopy(s))
         if decides and decides not in s["pending"]:
             s["pending"].append(decides)
         if s["clock"] >= s["horizon"]:
@@ -220,6 +235,8 @@ def step(state: Dict, actions: Dict[str, Dict], engine,
         raise AssertionError("observe() changed the state - it must work on a copy (draws included)")
     if hasattr(engine, "informant"):
         informants(s, engine)                       # checked here too: it must not change the state
+    if observer is not None:
+        observer("at_observation", {"observations": copy.deepcopy(observations)}, copy.deepcopy(s))
     record = {
         "decision": s["decisions"],
         "previous_state_hash": before,
@@ -292,9 +309,10 @@ def informants(state: Dict, engine) -> Dict[str, Any]:
     return views
 
 
-def replay_step(state: Dict, record: Dict, engine) -> Tuple[Dict, Dict, Dict]:
-    """One recorded step again: its applied actions and its recorded inputs."""
-    return step(state, record["applied_actions"], engine, record.get("inputs"))
+def replay_step(state: Dict, record: Dict, engine, observer=None) -> Tuple[Dict, Dict, Dict]:
+    """One recorded step again: its applied actions and its recorded inputs
+    (`observer`: see step)."""
+    return step(state, record["applied_actions"], engine, record.get("inputs"), observer)
 
 
 def run(state: Dict, policy, engine, max_decisions: int = 200) -> Tuple[Dict, List[Dict]]:
