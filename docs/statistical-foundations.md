@@ -1,0 +1,260 @@
+# Statistical Foundations of Planspiel
+
+## 1. Simulation as an experimental method
+
+Planspiel is a discrete-event simulation framework for the reproducible evaluation of agents operating in dynamic environments.
+
+Rather than evaluating agents against isolated questions or static datasets, Planspiel evaluates sequences of decisions within evolving simulated worlds. Actions may alter future states, influence subsequent observations, consume shared resources and affect the outcomes of multiple simulated individuals.
+
+The statistical objective is to estimate differences between decision-making policies under controlled experimental conditions, while accounting for environmental stochasticity, dependencies between observations and uncertainty in the resulting estimates.
+
+Although healthcare provides an important application domain, the underlying experimental methodology is domain-independent.
+
+## 2. Experimental design
+
+A Planspiel experiment consists of a population of simulated worlds, a set of decision-making policies and a collection of predefined outcome measures.
+
+Each world is determined by:
+
+- An initial state.
+- A scenario configuration.
+- A random seed.
+- Structural transition mechanisms.
+- One or more decision-making policies.
+
+A policy may be a deterministic algorithm, a rule-based system, a human decision-maker or a language-model-based agent.
+
+By evaluating alternative policies under comparable initial conditions, Planspiel supports controlled experiments in which the decision-making policy is the primary experimental intervention.
+
+## 3. Paired experimental comparisons
+
+Planspiel uses a paired experimental design in which alternative agents encounter matched simulated populations.
+
+Let $Y_i(\pi)$ denote the outcome of simulated individual $i$ under policy $\pi$.
+
+The individual paired difference between two policies is:
+
+$$
+D_i = Y_i(\pi_A)-Y_i(\pi_B)
+$$
+
+The average paired difference estimates the effect of replacing one policy with another within the specified simulation model.
+
+Pairing reduces variation attributable to differences in baseline characteristics and environmental conditions. Consequently, differences between policies can often be estimated more precisely than in experiments using independently generated populations.
+
+This approach is closely related to the use of common random numbers in statistical simulation.
+
+## 4. Stochastic processes and common random numbers
+
+Simulated environments contain stochastic processes representing uncertainty in disease progression, external events, observations, resource availability and other environmental factors.
+
+Planspiel provides deterministic, seed-based random-number generation and keyed random disturbances.
+
+Keyed disturbances allow corresponding stochastic variables to remain aligned across alternative trajectories, even when interventions alter the number or ordering of events.
+
+For example, an adverse outcome may be represented as:
+
+$$
+Y(a,x)=\mathbf{1}[U<p(a,x)]
+$$
+
+where:
+
+- $a$ is an intervention.
+- $x$ represents baseline characteristics.
+- $U$ is an exogenous random variable.
+- $p(a,x)$ is the intervention-dependent probability of the outcome.
+
+Alternative interventions may share the same realization of $U$, while producing different outcomes through their effects on $p(a,x)$.
+
+The objective is not to force alternative worlds to remain identical, but to preserve the intended underlying sources of randomness while allowing intervention-dependent consequences to differ.
+
+Importantly, using the same random seed does not, by itself, establish counterfactual equivalence. The interpretation of shared randomness must be defined by the scenario's structural assumptions.
+
+## 5. Statistical units and clustered observations
+
+Individuals within a simulated world are not necessarily statistically independent.
+
+Patients may compete for diagnostic resources, share healthcare personnel or experience common environmental disturbances. Similarly, different world configurations generated from the same seed may share underlying stochastic characteristics.
+
+Planspiel therefore treats the seed as the primary independent sampling unit for statistical uncertainty estimation.
+
+For seed $s$, let $N_s$ denote the number of contributing paired observations and $D_{si}$ the paired difference for individual $i$.
+
+Two relevant estimands are:
+
+### Patient-weighted effect
+
+$$
+\hat{\Delta}_{P}
+=
+\frac{\sum_s\sum_{i=1}^{N_s}D_{si}}
+{\sum_s N_s}
+$$
+
+This estimates the average effect across simulated individuals.
+
+### Seed-weighted effect
+
+$$
+\hat{\Delta}_{S}
+=
+\frac{1}{S}
+\sum_{s=1}^{S}
+\left(
+\frac{1}{N_s}
+\sum_{i=1}^{N_s}D_{si}
+\right)
+$$
+
+This gives each contributing seed equal weight.
+
+The two estimands coincide under equal contributing population sizes but may differ when cluster sizes vary.
+
+The appropriate estimand depends on the research question and should be specified before the experiment is conducted.
+
+## 6. Estimation of statistical uncertainty
+
+Planspiel uses cluster-level bootstrap resampling to estimate uncertainty in paired outcome differences.
+
+Rather than independently resampling individual observations, entire seed clusters are resampled with replacement. All corresponding individuals and matched policy outcomes remain together during resampling.
+
+This preserves the dependence structure within clusters and the pairing between alternative policies.
+
+Bootstrap confidence intervals quantify uncertainty arising from sampling simulated worlds under the specified model.
+
+They do not automatically account for uncertainty in the structural assumptions or clinical parameters of the simulation.
+
+The reliability of these intervals depends on the number of independent seeds, the distribution of outcomes and the statistical properties of the estimator. Rare events and small numbers of clusters require particular caution.
+
+## 7. Outcome measures
+
+Planspiel scenarios define explicit outcome measures describing the consequences of agent decisions.
+
+These may include:
+
+- Binary outcomes, such as adverse events or successful treatment.
+- Continuous outcomes, such as physiological measurements.
+- Ordinal outcomes, such as disease severity.
+- Count outcomes, such as resource utilization.
+- Temporal outcomes, such as diagnostic or treatment delays.
+- Safety outcomes, such as inappropriate interventions.
+
+Outcome measures retain their individual interpretation rather than being combined into an arbitrary composite performance score.
+
+For time-to-event outcomes, a distinction must be made between the probability of experiencing an event and the time at which it occurs. Comparisons restricted to individuals experiencing the event under both policies describe a selected population and must not be interpreted as unconditional policy effects.
+
+More comprehensive time-to-event analysis requires explicit definitions of observation horizons, censoring and, where applicable, competing events.
+
+## 8. Counterfactual experiments
+
+In addition to comparing complete policies from initialization, Planspiel supports branching from previously recorded simulation trajectories.
+
+A branch preserves the preceding history and introduces a modified decision or policy at a defined checkpoint.
+
+This enables several distinct experimental questions:
+
+| Experiment | Research question |
+|---|---|
+| Population policy comparison | What changes when policy A is replaced by policy B from initialization? |
+| Conditional policy switch | What changes when policy B replaces policy A at a specified checkpoint? |
+| Decision intervention | What changes when a particular decision is replaced while subsequent behavior is explicitly defined? |
+
+These experiments correspond to different statistical estimands and should not be treated as interchangeable.
+
+Counterfactual comparisons are conditional on the structural model, the inherited history, the intervention definition and the specified coupling of stochastic disturbances.
+
+In environments with shared resources, interventions affecting one individual may also influence the outcomes of others. Such interference is part of the simulated system and must be considered when defining the experimental unit and interpreting effects.
+
+## 9. Prespecified statistical analysis
+
+A reproducible experiment requires not only reproducible execution but also a clearly defined analysis strategy.
+
+Before conducting a confirmatory experiment, researchers should specify:
+
+- The primary outcome and target population.
+- The policies and contrasts being compared.
+- The statistical estimand and weighting strategy.
+- The minimum relevant effect size.
+- The intended number of independent seeds.
+- The confidence level and statistical power.
+- The handling of missing outcomes and incomplete simulations.
+- The distinction between confirmatory and exploratory comparisons.
+
+Planspiel supports prespecified primary outcomes, reference policies and analysis configurations.
+
+Additional outcomes may be evaluated exploratorily, provided that their interpretation accounts for multiple comparisons and the absence of confirmatory prespecification.
+
+## 10. Sample size and statistical power
+
+The number of independent simulation seeds determines the precision with which population-level effects can be estimated.
+
+Pilot experiments can provide estimates of between-seed variation and inform the design of larger experiments.
+
+For an equally weighted seed-level comparison, an approximate sample size is:
+
+$$
+S \approx
+\left(
+\frac{(z_{1-\alpha/2}+z_{1-\beta})\sigma_D}
+{\delta}
+\right)^2
+$$
+
+where $\sigma_D$ is the standard deviation of seed-level paired differences and $\delta$ is the minimum relevant effect.
+
+This approximation depends on the selected estimand and distributional assumptions. Patient-weighted effects, unequal cluster sizes, rare outcomes and complex dependencies may require simulation-based power estimation.
+
+Unlike conventional clinical studies, simulation experiments permit systematic investigation of statistical power under known data-generating mechanisms.
+
+## 11. Statistical and causal validity
+
+Planspiel distinguishes four levels of experimental validity:
+
+| Level | Requirement |
+|---|---|
+| Computational validity | Recorded trajectories can be reproduced. |
+| Counterfactual consistency | Alternative trajectories preserve the intended structural assumptions and disturbances. |
+| Statistical validity | Estimated effects and uncertainty intervals exhibit appropriate statistical properties. |
+| External validity | The simulation adequately represents the real-world system relevant to the research question. |
+
+These levels require different forms of verification.
+
+Computational reproducibility can be established through deterministic playback and independent execution checks.
+
+Counterfactual consistency can be investigated using structural models with analytically known potential outcomes.
+
+Statistical validity requires repeated experiments evaluating estimator bias, confidence interval coverage, statistical power and false-positive rates.
+
+External validity requires independent evidence, calibration and domain-specific validation.
+
+A reproducible simulation is therefore not necessarily a statistically valid experiment, and a statistically valid simulation does not necessarily provide evidence about real-world clinical effectiveness.
+
+## 12. Reproducible computational experiments
+
+Planspiel delegates workflow execution, lineage tracking and execution-history verification to Gleitzeit.
+
+This separation allows simulation mechanisms and statistical analysis to remain independent of the underlying orchestration infrastructure while preserving a verifiable record of experimental execution.
+
+Scenario definitions, experimental configurations, agent identities, analysis specifications and execution histories together establish the computational context in which statistical results were generated.
+
+The objective is to make experimental results not only repeatable, but inspectable and independently assessable.
+
+## 13. Scope and interpretation
+
+Planspiel provides infrastructure for controlled in-silico experiments.
+
+Its statistical framework is intended to support:
+
+- Comparative evaluation of autonomous agents.
+- Investigation of sequential decision-making policies.
+- Counterfactual analysis of simulated trajectories.
+- Evaluation of resource-constrained systems.
+- Investigation of safety and failure mechanisms.
+- Methodological research into agent evaluation.
+
+The conclusions of an experiment remain conditional on the assumptions of its simulation model.
+
+Planspiel does not establish the clinical validity of a scenario merely by executing it reproducibly. Clinical interpretation requires appropriate population definitions, evidence-based parameters, structural assumptions and independent validation.
+
+The central principle is that simulation should make experimental assumptions explicit, interventions controllable, uncertainty measurable and results reproducible.

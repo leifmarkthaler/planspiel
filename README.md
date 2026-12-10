@@ -17,7 +17,13 @@ is a placeholder - nothing it produces is clinical evidence.
   scanner. Not clinical models: a triage desk (an example of several roles and
   declared actions) and an engine test of longitudinal outpatient care over
   months (`ckd_outpatient` - medication intake and interactions, delayed
-  results, missed visits; placeholder numbers). **[Writing a scenario](docs/tutorial-scenarios.md)** - build,
+  results, missed visits; placeholder numbers). And an analytical
+  causal reference (`causal_reference`): known structural equations and a
+  closed-form oracle that every run, branch and rerun is checked against.
+- **Validation** ([docs/validation](docs/validation/README.md)): a Monte
+  Carlo benchmark of the paired statistics (bias, coverage, negative
+  controls - `python -m planspiel.validation`) and the causal reference
+  through Gleitzeit. **[Writing a scenario](docs/tutorial-scenarios.md)** - build,
   check, run in Gleitzeit, inspect.
 <img src="https://raw.githubusercontent.com/leifmarkthaler/planspiel/main/docs/images/spondylodiscitis-timeline.svg" alt="One synthetic patient of the spondylodiscitis scenario under three policies: MRI at once - decompressed at 8.8 h; MRI after 12 h - decompressed at 16.8 h; no MRI - neurological deterioration at 63 and 66 h, not decompressed" width="100%">
 
@@ -32,6 +38,109 @@ is a placeholder - nothing it produces is clinical evidence.
   unit-tested - it is not a second way to run worlds. A counterfactual
   branch is a Gleitzeit replay of the original run; evaluation and
   statistics of finished worlds are Planspiel's own (see `CLAUDE.md`).
+
+## Statistical methodology
+
+Planspiel treats agent evaluation as a controlled simulation experiment rather than a static benchmark.
+
+Alternative policies encounter matched simulated populations under comparable initial conditions. Seed-based random generation and keyed stochastic disturbances allow environmental variation to be separated from the consequences of agent decisions.
+
+The statistical framework is based on:
+
+- **Paired experimental comparisons** using common random numbers to reduce sampling variance.
+- **Cluster-aware inference** with bootstrap resampling over independent simulation seeds, accounting for dependencies between individuals sharing an environment.
+- **Explicit estimands** defining how policy effects are measured and aggregated.
+- **Prespecified analysis** with primary outcomes, reference policies, effect sizes and statistical power considerations.
+- **Counterfactual experimentation** through branching from recorded decision trajectories.
+
+Execution, lineage and provenance are recorded through Gleitzeit, making experimental results reproducible and independently inspectable.
+
+Computational reproducibility, statistical validity and causal validity are distinct properties. Conclusions remain conditional on the structural assumptions and parameterization of the simulated environment. Clinical applicability requires independent validation.
+
+See [Statistical Foundations](docs/statistical-foundations.md) for the underlying methodology, assumptions and limitations.
+
+## Interpretability and decision attribution
+
+Conventional agent benchmarks primarily evaluate outcomes. While outcome measures establish whether a policy performs well, they provide limited insight into how individual decisions contribute to its performance.
+
+Planspiel approaches interpretability at the level of the interaction between an agent and its environment.
+
+The recorded simulation trajectory connects observations, decisions, state transitions and subsequent outcomes. This allows researchers to investigate not only whether an agent succeeds or fails, but also which decisions contribute to the observed result.
+
+### Trajectory-level interpretability
+
+Each simulation trajectory provides a temporal representation of the decision-making process, including:
+
+- Information available to the agent at each decision point.
+- Proposed and applied actions.
+- Changes in the simulated environment.
+- Subsequent observations and decisions.
+- Resource allocation and interactions between individuals.
+- Intermediate and final outcomes.
+
+This enables the reconstruction of decision pathways and the identification of potentially consequential actions, omissions and delays.
+
+### Counterfactual interpretability
+
+Counterfactual branching provides an intervention-based approach to interpreting agent behavior.
+
+Let $H_t$ represent the recorded history before decision $t$, and let $a$ and $a'$ represent alternative actions.
+
+The conditional decision effect can be expressed as:
+
+$$
+\Delta_t(H_t)
+=
+Y(H_t,do(A_t=a))
+-
+Y(H_t,do(A_t=a'))
+$$
+
+The comparison holds the preceding history fixed while modifying a specified decision and evaluating its subsequent consequences under an explicitly defined continuation policy.
+
+This makes it possible to investigate questions such as:
+
+- Which decisions contributed most to an adverse outcome?
+- Could an alternative action have prevented deterioration?
+- At what point would switching to another policy have improved the outcome?
+- Did a decision benefit one individual at the expense of another?
+- Was a failure attributable to insufficient information, inappropriate action or environmental constraints?
+
+Unlike retrospective explanations generated by an agent, counterfactual explanations can be evaluated through actual interventions within the simulated environment.
+
+### Statistical interpretability
+
+Decision attribution should not rely exclusively on individual trajectories.
+
+By repeating counterfactual interventions across simulated populations, researchers can estimate the distribution of decision effects and investigate how these effects vary with baseline characteristics, environmental conditions and resource constraints.
+
+Relevant quantities include:
+
+- Average conditional intervention effects.
+- Heterogeneity of decision effects.
+- Probability of preventing an adverse outcome.
+- Sensitivity to intervention timing.
+- Effects on other individuals sharing the environment.
+
+Such analyses require explicit estimands, appropriate statistical uncertainty estimates and clearly defined eligibility criteria for counterfactual interventions.
+
+### Interpretability through provenance
+
+Gleitzeit provides the execution history and lineage underlying each simulation trajectory.
+
+This allows interpretations to be linked to recorded computational events rather than reconstructed solely from aggregate outcomes or post-hoc explanations.
+
+The combination of execution provenance, deterministic simulation playback and counterfactual branching provides a foundation for independently inspectable decision attribution.
+
+### Scope and limitations
+
+Planspiel addresses behavioral and system-level interpretability rather than mechanistic interpretability of neural networks.
+
+It does not attempt to explain the internal representations, attention mechanisms or reasoning processes of a language model. Instead, it investigates the observable relationship between agent decisions and their consequences within a defined environment.
+
+Counterfactual explanations remain conditional on the assumptions of the simulation model. Interactions between decisions may prevent their individual effects from being uniquely or additively attributed.
+
+The objective is to move beyond descriptive explanations toward experimentally testable explanations of agent behavior.
 
 **Current limits** (documented, not yet lifted):
 

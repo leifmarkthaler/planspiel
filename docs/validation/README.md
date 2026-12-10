@@ -1,0 +1,64 @@
+# Validation of Planspiel's statistics and counterfactual runs
+
+Mathematical verification - no clinical claim, no patient data. Three layers, each where it belongs:
+
+| Layer | What | Where it runs |
+|---|---|---|
+| Estimator | `stats.estimate`, `stats.cluster_bootstrap` on generated data with known truth | local (`python -m planspiel.validation`) - pure statistics, no worlds |
+| Structural equations | `scenarios/causal_reference.py` against a closed-form oracle that shares no code with the kernel | local / CI (`tests/test_causal_reference.py`) |
+| Runs, branches, reruns | the causal reference as Gleitzeit runs: every original, branch and full rerun checked against the oracle (E7) | Gleitzeit (`experiments/causal-reference*.yaml`) |
+
+## Estimator benchmark - commit c0918fb
+
+`python -m planspiel.validation --reps 5000 --bootstrap 2000` (raw results: `stats-benchmark-c0918fb.json`).
+30 seeds per repetition; nominal 95 %; tolerance stated in the code before the run: 3 Monte Carlo
+SEs + 0.02 (the known small-sample undercoverage of a percentile bootstrap with ~30 clusters).
+
+| Setting | estimand | truth | bias | emp. SD | width | coverage (MCSE) | excl. 0 | degenerate | verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| null_independent | patient_weighted | +0.0000 | +0.0002 | 0.0371 | 0.1428 | 0.9438 (0.0033) | 0.056 | 0.000 | ok |
+| reference_effect | patient_weighted | -0.1500 | -0.0003 | 0.0206 | 0.0783 | 0.9446 (0.0032) | 1.000 | 0.000 | ok |
+| unequal_clusters_patient | patient_weighted | -0.0750 | -0.0009 | 0.0173 | 0.0689 | 0.9378 (0.0034) | 1.000 | 0.000 | ok |
+| unequal_clusters_seed | seed_weighted | -0.1750 | +0.0001 | 0.0483 | 0.1813 | 0.9224 (0.0038) | 1.000 | 0.000 | ok |
+| clustered_outcomes | patient_weighted | -0.1500 | +0.0006 | 0.0269 | 0.1020 | 0.9402 (0.0034) | 1.000 | 0.000 | ok |
+| rare_events | patient_weighted | -0.0100 | +0.0000 | 0.0058 | 0.0199 | 0.9486 (0.0031) | 0.316 | 0.046 | ok |
+| patient_bootstrap (negative control) | patient_weighted | -0.1500 | +0.0004 | 0.0269 | 0.0799 | 0.8754 (0.0047) | 1.000 | 0.000 | detected |
+| wrong_weighting (negative control) | seed_weighted | -0.0750 | -0.1006 | 0.0483 | 0.1816 | 0.3494 (0.0067) | 1.000 | 0.000 | detected |
+
+Reading it:
+
+- The patient-weighted estimator is unbiased in every setting; its percentile interval covers 93.8-94.9 %
+  (nominal 95 %; MCSE about 0.3 points) - slightly below nominal, as expected for a percentile bootstrap
+  with 30 clusters. The null rejects in 5.6 % of repetitions.
+- **Seed-weighted with unequal clusters covers 92.2 %** - inside the stated tolerance but at its edge:
+  with few, heterogeneous clusters the percentile interval is too narrow by ~3 points. Prefer more
+  seeds, or a better interval (studentised / BCa) evaluated by this benchmark before it is adopted.
+- Rare events (1 % vs 2 %): unbiased and covering, but 4.6 % of intervals are degenerate and the
+  effect is detected in 32 % of repetitions - 30 seeds of 10 patients are too few for such rates.
+- Both negative controls are exposed: analysing clustered patients as independent narrows the
+  interval by a fifth and covers 87.5 %; estimating seed-weighted against a patient-weighted target is
+  biased by -0.10 (the difference of the two estimands) and covers 35 %.
+
+Coverage at 5,000 repetitions has a Monte Carlo SE of about 0.3 percentage points. Rerun the
+benchmark whenever `stats.py` changes and add the result here with its commit.
+
+## The causal reference through Gleitzeit - commit c0918fb
+
+Gleitzeit 0.5.6 in an isolated container (its own Redis; Planspiel at c0918fb - the image has no git,
+so the records' engine identity reads None). Summaries: `causal-reference-c0918fb.md`,
+`causal-reference-negative-c0918fb.md`.
+
+`experiments/causal-reference.yaml` - 50 seeds x 10 patients, three policies, the conditional switch
+treat_none -> treat_all after 5 patients (branch and independent full rerun), 350 Gleitzeit runs:
+
+- every check passed: playback 350/350, branch = full rerun 100/100, exact reuse of decisions 1..k
+  100/100, original untouched 50/50, Gleitzeit verification 350/350, and **E7: every original, branch
+  and full rerun equals the closed-form structural model, 350/350**;
+- the primary comparison recovers the known effects: treat_all - treat_none -0.142 [-0.180, -0.108]
+  (true -0.15), treat_high - treat_none -0.092 [-0.122, -0.064] (true -0.10).
+
+`experiments/causal-reference-negative.yaml` - the coupling deliberately broken (noise: sequential),
+10 seeds: **E7 fails for 20 of 20 worlds** and the experiment exits 1 - while playback, invariants and
+Gleitzeit's verification all pass. Reproducibility checks cannot see a broken coupling; the oracle does.
+
+The 1,000-seed run (`experiments/causal-reference-1000.yaml`, about 7,000 Gleitzeit runs) is opt-in.
