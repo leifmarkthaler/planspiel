@@ -1,6 +1,7 @@
 # Validation of Planspiel's statistics and counterfactual runs
 
-Mathematical verification - no clinical claim, no patient data. Three layers, each where it belongs:
+Mathematical verification - no clinical claim, no patient data. Which random variables stay aligned
+across policies, per scenario: [random-streams.md](../random-streams.md). Three layers, each where it belongs:
 
 | Layer | What | Where it runs |
 |---|---|---|

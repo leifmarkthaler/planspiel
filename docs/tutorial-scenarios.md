@@ -622,6 +622,7 @@ by a later decision) carries a token and is ignored in `handle`.
 - [ ] `SCENARIO` with a `version`; every tunable number in it.
 - [ ] The state is plain JSON; `core.new_state` + `core.first_moment`.
 - [ ] Randomness only via `core.draw` / `core.gauss` (a sequence) or `core.keyed` / `core.keyed_gauss` (a value per key), streams named per patient and purpose, draws only behind their guard.
+- [ ] A variable that should be the same disturbance under every policy is keyed by its meaning (patient, variable, moment) - a sequential stream behind a policy-dependent guard shifts ([random-streams.md](random-streams.md)).
 - [ ] Rounding explicit, in the scenario.
 - [ ] `observe` returns no hidden key, nothing of other patients, and changes nothing.
 - [ ] `HIDDEN_KEYS` lists the hidden keys.

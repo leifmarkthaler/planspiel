@@ -1,6 +1,7 @@
 # Planspiel CI.
 # tests:   the suite on Python 3.11 and 3.12 (the kernel needs no Gleitzeit
 #          server), and the scenario checks for every packaged scenario.
+# macos:   reference hashes and kernel tests on macOS (cross-platform reproduction).
 # live:    the batch pipeline through a real `gleitzeit serve` with Redis -
 #          one smoke experiment per scenario; every check must pass and the
 #          archive must verify with replay.
@@ -36,6 +37,22 @@ jobs:
           for s in spondylodiscitis cauda_equina triage_desk; do
             python -m planspiel.checks "$s" --world '{}' --world '{"patients": 3, "spacing_min": 0}'
           done
+          python -m planspiel.checks ckd_outpatient --world '{}' --world '{"patients": 3, "months": 24}'
+          python -m planspiel.checks causal_reference --world '{}' --world '{"patients": 3}'
+
+  # the same worlds on another platform: the reference hashes (generated on macOS) and the
+  # kernel and reference-scenario tests - cross-platform evidence for exact reproduction
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -e ".[test]"
+      - name: Reference hashes, kernel, causal reference
+        run: python -m pytest -q tests/test_reference_hashes.py tests/test_core.py tests/test_causal_reference.py
 
   live:
     runs-on: ubuntu-latest
