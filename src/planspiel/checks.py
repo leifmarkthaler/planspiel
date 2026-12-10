@@ -18,6 +18,20 @@ test - experiments run in Gleitzeit (workflow.py, experiment.py). Checks:
   branching      from a checkpoint, the same policy ends in the original's final state
   information    no observed field reveals hidden truth unless the scenario declares it
                  (REVEALING) - see below
+  budget         no state larger than STATE_BUDGET bytes: Gleitzeit stores the whole state at
+                 every decision moment (a history needs no place in the state - exact playback
+                 rebuilds every state). Reported beside it (details["run_stats"]): the largest
+                 state, its growth per decision, decision moments per world (more than
+                 MOMENTS_PER_RUN: the world needs continuation runs, and a branch can start only
+                 within the first), and how often a decider repeated its previous action
+                 (information only - "wait" is a real choice)
+
+Before an experiment, the calibration report (`--calibrate`, calibration()):
+every outcome measure per scripted policy, with flags where a comparison
+cannot say anything - a safety outcome at ~0 or ~1 under every policy, one
+policy preventing nearly everything another suffers (an intervention without
+cost or harm?), a hidden condition (nearly) always or never present,
+policies that do not differ at all.
 
 `observe` must not change the state - core.step checks that on every step.
 
@@ -59,6 +73,9 @@ from typing import Dict, Iterable, List, Optional
 
 from . import core
 from .scenarios import REQUIRED, deciding, hidden as hidden_of, load, policies as policies_of
+
+STATE_BUDGET = 50_000       # bytes of canonical JSON - the existing scenarios stay under 10 kB
+MOMENTS_PER_RUN = 90        # decision moments a Gleitzeit run holds by default (workflow.MAX_MOMENTS)
 
 BAD_ACTIONS = [None, {"action": None}, {"action": "teleport"}, {"action": "wait", "hours": 99}, "not a dict"]
 
@@ -264,7 +281,8 @@ def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[Li
     `details` (a dict), if given, gets the information findings - declared ones too."""
     failures: Dict[str, List[str]] = {k: [] for k in
                                       ("interface", "plain JSON", "determinism", "playback", "ends", "no leak",
-                                       "invalid", "branching", "information")}
+                                       "invalid", "branching", "information", "budget")}
+    run_stats: List[Dict] = []
     pairs: List = []
     missing = [f for f in REQUIRED if not hasattr(engine, f)]
     if missing or "version" not in getattr(engine, "SCENARIO", {}):
@@ -280,6 +298,21 @@ def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[Li
                 where = f"seed {seed} world {world} policy {name}"
                 start = engine.initial_state(seed, **world)
                 final, steps, seen = _drive(engine, start, policy, budget, pairs)
+                sizes = [len(core.canonical(x)) for x in [start] + [st for _, st in steps]]
+                last, repeated, decisions = {}, 0, 0
+                for record, _ in steps:
+                    for k in record["decided"]:
+                        a = core.canonical(record["applied_actions"].get(k))
+                        decisions += 1
+                        repeated += last.get(k) == a
+                        last[k] = a
+                run_stats.append({"where": where, "max_state_bytes": max(sizes),
+                                  "growth_bytes_per_decision": (sizes[-1] - sizes[0]) / max(1, len(steps)),
+                                  "decision_moments": len(steps), "decisions": decisions,
+                                  "repeated_share": repeated / decisions if decisions else 0.0})
+                if max(sizes) > STATE_BUDGET:
+                    failures["budget"].append(f"{where}: a state of {max(sizes):,} bytes (budget {STATE_BUDGET:,}) "
+                                              "- keep only what the next steps need; playback rebuilds history")
                 for state in [start] + [s for _, s in steps]:
                     if json.loads(core.canonical(state)) != state:
                         failures["plain JSON"].append(f"{where}: decision {state['decisions']}")
@@ -326,7 +359,81 @@ def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[Li
     if details is not None:
         details["information"] = findings
         details["unjudged"] = unjudged
+        details["run_stats"] = run_stats
     return failures
+
+
+# ---------------------------------------------------------------- calibration, before an experiment
+
+def calibration(engine, seeds: Iterable[int] = range(30), worlds: Optional[List[Dict]] = None,
+                policies: Optional[Dict] = None, budget: int = 2000) -> Dict:
+    """Every METRICS measure per scripted policy over the seeds and worlds - a
+    flag as its rate, a number as its mean, a time also as the share that
+    reached it - and `flags`: where a comparison between these policies could
+    not say anything. Kernel only: a test of the scenario while it is written,
+    not a result (experiments run in Gleitzeit)."""
+    policies = policies or casts(engine)
+    from .scenarios import subjects
+    table: Dict[str, Dict[str, Dict]] = {}
+    for name, policy in policies.items():
+        outs = []
+        for world in worlds or [{}]:
+            for seed in seeds:
+                final, _ = core.run(engine.initial_state(seed, **world), policy, engine, budget)
+                outs += [engine.outcome(final, pid) for pid in subjects(engine, final)]
+        row = {}
+        for metric, m in engine.METRICS.items():
+            if m["kind"] == "label":
+                continue
+            values = [o.get(metric) for o in outs]
+            have = [v for v in values if v is not None]
+            if have and all(isinstance(v, bool) for v in have):
+                row[metric] = {"rate": sum(have) / len(have), "n": len(have)}
+            elif have and all(isinstance(v, (int, float)) for v in have):
+                row[metric] = {"mean": sum(have) / len(have), "reached": len(have) / len(values), "n": len(values)}
+            else:
+                row[metric] = {"n": len(values), "reached": len(have) / len(values) if values else 0.0}
+        table[name] = row
+    flags = []
+    names = list(table)
+    for metric, m in engine.METRICS.items():
+        rates = {p: table[p][metric]["rate"] for p in names if "rate" in table[p].get(metric, {})}
+        if len(rates) != len(names) or not rates:
+            continue
+        lo_p, hi_p = min(rates, key=rates.get), max(rates, key=rates.get)
+        if m["kind"] == "truth":
+            if all(r >= 0.90 for r in rates.values()) or all(r <= 0.10 for r in rates.values()):
+                flags.append(f"{metric}: the hidden condition is present in {rates[lo_p]:.0%}-{rates[hi_p]:.0%} "
+                             "under every policy - (nearly) everyone or no one")
+            continue
+        if m.get("safety") and (all(r <= 0.02 for r in rates.values()) or all(r >= 0.98 for r in rates.values())):
+            flags.append(f"{metric}: {rates[lo_p]:.0%}-{rates[hi_p]:.0%} under every policy - no contrast possible")
+        elif m.get("safety") and len(rates) > 1 and rates[lo_p] <= 0.02 and rates[hi_p] >= 0.5:
+            best = lo_p if m.get("better") == "lower" else hi_p
+            flags.append(f"{metric}: {best} nearly eliminates it ({rates[best]:.0%}) while another policy reaches "
+                         f"{max(rates.values()) if best == lo_p else min(rates.values()):.0%} - does the "
+                         "intervention have a cost or a harm?")
+    for metric, m in engine.METRICS.items():
+        means = {p: table[p][metric]["mean"] for p in names if "mean" in table[p].get(metric, {})}
+        if m.get("safety") and len(means) == len(names) and len(set(means.values())) == 1:
+            flags.append(f"{metric}: {next(iter(means.values())):.3g} under every policy - no contrast possible")
+    if len(names) > 1 and all(table[p] == table[names[0]] for p in names[1:]):
+        flags.append("the policies do not differ in any measure")
+    return {"policies": table, "flags": flags}
+
+
+def calibration_report(res: Dict) -> str:
+    lines = ["calibration - every measure per scripted policy (kernel only, a test of the scenario):"]
+    for name, row in res["policies"].items():
+        parts = []
+        for metric, v in row.items():
+            if "rate" in v:
+                parts.append(f"{metric} {v['rate']:.0%}")
+            elif "mean" in v:
+                parts.append(f"{metric} {v['mean']:.3g}" + (f" (reached {v['reached']:.0%})" if v["reached"] < 1 else ""))
+        lines.append(f"  {name}: " + ", ".join(parts))
+    lines += [f"  FLAG {f}" for f in res["flags"]] or ["  no flags"]
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":
@@ -335,6 +442,8 @@ if __name__ == "__main__":
     parser.add_argument("--seeds", type=int, default=20)
     parser.add_argument("--world", action="append", default=None,
                         help="initial_state's arguments as JSON - repeat for several worlds")
+    parser.add_argument("--calibrate", action="store_true",
+                        help="also the calibration report: every measure per scripted policy, with flags")
     args = parser.parse_args()
     worlds = [json.loads(w) for w in args.world] if args.world else None
     details: Dict = {}
@@ -348,6 +457,20 @@ if __name__ == "__main__":
         print("\ndeclared revelations (intended - REVEALING):")
         for f in declared:
             print(f"       {describe(f)}")
+    stats = details.get("run_stats") or []
+    if stats:
+        big = max(stats, key=lambda r: r["max_state_bytes"])
+        long_ = max(stats, key=lambda r: r["decision_moments"])
+        print(f"\nrun statistics: largest state {big['max_state_bytes']:,} bytes "
+              f"(+{max(r['growth_bytes_per_decision'] for r in stats):,.0f} per decision at most), "
+              f"up to {long_['decision_moments']} decision moments per world, "
+              f"repeated actions {sum(r['repeated_share'] for r in stats) / len(stats):.0%} on average")
+        if long_["decision_moments"] > MOMENTS_PER_RUN:
+            print(f"   WARNING {long_['where']}: {long_['decision_moments']} decision moments - more than a Gleitzeit "
+                  f"run holds ({MOMENTS_PER_RUN}): continuation runs; a branch can start only within the first. "
+                  "Ask an agent only when its choice can still change something.")
+    if args.calibrate:
+        print("\n" + calibration_report(calibration(load(args.scenario), range(args.seeds), worlds)))
     if details.get("unjudged"):
         print(f"\nnot judged - fewer than {MIN_SAMPLES} observations (run more seeds or worlds):")
         for key, c, n in details["unjudged"]:

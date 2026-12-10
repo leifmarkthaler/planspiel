@@ -145,3 +145,50 @@ def test_the_reference_scenarios_declare_what_they_reveal():
         assert details["information"] and all(f["declared"] for f in details["information"])
 
 
+
+
+# ---------------------------------------------------------------- budget and calibration (lessons of an agent-written scenario)
+
+def _bloated():
+    """cauda_equina with an hourly history in the state - what an agent-written scenario did."""
+    import types
+    from planspiel.scenarios import cauda_equina as base
+    m = types.ModuleType("bloated")
+    m.__dict__.update({k: v for k, v in vars(base).items() if not k.startswith("__")})
+
+    def handle(state, event):
+        for p in state["patients"].values():
+            p.setdefault("history", []).append({"t": state["clock"], "pad": "x" * 10000})
+        return base.handle(state, event)
+    m.handle = handle
+    return m
+
+
+def test_a_state_over_budget_fails_the_checks():
+    from planspiel.checks import STATE_BUDGET, check_scenario
+    details = {}
+    res = check_scenario(_bloated(), range(1), [{}], details=details)
+    assert res["budget"] and "playback rebuilds history" in res["budget"][0]
+    assert max(r["max_state_bytes"] for r in details["run_stats"]) > STATE_BUDGET
+    from planspiel.scenarios import cauda_equina
+    details = {}
+    assert check_scenario(cauda_equina, range(2), [{}], details=details)["budget"] == []
+    assert {"max_state_bytes", "decision_moments", "repeated_share"} <= set(details["run_stats"][0])
+
+
+def test_calibration_flags_a_free_intervention_and_a_measure_without_contrast():
+    import types
+    from planspiel.checks import calibration
+    from planspiel.scenarios import causal_reference as base
+    m = types.ModuleType("free")
+    m.__dict__.update({k: v for k, v in vars(base).items() if not k.startswith("__")})
+    m.SCENARIO = {**base.SCENARIO, "risk": {"untreated": {"low": 0.9, "high": 0.9},
+                                            "treated": {"low": 0.0, "high": 0.0}}}
+    m.initial_state = lambda seed, patients=10, noise="keyed", scenario=None: base.initial_state(
+        seed, patients, noise, scenario or m.SCENARIO)
+    flags = calibration(m, range(10), policies={"none": base.POLICIES["treat_none"],
+                                                "all": base.POLICIES["treat_all"]})["flags"]
+    assert any("does the intervention have a cost or a harm" in f for f in flags)
+    assert calibration(base, range(10))["flags"] == []
+    from planspiel.scenarios import triage_desk
+    assert any("harmed" in f and "no contrast" in f for f in calibration(triage_desk, range(10))["flags"])

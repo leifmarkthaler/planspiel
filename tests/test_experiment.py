@@ -151,3 +151,10 @@ def test_wilson():
     assert wilson(0, 0) is None
     low, high = wilson(126, 126)
     assert high == 1.0 and 0.97 < low < 0.98
+
+
+def test_max_moments_beyond_a_gleitzeit_run_is_refused():
+    with pytest.raises(ValidationError, match="a Gleitzeit run holds 90"):
+        Experiment.model_validate({"name": "x", "seeds": [1], "agents": ["mri_now"], "max_moments": 200})
+    Experiment.model_validate({"name": "x", "seeds": [1], "agents": ["mri_now"], "max_moments": 200,
+                               "gleitzeit_max_moments": 240})          # the server's limits raised

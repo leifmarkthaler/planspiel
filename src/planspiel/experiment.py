@@ -158,6 +158,9 @@ class Experiment(BaseModel):
     branching: Optional[Branching] = None
     concurrency: int = Field(default=8, ge=1)
     max_moments: int = Field(default=90, ge=1)
+    # what one Gleitzeit run holds: 100 loop iterations, 200 graph commits (two per moment) by default -
+    # raise GLEITZEIT_MAX_LOOP_ITERATIONS and GLEITZEIT_MAX_COMMITS_PER_RUN on the server, then this
+    gleitzeit_max_moments: int = Field(default=90, ge=1)
     max_runs: int = Field(default=20, ge=1)    # Gleitzeit runs per world (an original and its continuations)
     options: Optional[Dict] = None             # a model agent's sampling settings
     analysis: Optional[Analysis] = None
@@ -243,6 +246,11 @@ class Experiment(BaseModel):
                     problem = switch_problem(f"{a}>{alt}@1")
                     if problem:
                         raise ValueError(f"branching: {problem}")
+        if self.max_moments > self.gleitzeit_max_moments:
+            raise ValueError(f"max_moments {self.max_moments}: a Gleitzeit run holds {self.gleitzeit_max_moments} decision "
+                             "moments with the server's default limits - a world longer than that continues in further "
+                             "runs anyway. Raise GLEITZEIT_MAX_LOOP_ITERATIONS and GLEITZEIT_MAX_COMMITS_PER_RUN on the "
+                             "server and set gleitzeit_max_moments, or keep max_moments within it")
         configs = self.world_configs()
         if not configs:
             raise ValueError("no world: every combination of the world axes is redundant for the scenario")

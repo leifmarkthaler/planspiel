@@ -20,9 +20,11 @@ When an AI coding agent (or a person) implements a new scenario:
 4. Keep every clinical parameter in `SCENARIO`, with a `version`.
 5. Implement at least three scripted policies that represent different
    decision strategies.
-6. Run `python -m planspiel.checks <scenario>` across several seeds
-   and every world shape it will run with (e.g. one patient; several arriving
-   together; more than one unit of each shared resource).
+6. Run `python -m planspiel.checks <scenario> --calibrate` across several
+   seeds and every world shape it will run with (e.g. one patient; several
+   arriving together; more than one unit of each shared resource) - the
+   checks, the run statistics (state size, decision moments) and the
+   calibration report (section 4).
 7. Add scenario-specific invariant tests in `tests/` (e.g. a resource never
    double-booked, a treatment applied at most once, the allocation rule
    followed), plus a test that calls `check_scenario`.
@@ -31,9 +33,13 @@ When an AI coding agent (or a person) implements a new scenario:
 9. Mark every clinical number as illustrative unless it comes from a cited,
    reviewed source; say which.
 
-A scenario is complete when the checks and its own tests pass. That
+**Done means run, not written.** A scenario is complete when the checks pass
+(the state budget among them), its own tests pass, and the calibration
+report has been read and its flags answered - all attached to the change as
+the commands' output. Code that has not been executed is a draft. Passing
 establishes computational consistency - determinism, exact playback,
-isolation of hidden state - not clinical validity.
+isolation of hidden state, a state Gleitzeit can afford - not clinical
+validity, and not that the scenario can tell policies apart.
 
 Declare in `REVEALING` what observations are *meant* to reveal about the
 hidden truth, with a reason (section 4). The information check fails on any
@@ -51,6 +57,16 @@ In a first trial, an AI agent's pulmonary embolism scenario passed every other
 check. The information check then showed that the pretest score, the D-dimer
 value and the vital signs proved the hidden diagnosis for 36-91 % of
 observations: their ranges with and without a PE did not overlap.
+
+In a second trial (2026-12-10), an agent wrote a laboratory world from this
+tutorial without running it. The API was right throughout; the economics and
+the science were not: the state carried every hourly value of every patient
+(430 kB, Gleitzeit stores it at every decision - some 50 MB per world); the
+agent was asked at every lab result, also after treating (three quarters of
+its decisions could change nothing); 94 % of patients fell ill under every
+policy, and a free treatment prevented every event - so "treat everyone" was
+perfect and every comparison 0 or 1. The rules in section 1 and the budget
+and calibration in section 4 come from it.
 
 ## The division of labour
 
@@ -75,27 +91,36 @@ unit-tested, not so that worlds run anywhere else.
 - **The state is plain JSON** - dicts, lists, strings, numbers, booleans,
   `None`. No tuples, sets, objects or generators. The state is hashed after
   every step, stored as a checkpoint and sent between Gleitzeit tasks.
-- **Randomness only from keyed streams**: `core.draw(state, "stream name")`
-  (uniform in [0, 1)) and `core.gauss(state, "stream name", mu, sigma)`. A
-  draw is a hash of (seed, stream, counter); the counters live in the state.
-  Name streams per patient and purpose (`course:p1`, `bladder:p1`): two
-  branches that do the same thing draw the same numbers, and a change in one
-  stream never shifts another. Never `random`, `time`, files or the network.
-- **A value that belongs to a key, not to a sequence** - the weather of hour
-  14, the arrival of call 37, a property of a place - comes from
-  `core.keyed(state, "stream", key)` (or `core.keyed_gauss`): a hash of
-  (seed, stream, key) with no counter, so it is the same in every branch,
-  however often and in whatever order it is asked for, and it may be used in
-  `observe`. A counter draw follows the course of events; a keyed value
-  does not depend on it.
+- **Randomness only from Planspiel's streams** - never `random`, `time`,
+  files or the network. Two kinds, and the choice matters:
+  - **keyed by meaning - the default for anything that should be the same
+    disturbance under every policy**: `core.keyed(state, "variable", key)`
+    (or `core.keyed_gauss`, `dist.*(..., key=...)`), a hash of (seed,
+    variable, key) with no counter. Key it by what it means - (patient,
+    hour), (patient, drug, week), call 37 - never by how many draws came
+    before: the illness of week 14, the noise of hour 30, a patient's outcome
+    disturbance are then the same in every branch and under every policy,
+    however events are ordered, and may be read in `observe`.
+  - **sequential**: `core.draw(state, "stream")` / `core.gauss(...)`, the
+    n-th number of a named stream (counters in the state). Fine for what
+    happens once in fixed order (a patient's values at arrival) or every hour
+    unconditionally. **Behind a policy-dependent guard or per
+    policy-dependent event it shifts**: under two policies its k-th draw
+    belongs to different moments - reproducible, but no longer the same
+    disturbance ([random-streams.md](random-streams.md) audits every
+    packaged scenario). Name streams per patient and purpose (`course:p1`).
+- **Measurement noise apart from the course**: a lab value's error is its
+  own variable (keyed by patient and time of the specimen), not the
+  disease's noise - so measuring more often never changes the disease.
 - **Distributions** come from `planspiel.dist` on the same streams, as a
   sequence or per key: `uniform`, `bernoulli`, `categorical`, `normal`,
   `lognormal`, `exponential`, and `arrivals` (a Poisson process whose rate
   may vary by hour of the day - fully keyed, so every branch sees the same
   arrivals).
-- **Draw only where the draw is needed.** `if compression > 0.7 and
-  core.draw(...) < 0.1` draws only when the guard holds. A branch in which
-  the guard does not hold leaves the stream untouched.
+- **A sequential draw only where it is needed** - `if compression > 0.7 and
+  core.draw(...) < 0.1` draws only when the guard holds and leaves the stream
+  untouched otherwise; but such a guarded stream shifts between policies
+  (above) - for a disturbance that should be shared, key it instead.
 - **Time is virtual**: `state["clock"]`, in minutes. Things happen as events
   in the state's queue: `core.schedule(state, at, kind, priority, **payload)`.
 - **The agent sees an observation, never the state.** The hidden truth lives
@@ -103,7 +128,22 @@ unit-tested, not so that worlds run anywhere else.
 - **`observe()` must not change the state** - not even a random counter. The
   kernel checks this on every step and raises if it happens. A noisy
   measurement draws on a copy (`copy.deepcopy(state)`), as the
-  spondylodiscitis scenario does.
+  spondylodiscitis scenario does - or, better, keys its noise.
+- **The state is what the next steps need - not a history.** Gleitzeit
+  stores the whole state at every decision moment (it is each step's input
+  and result). A list that grows by an entry per hour and patient costs
+  hundreds of kB per world after a week and tens of MB in Gleitzeit. History
+  is not lost by leaving it out: exact playback rebuilds every state from
+  the records, and the records keep every action and event. Keep running
+  totals where an outcome needs them (`tally`); keep the last few results an
+  observation shows. The checks fail a state over 50 kB (section 4).
+- **Ask an agent only when its choice can still change something.** Every
+  decision moment is a Gleitzeit task with the whole state; a run holds
+  about 90 moments, a longer world continues in further runs, and a branch
+  can start only within the first run. After an absorbing choice (treated,
+  discharged, referred), do not return the patient from `handle` for that
+  choice again; batch what can be batched (one contact, not one decision per
+  lab value).
 
 ## 2. The interface
 
@@ -410,6 +450,48 @@ REVEALING = {
   things happen is the world's structure, and combinations of fields. Both
   are measured by the next check.
 
+### What it costs, and whether it can tell policies apart
+
+The checks also report run statistics and fail a state over the budget:
+
+```
+$ python -m planspiel.checks ckd_outpatient --world '{"patients": 3, "months": 24}' --calibrate
+...
+ok   budget
+
+run statistics: largest state 9,302 bytes (+161 per decision at most), up to 46 decision
+moments per world, repeated actions 49% on average
+```
+
+(`budget`: no state larger than 50,000 bytes.)
+
+More than 90 decision moments in a world prints a warning: it needs
+continuation runs, and branches start only within the first run. "Repeated
+actions" is information only - waiting is a real choice - but a high share
+of decisions after an absorbing choice is a scenario asking too often.
+
+`--calibrate` adds every outcome measure per scripted policy, and flags what
+would make an experiment uninformative:
+
+```
+calibration - every measure per scripted policy (kernel only, a test of the scenario):
+  threshold: renal_event 95%, treated 92%, infected 93%, ...
+  treat_all: renal_event 0%, treated 100%, infected 93%, ...
+  FLAG renal_event: treat_all nearly eliminates it (0%) while another policy reaches 96%
+       - does the intervention have a cost or a harm?
+  FLAG infected: the hidden condition is present in 93%-93% under every policy
+```
+
+Calibrate before any experiment: a safety outcome near 0 or 1 under every
+policy, a free intervention that prevents everything, a condition nearly
+everyone (or no one) has, policies that never differ - each makes the
+comparison say nothing. Give interventions a cost or a harm, a time window
+in which they help, and rates well inside (0, 1); the scripted policies
+should span sensible strategies, not only extremes. The calibration found,
+for instance, that the triage desk's default world (4 patients) never harms
+anyone under any policy - harm appears only when patients crowd (8 patients
+and 2 doctors: 0.4-4 %).
+
 ### How much the observations reveal: `leakage`
 
 ```
@@ -508,6 +590,14 @@ def invariants_always(state): ...  # optional: [problem] - what must hold in eve
 def redundant(world): ...      # optional: True for a combination that repeats another
 def timeline(state, pid): ...  # optional: what happened to a patient, for pages and images
 ```
+
+**Defining an outcome.** A `time` has an origin (arrival, onset, the first
+contact) and a unit; say what `None` means (not reached - never zero) and
+what happens when the act comes before the origin (a treatment before the
+onset is not "a delay of 0"). A `flag` says who is in its denominator. A
+measure the scripted policies cannot move is not worth reporting; a measure
+every policy maxes out compares nothing (`--calibrate`). Thresholds the
+policies use belong in `SCENARIO`, read from there - not copied.
 
 Kinds: `time`, `grade`, `count`, `flag`, `category`, `truth` (the hidden
 state, reported as prevalence) and `label` (not reported). `METRICS` must
@@ -631,10 +721,22 @@ by a later decision) carries a token and is ignored in `handle`.
 - [ ] Shared resources through `planspiel.resources`: the order by a stated rule on observable information, the unit by a stated choice.
 - [ ] Obsolete events ignored (tokens).
 - [ ] `outcome` reports what an evaluation needs.
-- [ ] `python -m planspiel.checks <scenario>` passes for every world shape you will run.
+- [ ] `python -m planspiel.checks <scenario> --calibrate` passes for every world shape you will run - its output attached.
+- [ ] The state holds what the next steps need - no per-hour history (budget 50 kB); playback rebuilds the past.
+- [ ] An agent is asked only while its choice can still change something.
+- [ ] The calibration flags are answered: interventions have a cost or harm, outcome rates lie well inside (0, 1), policies differ.
+- [ ] Every `time` outcome has an origin and a meaning for `None`; policy thresholds are read from `SCENARIO`.
 - [ ] A test in `tests/` calls `check_scenario`.
 
 ## Limits today
+
+- **Exporting worlds as datasets** (observed data and the hidden truth,
+  separately, for training or testing a world model) is not built: worlds
+  are Gleitzeit runs; a dataset would be a small tool that replays recorded
+  worlds and writes the two views. Do not assume it exists.
+- **Branching** starts within the original's first Gleitzeit run only, and
+  switches a whole policy from decision k on (`A>B@k`) - replacing one
+  action while the original policy continues is not built.
 
 - A comparison page across scenarios is not built yet (the old one was
   spondylodiscitis-only and is removed); until then: Gleitzeit's UI and

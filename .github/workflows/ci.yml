@@ -44,6 +44,10 @@ jobs:
   # kernel and reference-scenario tests - cross-platform evidence for exact reproduction
   macos:
     runs-on: macos-latest
+    # GitHub's macOS runners are often unavailable ("capacity constraints") - a missing runner must
+    # not turn CI red; a failing test here still shows in the job's own result
+    continue-on-error: true
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
