@@ -591,6 +591,32 @@ changes. The batch runner refuses such a tree unless given `--allow-dirty`.
 Scripted policies are the module's `POLICIES`, or those of a module
 `<name>_policies` next to it (as spondylodiscitis does).
 
+### Worlds over months: `ckd_outpatient` (an engine test)
+
+`scenarios/ckd_outpatient.py` is an **engine test case**, not a clinical
+model: outpatient care over 12-24 months with placeholder numbers, to show
+what longitudinal worlds need - with the same interface, no kernel change:
+
+- **time**: decisions only at contacts; the hidden course in a weekly tick
+  per patient (`core.schedule(state, now + WEEK, "week", ...)`);
+- **medication**: prescription, intake (hidden adherence; self-medication
+  nobody documents), exposure counted per week taken, effects - kept apart;
+- **interaction rules as data**: the largest applicable multiplier counts
+  (nested rules - a product would count the same risk twice), a hazard per
+  week;
+- **exogenous events** (attendance, intercurrent illness) as keyed values -
+  the same under every policy and in every branch;
+- **delayed results**: the value fixed when the specimen is taken, released
+  later, an abnormal one calls the patient back;
+- **invariants**: `invariants_always(state)` (no result before its specimen,
+  exposure within the weeks followed) and the terminal `invariants(final)`
+  (every patient followed to the horizon);
+- **continuations**: `experiments/ckd-engine-test.yaml` runs with
+  `max_moments: 4`, so every world needs several Gleitzeit runs.
+
+Events cannot be removed from the queue: an obsolete one (a visit replaced
+by a later decision) carries a token and is ignored in `handle`.
+
 ## 8. Checklist
 
 - [ ] `SCENARIO` with a `version`; every tunable number in it.

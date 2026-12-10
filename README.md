@@ -14,7 +14,10 @@ is a placeholder - nothing it produces is clinical evidence.
 - **Scenarios** (`planspiel.scenarios`): plug-in modules - lumbar
   spondylodiscitis with an epidural abscess (the reference), suspected cauda
   equina syndrome (the tutorial's example); one or more patients, a shared
-  scanner. **[Writing a scenario](docs/tutorial-scenarios.md)** - build,
+  scanner. Not clinical models: a triage desk (an example of several roles and
+  declared actions) and an engine test of longitudinal outpatient care over
+  months (`ckd_outpatient` - medication intake and interactions, delayed
+  results, missed visits; placeholder numbers). **[Writing a scenario](docs/tutorial-scenarios.md)** - build,
   check, run in Gleitzeit, inspect.
 <img src="https://raw.githubusercontent.com/leifmarkthaler/planspiel/main/docs/images/spondylodiscitis-timeline.svg" alt="One synthetic patient of the spondylodiscitis scenario under three policies: MRI at once - decompressed at 8.8 h; MRI after 12 h - decompressed at 16.8 h; no MRI - neurological deterioration at 63 and 66 h, not decompressed" width="100%">
 

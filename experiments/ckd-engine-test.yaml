@@ -1,0 +1,18 @@
+# ENGINE TEST - longitudinal outpatient care with placeholder numbers (scenarios/ckd_outpatient.py).
+# Not a clinical study: it shows months-long worlds, continuations (max_moments is small on
+# purpose: every world needs several Gleitzeit runs), branching and the checks on such worlds.
+name: ckd-engine-test
+scenario: ckd_outpatient
+seeds: [0, 1, 2, 3]
+worlds:
+  months: [24]
+agents: [monitor_closely, usual, minimal]
+branching:
+  of_agents: [usual]
+  depths: [0.5]
+  alternatives: [monitor_closely]
+analysis:
+  primary: admissions
+  compare: [usual, monitor_closely, minimal]
+concurrency: 8
+max_moments: 4
