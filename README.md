@@ -20,9 +20,9 @@ is a placeholder - nothing it produces is clinical evidence.
   results, missed visits; placeholder numbers). And an analytical
   causal reference (`causal_reference`): known structural equations and a
   closed-form oracle that every run, branch and rerun is checked against.
-  **[Writing a scenario](docs/tutorial-scenarios.md)** - build, check, run
+  **[Writing a scenario](https://github.com/leifmarkthaler/planspiel/blob/main/docs/tutorial-scenarios.md)** - build, check, run
   in Gleitzeit, inspect.
-- **Validation** ([docs/validation](docs/validation/README.md)): a Monte
+- **Validation** ([docs/validation](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/README.md)): a Monte
   Carlo benchmark of the paired statistics (bias, coverage, negative
   controls - `python -m planspiel.validation`), the causal reference
   through Gleitzeit, and an independent SimPy implementation of it built
@@ -54,6 +54,9 @@ is a placeholder - nothing it produces is clinical evidence.
 - Within one world an agent may switch between scripted policies, or keep
   one model; switching between a scripted and a model agent, or between two
   models, is refused before anything runs.
+- Branching switches a whole policy from decision k on (`A>B@k`); a
+  decision intervention - replacing one action while the original policy
+  continues - is not built yet.
 - Exact playback (E1) re-executes recorded actions - deterministic by
   construction. A branch equalling a fresh full rerun (E2) is expected only
   for deterministic agents; model agents at a non-zero temperature may
@@ -63,8 +66,9 @@ Inspired by the Clinical Environment Simulator concept of Luo et al. (Nature
 Medicine 2026, doi:10.1038/s41591-026-04252-6); an independent
 implementation.
 
-    pip install -e ".[test]"
-    pytest
+    pip install planspiel                 # or, for development: pip install -e ".[test]" and pytest
+
+Every command and option: [docs/cli.md](https://github.com/leifmarkthaler/planspiel/blob/main/docs/cli.md). Changes: [CHANGELOG.md](https://github.com/leifmarkthaler/planspiel/blob/main/CHANGELOG.md).
 
 ## Statistical methodology
 
@@ -84,7 +88,7 @@ Execution, lineage and provenance are recorded through Gleitzeit, making experim
 
 Computational reproducibility, statistical validity and causal validity are distinct properties. Conclusions remain conditional on the structural assumptions and parameterization of the simulated environment. Clinical applicability requires independent validation.
 
-See [Statistical Foundations](docs/statistical-foundations.md) for the underlying methodology, assumptions and limitations.
+See [Statistical Foundations](https://github.com/leifmarkthaler/planspiel/blob/main/docs/statistical-foundations.md) for the underlying methodology, assumptions and limitations.
 
 ## Interpretability and decision attribution
 
