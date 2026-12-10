@@ -781,6 +781,8 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
             except Exception:  # noqa: BLE001 - not verified: E6 fails for it
                 verified[wid] = None
     ev = evaluate(rows, pairs, engine, exp.branching is not None, isolation, verified)
+    environments = sorted({core.digest(s["record"]["engine"].get("environment")) for r in rows for s in r["steps"]
+                           if s["record"].get("engine", {}).get("environment")})
 
     summary = {"experiment": exp.name, "engine": engine_identity(),
                "scenario": {"module": engine.__name__, "name": engine.SCENARIO.get("name"),
@@ -792,7 +794,7 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
                                             exp.agents) if len(exp.agents) >= 2 else None,
                "gleitzeit_runs": sum(len(r["runs"]) for r in rows), "wall_total_s": wall_total,
                "checks": ev["checks"], "contention_events": competed, "efficiency": ev["efficiency"],
-               "model_agreement": ev["model_agreement"],
+               "model_agreement": ev["model_agreement"], "environments": environments,
                "runs": sorted(verified), "unverified_runs": sorted(w for w, ok in verified.items() if not ok)}
     with open(os.path.join(out, "runs.jsonl"), "w") as f:
         for r in rows:
@@ -851,6 +853,11 @@ def markdown(s: Dict) -> str:
              "| Check | status | n | passed | 95 % CI |", "|---|---|---|---|---|"]
     for c in s["checks"]:
         lines.append(f"| {c['check']} | {c.get('status', '')} | {c['n']} | {c['passed']} | {c['wilson95']} |")
+    envs = s.get("environments")
+    if envs is not None:
+        lines += ["", f"Execution environments in the records: {len(envs)}" +
+                  (" - MORE THAN ONE: the runs did not all run with the same interpreter, platform, dependencies "
+                   "or Gleitzeit source (replay is still checked by the engine's source digest)" if len(envs) > 1 else "")]
     lines += ["", f"Contention: {s['contention_events']} allocations of a shared resource with competing patients.",
               ""]
     lines += outcome_lines(s["outcomes"])

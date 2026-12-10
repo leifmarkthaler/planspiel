@@ -6,12 +6,20 @@ Which engine produced a record - from git, not from a hand-kept version number.
         "dirty":       uncommitted changes to tracked or untracked source files,
         "diff_hash":   SHA-256 of `git diff HEAD` plus untracked source files -
                        a dirty tree is still identifiable, never just "dirty",
-        "source_digest": SHA-256 over the installed package's files (sorted
-                       relative paths and their bytes) and the versions of its
-                       dependencies - the code that ran, wherever it came from
-                       (a checkout, a wheel, a container without git),
-        "dependencies": {name: version} of what the digest covers,
-        "python":      interpreter version, "platform": OS / machine,
+        "source_digest": SHA-256 over Planspiel's package files - source and
+                       resources (.py, .json, .yaml, ...; sorted relative paths
+                       and their bytes): the code a transition depends on,
+                       wherever it came from (a checkout, a wheel, a container
+                       without git). What same_engine compares.
+        "environment": where it ran - python, platform, dependency versions,
+                       and Gleitzeit's own source digest (a changed checkout
+                       with an unchanged version shows). Recorded and compared
+                       by same_environment; not a condition for replay: the
+                       kernel imports nothing from Gleitzeit (a test enforces
+                       it), so the environment cannot change a transition, and
+                       a verified replay on another platform stays allowed.
+        "python":      interpreter version, "platform": OS / machine (also in
+                       "environment"; kept for records from before it),
         "gleitzeit":   the Gleitzeit version where it is importable - and, when it
                        runs from a git checkout, its commit and whether that
                        checkout has uncommitted changes (a release number is
@@ -29,7 +37,7 @@ import subprocess
 from typing import Dict, Optional
 
 ROOT = os.path.dirname(os.path.abspath(__file__))     # inside the package's repository (git -C works from any subfolder)
-SOURCE = (".py", ".toml", ".cfg", ".ini", ".json", ".md")             # what counts for the diff hash
+SOURCE = (".py", ".toml", ".cfg", ".ini", ".json", ".md", ".yaml", ".yml")   # source and resources
 
 
 def _git(*args: str, root: str = ROOT) -> Optional[str]:
@@ -55,9 +63,10 @@ def dependencies() -> Dict[str, Optional[str]]:
 
 
 def source_digest(root: str = ROOT, deps: Optional[Dict] = None) -> str:
-    """SHA-256 over the package's source files under `root` (sorted relative
-    paths, each path and its bytes) and the dependency versions - independent
-    of git, so a wheel or a container image is identified by what it holds."""
+    """SHA-256 over the source and resource files under `root` (sorted relative
+    paths, each path and its bytes) - independent of git, so a wheel or a
+    container image is identified by what it holds. `deps`: versions to mix in
+    (none by default)."""
     h = hashlib.sha256()
     files = []
     for folder, dirs, names in os.walk(root):
@@ -67,16 +76,30 @@ def source_digest(root: str = ROOT, deps: Optional[Dict] = None) -> str:
         rel = os.path.relpath(path, root).replace(os.sep, "/")
         with open(path, "rb") as f:
             h.update(rel.encode() + b"\0" + f.read() + b"\0")
-    h.update(repr(sorted((deps if deps is not None else dependencies()).items())).encode())
+    if deps:
+        h.update(repr(sorted(deps.items())).encode())
     return "sha256:" + h.hexdigest()
 
 
-@functools.lru_cache(maxsize=1)
+def untracked_sources(root: str = ROOT) -> list:
+    """Untracked source files under `root`, as paths relative to it (git
+    prints them relative to the directory it runs in - `-C root`)."""
+    return [p for p in (_git("ls-files", "--others", "--exclude-standard", root=root) or "").splitlines()
+            if p.endswith(SOURCE)]
+
+
 def engine_identity() -> Dict:
+    """The identity of this process's engine - a copy: changing it changes
+    nothing for the next caller."""
+    import copy
+    return copy.deepcopy(_engine_identity())
+
+
+@functools.lru_cache(maxsize=1)
+def _engine_identity() -> Dict:
     commit = (_git("rev-parse", "HEAD") or "").strip() or None
     diff = _git("diff", "HEAD", "--binary") or ""
-    untracked = [p for p in (_git("ls-files", "--others", "--exclude-standard") or "").splitlines()
-                 if p.endswith(SOURCE)]
+    untracked = untracked_sources(ROOT)
     h = hashlib.sha256(diff.encode())
     for path in sorted(untracked):
         h.update(path.encode())
@@ -92,12 +115,14 @@ def engine_identity() -> Dict:
         if top and "site-packages" not in where:          # a checkout, not an installed wheel
             gz["commit"] = (_git("rev-parse", "HEAD", root=where) or "").strip() or None
             gz["dirty"] = bool((_git("status", "--porcelain", "--untracked-files=no", root=where) or "").strip())
+        gz["source_digest"] = source_digest(where)
     except Exception:
         pass
     deps = dependencies()
     return {
-        "source_digest": source_digest(ROOT, deps),
-        "dependencies": deps,
+        "source_digest": source_digest(ROOT),
+        "environment": {"python": platform.python_version(), "platform": f"{platform.system()} {platform.machine()}",
+                        "dependencies": deps, "gleitzeit_source_digest": gz.get("source_digest")},
         "commit": commit,
         "dirty": dirty,
         "diff_hash": "sha256:" + h.hexdigest() if dirty else None,
@@ -105,6 +130,13 @@ def engine_identity() -> Dict:
         "platform": f"{platform.system()} {platform.machine()}",
         "gleitzeit": gz,
     }
+
+
+def same_environment(a: Dict, b: Dict) -> bool:
+    """Ran in the same environment (interpreter, platform, dependency versions,
+    Gleitzeit's source) - False when either did not record one."""
+    ea, eb = (a or {}).get("environment"), (b or {}).get("environment")
+    return bool(ea) and ea == eb
 
 
 def same_engine(a: Dict, b: Dict) -> bool:

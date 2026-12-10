@@ -379,3 +379,14 @@ def test_the_summary_names_the_engine_by_its_digest():
                "wall_total_s": 0, "checks": [], "contention_events": 0, "outcomes": [], "efficiency": [],
                "runs": [], "unverified_runs": []}
     assert "Engine sha256:abc - commit unknown (no git)" in markdown(summary)
+
+
+def test_more_than_one_execution_environment_is_flagged():
+    from planspiel.experiment import markdown
+    base = {"experiment": "t", "engine": {"source_digest": "sha256:a", "commit": "c", "dirty": False,
+                                          "gleitzeit": {"version": "v"}},
+            "scenario": {"name": "s", "version": 1, "module": "m"}, "worlds": 0, "gleitzeit_runs": 0,
+            "wall_total_s": 0, "checks": [], "contention_events": 0, "outcomes": [], "efficiency": [],
+            "runs": [], "unverified_runs": []}
+    assert "environments in the records: 1\n" in markdown({**base, "environments": ["e1"]})
+    assert "MORE THAN ONE" in markdown({**base, "environments": ["e1", "e2"]})

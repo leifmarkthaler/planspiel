@@ -5,6 +5,8 @@ import copy
 import json
 import time
 
+import os
+
 import pytest
 
 from planspiel import core
@@ -210,6 +212,56 @@ def test_the_source_digest_identifies_the_code_wherever_it_lies(tmp_path):
     assert identity.source_digest(str(copy)) != here
     assert identity.source_digest(identity.ROOT, {"gleitzeit": "0.0.0"}) != here     # another dependency version
     assert identity.engine_identity()["source_digest"] == here
+
+
+def test_resources_count_and_the_environment_records_gleitzeit_itself(tmp_path):
+    """A changed YAML resource changes the source digest; changed Gleitzeit
+    code with an unchanged version changes the environment, not the engine."""
+    import shutil
+    import gleitzeit
+    from planspiel import identity
+    copy = tmp_path / "planspiel"
+    shutil.copytree(identity.ROOT, copy, ignore=shutil.ignore_patterns("__pycache__"))
+    before = identity.source_digest(str(copy))
+    (copy / "regions" / "extra.yaml").write_text("a: 1\n")
+    assert identity.source_digest(str(copy)) != before
+    gz = tmp_path / "gleitzeit"
+    shutil.copytree(os.path.dirname(gleitzeit.__file__), gz, ignore=shutil.ignore_patterns("__pycache__"))
+    same_version = identity.source_digest(str(gz))
+    (gz / "__init__.py").write_text((gz / "__init__.py").read_text() + "\n# patched\n")
+    assert identity.source_digest(str(gz)) != same_version
+    me = identity.engine_identity()
+    assert me["environment"]["gleitzeit_source_digest"] == identity.source_digest(os.path.dirname(gleitzeit.__file__))
+    assert me["environment"]["dependencies"]["gleitzeit"] == gleitzeit.__version__
+
+
+def test_the_returned_identity_is_a_copy():
+    from planspiel import identity
+    me = identity.engine_identity()
+    me["source_digest"], me["environment"]["python"] = "changed", "changed"
+    again = identity.engine_identity()
+    assert again["source_digest"] != "changed" and again["environment"]["python"] != "changed"
+
+
+def test_untracked_sources_are_relative_to_the_package_directory(tmp_path):
+    import subprocess
+    from planspiel import identity
+    repo = tmp_path / "repo"
+    pkg = repo / "src" / "pkg"
+    pkg.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (pkg / "new.py").write_text("x = 1\n")
+    (repo / "outside.py").write_text("y = 2\n")
+    found = identity.untracked_sources(str(pkg))
+    assert found == ["new.py"] and (pkg / found[0]).exists()
+
+
+def test_the_same_environment():
+    from planspiel.identity import same_environment
+    env = {"python": "3.12", "platform": "Linux x86_64", "dependencies": {}, "gleitzeit_source_digest": "sha256:g"}
+    assert same_environment({"environment": env}, {"environment": dict(env)})
+    assert not same_environment({"environment": env}, {"environment": {**env, "gleitzeit_source_digest": "sha256:h"}})
+    assert not same_environment({}, {})
 
 
 def test_the_same_engine_needs_evidence():
