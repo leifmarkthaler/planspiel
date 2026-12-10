@@ -122,7 +122,12 @@ cores for the final run, ~5 minutes for the pilot - recalculated after the pilot
 
 ### Amendments
 
-(none yet)
+**Amendment 1 - 2026-12-11, before the pilot (no data generated yet).** The full data of a repetition
+are generated once per DGM, effect and S - `random.Random("<namespace>|<dgm>-<effect>-S<S>|data|<rep>")`
+- and shared by the control and all six mechanisms at both rates; the masking draws from its own stream
+`"<namespace>|<setting>|mask|<rep>"`. So mechanisms are compared on identical data (as ADEMP 1 compared
+methods), and the realized full-data sample estimand is the same across them. The text above said
+"<setting>|data|<rep>", which would have generated different data per mechanism.
 
 ## Modules B-D - proposed, not approved
 

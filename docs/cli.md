@@ -111,7 +111,8 @@ statistics. Exits 1 when a setting undercovers or a negative control is not dete
 |---|---|
 | `--setting NAME` | only this setting, repeatable (default: all) |
 | `--ademp` | the extended benchmark of [ademp.md](validation/ademp.md) instead |
-| `--phase pilot\|final` | ADEMP: the data namespace - pilot and final never share data (default `final`) |
+| `--ademp2a` | ADEMP 2 module A - informative missingness ([ademp2.md](validation/ademp2.md)) |
+| `--phase pilot\|final` | ADEMP: the data namespace - pilot and final never share data (default `final`; module A uses `pilot2a` / `final2a`) |
 | `--reps N` | repetitions (default 5,000) |
 | `--bootstrap N` | resamples per interval (default 2,000) |
 | `--alpha A` | 1 - the confidence level (default 0.05) |
