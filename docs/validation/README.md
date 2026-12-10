@@ -1,7 +1,8 @@
 # Validation of Planspiel's statistics and counterfactual runs
 
 Mathematical verification - no clinical claim, no patient data. Which random variables stay aligned
-across policies, per scenario: [random-streams.md](../random-streams.md). Three layers, each where it belongs:
+across policies, per scenario: [random-streams.md](../random-streams.md). The planned extension of the
+statistics benchmark: [ademp.md](ademp.md). Three layers, each where it belongs:
 
 | Layer | What | Where it runs |
 |---|---|---|
@@ -78,3 +79,26 @@ each run's checks.json and in every transition record. Summaries, unedited:
 Results identical to c0918fb (the scenario is deterministic): every check passed for 350 runs, E7
 350/350, E1 now with a meaningful engine check 350/350; effects -0.142 [-0.180, -0.108] and -0.092
 [-0.122, -0.064]; the negative control fails E7 for 20 of 20 worlds and exits 1.
+
+## An independent implementation - SimPy
+
+`independent/causal_reference_simpy.py` implements the causal reference in SimPy 4.1.2 from its
+written specification ([causal-reference-spec.md](causal-reference-spec.md)) - no Planspiel code; a
+test enforces that it imports only the standard library and SimPy. Three implementations of one model:
+
+| Comparison | Where | Result |
+|---|---|---|
+| SimPy discrete-event simulation = the specification's closed form | `python independent/causal_reference_simpy.py --seeds 1000` | 5,000 / 5,000 worlds (1,000 seeds x 5 agents incl. two switches) |
+| Planspiel through Gleitzeit = closed form (E7) | the Gleitzeit runs above | 350 / 350 |
+| Planspiel kernel = SimPy, patient by patient | `tests/test_independent_comparator.py` (CI) | 500 worlds (100 seeds x 5 agents) |
+| keyed uniform: SimPy's = `core.keyed` | same test | equal |
+
+Negative control in the independent implementation (its own sequential generator): every world
+differs from the closed form (5,000 / 5,000) and the baseline shifts between policies in 996 of 1,000
+seeds - the defect is a property of the coupling, not of Planspiel's code.
+
+**What common random numbers buy** (separate from checkpoint efficiency - a computational question
+for Gleitzeit): the risk difference treat_all - treat_none from 30 seeds x 10 patients, estimated 2,000
+times on the same seeds for both policies (matched) or on separate seeds (independent): both unbiased
+(-0.1494, -0.1493; true -0.15); empirical SD 0.0203 matched vs 0.0338 independent - a variance ratio
+of 2.77. Raw: `simpy-comparator.json`.

@@ -1,0 +1,25 @@
+{
+ "agreement": {
+  "worlds": 5000,
+  "simpy_equals_closed_form": 5000,
+  "sequential_differs_from_closed_form": 5000,
+  "sequential_baseline_shifts_between_policies": 996,
+  "seeds": 1000
+ },
+ "efficiency": {
+  "seeds_per_estimate": 30,
+  "replications": 2000,
+  "patients": 10,
+  "true": -0.15,
+  "matched": {
+   "mean": -0.14938666666666667,
+   "sd": 0.020281533562212472
+  },
+  "independent": {
+   "mean": -0.149285,
+   "sd": 0.03376286366266306
+  },
+  "variance_ratio_independent_over_matched": 2.771258058722218
+ },
+ "simpy": "4.1.2"
+}

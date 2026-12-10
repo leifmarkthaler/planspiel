@@ -24,8 +24,9 @@ is a placeholder - nothing it produces is clinical evidence.
   in Gleitzeit, inspect.
 - **Validation** ([docs/validation](docs/validation/README.md)): a Monte
   Carlo benchmark of the paired statistics (bias, coverage, negative
-  controls - `python -m planspiel.validation`) and the causal reference
-  through Gleitzeit.
+  controls - `python -m planspiel.validation`), the causal reference
+  through Gleitzeit, and an independent SimPy implementation of it built
+  from its written specification (`independent/`).
 <img src="https://raw.githubusercontent.com/leifmarkthaler/planspiel/main/docs/images/spondylodiscitis-timeline.svg" alt="One synthetic patient of the spondylodiscitis scenario under three policies: MRI at once - decompressed at 8.8 h; MRI after 12 h - decompressed at 16.8 h; no MRI - neurological deterioration at 63 and 66 h, not decompressed" width="100%">
 
 *One synthetic patient (seed 7), three scripted policies - regenerate with
