@@ -311,10 +311,14 @@ def bounds(rows: List[Dict], engine, agent: str, reference: str, metric: str) ->
     complete world of either agent (a patient whose world was lost under one
     agent has the other agent's value; a missing value under one agent is 0 or
     1). Worlds lost under both agents have an unknown number of patients: they
-    are counted, not bounded. Complete-case estimates lie within the bounds
-    only if those worlds are ignorable - the bounds show how much the missing
-    could move the comparison, not a correction."""
+    are counted, not bounded. The bounds concern every patient seen; the
+    complete-case estimate concerns the patients observed under both - a
+    different population, so it need not lie within them. They show how much
+    the missing could move the comparison, not a correction."""
     a, b = _by_patient(rows, engine, agent, metric), _by_patient(rows, engine, reference, metric)
+    bad = sorted({v for v in list(a.values()) + list(b.values()) if v is not None and v not in (0.0, 1.0)})
+    if bad:
+        raise ValueError(f"{metric}: bounds need 0/1 values, got {bad[:5]}")
     lo = hi = 0.0
     missing = 0
     keys = set(a) | set(b)
@@ -386,6 +390,11 @@ def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, al
     if m["kind"] == "time":
         out["conditional"] = "among patients who reached it under both agents - not the overall policy effect"
         out["reached"] = {agent: out["n"] + out["only_agent"], reference: out["n"] + out["only_reference"]}
+    # bounds before anything else: with no complete pair they are all there is
+    if m["kind"] == "flag" and estimand == "patient_weighted":
+        b = bounds(rows, engine, agent, reference, metric)
+        if b["missing_values"] or b["worlds_unknown_size"]:
+            out["bounds"] = b
     if not both:
         return {**out, "difference": None, "ci": None, "favours": None, "seeds": 0, "few_seeds": True}
     by_seed: Dict = {}
@@ -406,10 +415,6 @@ def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, al
                reference_mean=estimate(clusters_of({s: [b for _, b in v] for s, v in by_seed.items()}), estimand))
     if minimal_difference:
         out["sizing"] = sizing(diffs, estimand, minimal_difference, alpha, power)
-    if m["kind"] == "flag" and estimand == "patient_weighted":
-        b = bounds(rows, engine, agent, reference, metric)
-        if b["missing_values"] or b["worlds_unknown_size"]:
-            out["bounds"] = b
     return out
 
 

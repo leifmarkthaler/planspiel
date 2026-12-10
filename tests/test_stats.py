@@ -363,3 +363,36 @@ def test_bca_shifts_with_skew():
     pct = [stats.quantile(dist, 0.025), stats.quantile(dist, 0.975)]
     bca = stats.bca_interval(clusters, dist=dist)
     assert bca[0] >= pct[0] and bca[1] > pct[1]
+
+
+# ---------------------------------------------------------------- review of bb425dd: bounds without pairs
+
+def test_bounds_are_reported_when_no_complete_pair_remains():
+    """Every world of A lost: no pair, no estimate - the bounds are all there is."""
+    e = flag_engine()
+    a = {0: {"p1": {"f": 1.0}}, 1: {"p1": {"f": 0.0}}}
+    b = {0: {"p1": {"f": 0.0}}, 1: {"p1": {"f": 1.0}}}
+    rows = fake_rows({"A": a, "B": b}, ok={("A", 0): False, ("A", 1): False})
+    c = stats.paired(rows, e, "A", "B", "f")
+    assert c["difference"] is None and c["ci"] is None
+    assert c["bounds"]["subjects"] == 2 and c["bounds"]["missing_values"] == 2
+    assert (c["bounds"]["lower"], c["bounds"]["upper"]) == (-0.5, 0.5)       # (0-0)+(-1)..., B known: 0 and 1
+
+
+def test_bounds_with_disjoint_complete_worlds_and_with_no_subject():
+    e = flag_engine()
+    a = {0: {"p1": {"f": 1.0}}, 1: {"p1": {"f": 1.0}}}
+    b = {0: {"p1": {"f": 0.0}}, 1: {"p1": {"f": 0.0}}}
+    disjoint = fake_rows({"A": a, "B": b}, ok={("A", 1): False, ("B", 0): False})
+    c = stats.paired(disjoint, e, "A", "B", "f")
+    assert c["n"] == 0 and c["bounds"]["subjects"] == 2 and c["bounds"]["missing_values"] == 2
+    nobody = fake_rows({"A": a, "B": b}, ok={(x, s): False for x in "AB" for s in (0, 1)})
+    c = stats.paired(nobody, e, "A", "B", "f")
+    assert c["bounds"]["subjects"] == 0 and c["bounds"]["lower"] is None and c["bounds"]["worlds_unknown_size"] == 2
+
+
+def test_bounds_refuse_non_binary_values():
+    e = flag_engine()
+    rows = fake_rows({"A": {0: {"p1": {"f": 0.5}}}, "B": {0: {"p1": {"f": None}}}})
+    with pytest.raises(ValueError, match="0/1"):
+        stats.bounds(rows, e, "A", "B", "f")
