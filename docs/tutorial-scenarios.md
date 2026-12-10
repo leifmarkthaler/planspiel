@@ -503,6 +503,8 @@ METRICS = {  # every field of outcome(), with its meaning
 }
 
 def invariants(final): ...     # optional: [problem] - what must hold in every finished world
+def invariants_always(state): ...  # optional: [problem] - what must hold in every state
+                                 #   (checked at the start and after every decision)
 def redundant(world): ...      # optional: True for a combination that repeats another
 def timeline(state, pid): ...  # optional: what happened to a patient, for pages and images
 ```

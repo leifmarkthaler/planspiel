@@ -303,8 +303,22 @@ def test_an_invariant_broken_on_the_way_is_found(monkeypatch):
     row = {"id": "w", "start": start, "steps": steps}
     assert invariants_check(row, engine) is None
     broken_at = steps[1]["state"]["clock"]
-    monkeypatch.setattr(engine, "invariants", lambda s: ["double booking"] if s["clock"] == broken_at else [])
+    monkeypatch.setattr(engine, "invariants_always", lambda s: ["double booking"] if s["clock"] == broken_at else [])
     assert invariants_check(row, engine) == f"w after decision {steps[1]['record']['decision']}: double booking"
+
+
+def test_a_terminal_rule_is_checked_on_the_finished_world_only(monkeypatch):
+    """invariants(final) is the contract's terminal rule: e.g. 'every patient
+    has a disposition' - false on the way, true at the end."""
+    from planspiel.experiment import invariants_check
+    start = engine.initial_state(5)
+    steps = Runner._steps(simulate(start, "mri_now", 50))
+    row = {"id": "w", "start": start, "steps": steps}
+    monkeypatch.setattr(engine, "invariants_always", lambda s: [])
+    monkeypatch.setattr(engine, "invariants", lambda s: [] if s["done"] else ["no disposition yet"])
+    assert invariants_check(row, engine) is None
+    monkeypatch.setattr(engine, "invariants", lambda s: ["no disposition"])
+    assert invariants_check(row, engine) == "w at the end: no disposition"
 
 
 def test_outcome_intervals_resample_seeds_not_patients():
@@ -316,3 +330,42 @@ def test_outcome_intervals_resample_seeds_not_patients():
     w_lo, w_hi = wilson(30, 60)
     assert hi - lo > 2 * (w_hi - w_lo)
     assert seed_interval([(1.0, 0)] * 10) is None              # one seed: no interval
+
+
+class FailingLaterRunner(FakeRunner):
+    """The first run succeeds; the second continuation raises."""
+    async def _submit(self, fn, *args):
+        if fn is self.encounter_from and sum(1 for f in self.submitted if f is self.encounter_from) >= 1:
+            self.submitted.append(fn)
+            raise TimeoutError("API timed out")
+        return await super()._submit(fn, *args)
+
+
+def test_an_error_after_successful_runs_keeps_them():
+    exp = experiment(max_moments=2)
+    r = FailingLaterRunner(exp)
+    row = asyncio.run(r.guarded(r.world(config(exp), "mri_now"), "w", config(exp), "mri_now", "original"))
+    assert not row["ok"] and row["incomplete"].startswith("error after decision 4 (continuation): TimeoutError")
+    assert len(row["runs"]) == 2 and row["moments"] == 4 and row["start"] is not None
+    from planspiel.experiment import playback_check
+    assert playback_check(row, engine) is None                  # what was recorded is still checked
+
+
+def test_model_agents_are_measured_not_checked_for_equality():
+    from planspiel.experiment import deterministic
+    assert deterministic("mri_now>no_mri@3") and deterministic({"a": "x", "b": "y>z@2"})
+    assert not deterministic("ollama:m>ollama:m@3") and not deterministic({"a": "x", "b": "ollama:m"})
+    o = _row("w")
+    br = _row("b", method="replay_branch", final="x", prefix_reused=True, executed_moments=3,
+              executed_agent_calls=3, agent_calls=3, wall_s=1.0, recorded_bytes=1)
+    full = _row("f", method="full_rerun", final="y", agent_calls=3, wall_s=1.0, recorded_bytes=1)
+    pair = {"original": o, "branch": br, "full": full, "k": 2, "alt": "no_mri", "depths": [0.2]}
+    ev = evaluate([], [{**pair, "deterministic": False}], engine, True, {}, {})
+    assert not [c for c in ev["checks"] if "fresh full run" in c["check"]]
+    assert ev["model_agreement"] == {"pairs": 1, "complete": 1, "branch_equals_full_rerun": 0,
+                                     "same_policy_equals_original": 0, "same_policy_pairs": 0}
+    reuse = next(c for c in ev["checks"] if "reused exactly" in c["check"])
+    assert reuse["status"] == "passed"                        # reuse stays a check for every agent
+    ev = evaluate([], [{**pair, "deterministic": True}], engine, True, {}, {})
+    same = next(c for c in ev["checks"] if "fresh full run" in c["check"])
+    assert same["status"] == "failed" and ev["model_agreement"] is None

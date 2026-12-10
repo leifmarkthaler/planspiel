@@ -195,6 +195,9 @@ def invariants(final: Dict) -> List[str]:
     return resources.problems(final["resources"]["doctors"], what="doctor")
 
 
+invariants_always = invariants        # its resource rules hold in every state, not only at the end
+
+
 def timeline(state: Dict, pid: str) -> List[Dict]:
     p, out = state["patients"][pid], []
     if p["arrived"] is not None:

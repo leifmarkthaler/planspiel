@@ -30,8 +30,12 @@ reaches max_moments). The experiments:
   E2 branch vs. full rerun per original, depth k, alternative B: the branch is a Gleitzeit
                            replay of the original with the agent "A>B@k" - it must share
                            decisions 1..k with the original, Gleitzeit must have reused
-                           them, and it must end where a fresh full run of "A>B@k" ends;
-                           with B = A it must end in the original's state
+                           them; with scripted agents only (deterministic) it must end
+                           where a fresh full run of "A>B@k" ends, and with B = A in the
+                           original's state. With a model agent a fresh run may
+                           legitimately differ (sampling; temperature 0 is no proof of
+                           a provider's determinism): how often they agree is
+                           measured and reported, not checked
   E3 isolation             the original's records and verified history are the
                            same before and after its branches
   E4 efficiency            per method (full rerun, replay branch, playback): wall
@@ -39,10 +43,11 @@ reaches max_moments). The experiments:
                            replay's reused ones not counted), the simulation's
                            serialized records and states (not Gleitzeit's storage);
                            complete pairs only
-  E5 invariants            every run: the scenario's invariants(final) hold (spondylo-
-                           discitis: never more scans than scanners at a time, a
-                           scanner's slots a full slot apart); how often patients
-                           really competed for a resource
+  E5 invariants            every run: the scenario's invariants_always(state) hold at
+                           the start and after every decision, its invariants(final)
+                           on the finished world (spondylodiscitis: never more scans
+                           than scanners at a time, a scanner's slots a full slot
+                           apart); how often patients really competed for a resource
   E6 Gleitzeit verifies    every run: Gleitzeit's history against its seal (the
                            runs are Gleitzeit's records - archived, exportable as
                            PROV / RO-Crate by Gleitzeit)
@@ -312,9 +317,13 @@ class Runner:
                 return runs, steps, sum(walls), None
             if len(runs) >= e.max_runs:
                 return runs, steps, sum(walls), f"the world did not end within {len(runs)} runs (max_runs)"
-            run, wall = await self._submit(self.encounter_from, state, agent, run.workflow_id,
-                                           state["decisions"], core.digest(state), "continuation", e.options,
-                                           e.max_moments, e.scenario)
+            try:
+                run, wall = await self._submit(self.encounter_from, state, agent, run.workflow_id,
+                                               state["decisions"], core.digest(state), "continuation", e.options,
+                                               e.max_moments, e.scenario)
+            except Exception as exc:  # noqa: BLE001 - the runs so far are kept; the world is incomplete
+                return runs, steps, sum(walls), \
+                    f"error after decision {state['decisions']} (continuation): {type(exc).__name__}: {exc}"
             runs.append(run)
             walls.append(wall)
             new = self._steps(run)
@@ -464,19 +473,26 @@ def final_state(row: Dict) -> Optional[Dict]:
 
 
 def invariants_check(row: Dict, engine: ModuleType) -> Optional[str]:
-    """E5 - the scenario's invariants on every state of the world: the start,
-    after each step, the end (a rule broken on the way and repaired by the end
-    is still broken)."""
+    """E5 - the scenario's rules: invariants_always(state) at the start and
+    after every decision (the states a run records - events within one step
+    are not visited one by one), invariants(final) on the finished world only
+    (a terminal rule is never applied on the way)."""
     final = final_state(row)
     if final is None:
         return f"{row['id']}: no state - not checked"
-    rule = getattr(engine, "invariants", lambda state: [])
-    states = [("start", row["start"])] + [(f"after decision {s['record']['decision']}", s["state"])
-                                         for s in row["steps"]]
-    for where, state in states:
-        problems = rule(state)
+    always = getattr(engine, "invariants_always", None)
+    if always is not None:
+        states = [("start", row["start"])] + [(f"after decision {s['record']['decision']}", s["state"])
+                                             for s in row["steps"]]
+        for where, state in states:
+            problems = always(state)
+            if problems:
+                return f"{row['id']} {where}: {'; '.join(problems)}"
+    terminal = getattr(engine, "invariants", None)
+    if terminal is not None and terminal is not always and final.get("done"):
+        problems = terminal(final)
         if problems:
-            return f"{row['id']} {where}: {'; '.join(problems)}"
+            return f"{row['id']} at the end: {'; '.join(problems)}"
     return None
 
 
@@ -504,7 +520,7 @@ def outcomes(rows: List[Dict], engine: ModuleType) -> List[Dict]:
             values = [v for v, _ in got]
             row = {"agent": agent, "metric": field, "kind": m["kind"], "unit": m.get("unit"),
                    "better": m.get("better"), "safety": bool(m.get("safety")), "patients": len(outs),
-                   "seeds": len(seeds[agent]), "n": len(values)}
+                   "seeds": len({sd for _, sd in got}), "n": len(values)}
             if m["kind"] in ("flag", "truth") and all(isinstance(v, bool) for v in values):
                 row.update(true=sum(values), rate=round(sum(values) / len(values), 4) if values else None,
                            ci95_seeds=seed_interval([(float(v), s) for v, s in got]),
@@ -517,6 +533,9 @@ def outcomes(rows: List[Dict], engine: ModuleType) -> List[Dict]:
                            min=min(values, default=None), max=max(values, default=None))
             table.append(row)
     return table
+
+
+FEW_SEEDS = 10      # fewer contributing seeds: an interval is reported, marked as weak
 
 
 def seed_interval(values: List, reps: int = 2000, alpha: float = 0.05) -> Optional[List[float]]:
@@ -584,6 +603,16 @@ def branch_jobs(originals: List[Dict], b: Optional["Branching"]) -> List[Dict]:
     return jobs
 
 
+def deterministic(agent) -> bool:
+    """Every agent of the spec (or cast) is a scripted policy - a fresh run
+    must then repeat the world exactly. A model agent (ollama:...) is not
+    assumed deterministic, whatever its settings."""
+    specs = list(agent.values()) if isinstance(agent, dict) else [agent]
+    return not any(part.startswith("ollama:") for spec in specs
+                   for part in [spec.split(">", 1)[0]] + ([spec.split(">", 1)[1].rpartition("@")[0]]
+                                                          if ">" in spec else []))
+
+
 def _ratio(a, b) -> Optional[float]:
     return a / b if a is not None and b else None
 
@@ -608,20 +637,26 @@ def evaluate(rows: List[Dict], pairs: List[Dict], engine: ModuleType, branching:
     def compared(p, ok):
         return incomplete(p) or ok(p)
 
+    exact = [p for p in pairs if p.get("deterministic", True)]
+    sampled = [p for p in pairs if not p.get("deterministic", True)]
+
     checks = [
         check("runs completed (world ended, every Gleitzeit run succeeded)",
               [None if r["ok"] else f"{r['id']}: {r.get('incomplete') or r['statuses']}" for r in rows]),
         check("E1 exact playback", [playback_check(r, engine) for r in rows]),
     ]
     if branching:
+        if exact or not sampled:     # model agents only: measured below, not checked
+            checks += [
+                check("E2 replay branch = fresh full run (same final state; deterministic agents)",
+                      [compared(p, lambda p: None if p["branch"]["final_hash"] == p["full"]["final_hash"] else
+                                f"{p['branch']['id']}: the replay and a fresh run differ") for p in exact]),
+                check("E2 same policy converges (branch = original; deterministic agents)",
+                      [compared(p, lambda p: None if p["branch"]["final_hash"] == p["original"]["final_hash"] else
+                                f"{p['branch']['id']}: differs from the original")
+                       for p in exact if p["alt"] == p["original"]["agent"]]),
+            ]
         checks += [
-            check("E2 replay branch = fresh full run (same final state)",
-                  [compared(p, lambda p: None if p["branch"]["final_hash"] == p["full"]["final_hash"] else
-                            f"{p['branch']['id']}: the replay and a fresh run differ") for p in pairs]),
-            check("E2 same policy converges (branch = original)",
-                  [compared(p, lambda p: None if p["branch"]["final_hash"] == p["original"]["final_hash"] else
-                            f"{p['branch']['id']}: differs from the original")
-                   for p in pairs if p["alt"] == p["original"]["agent"]]),
             check("E2 the branch shares decisions 1..k with the original",
                   [None if len(p["branch"]["steps"]) >= p["k"] and
                    [s["record"]["resulting_state_hash"] for s in p["branch"]["steps"][:p["k"]]]
@@ -661,7 +696,18 @@ def evaluate(rows: List[Dict], pairs: List[Dict], engine: ModuleType, branching:
             "playback": {"wall_s": _mean([p["full"].get("playback_s") for p in sel]),
                          "moments": _mean([p["full"]["moments"] for p in sel]), "agent_calls": 0},
         })
-    return {"checks": checks, "efficiency": efficiency}
+    # model agents: agreement of a replay branch with a fresh run - a measurement
+    agreement = None
+    if sampled:
+        done = [p for p in sampled if not incomplete(p)]
+        same = sum(1 for p in done if p["branch"]["final_hash"] == p["full"]["final_hash"])
+        conv = [p for p in done if p["alt"] == p["original"]["agent"]]
+        agreement = {"pairs": len(sampled), "complete": len(done),
+                     "branch_equals_full_rerun": same,
+                     "same_policy_equals_original": sum(1 for p in conv
+                                                        if p["branch"]["final_hash"] == p["original"]["final_hash"]),
+                     "same_policy_pairs": len(conv)}
+    return {"checks": checks, "efficiency": efficiency, "model_agreement": agreement}
 
 
 # ---------------------------------------------------------------- an experiment
@@ -697,7 +743,8 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     pairs = []
     for j, (br, full) in zip(jobs, results):
         br["requested_depths"] = full["requested_depths"] = j["depths"]
-        pairs.append({**j, "branch": br, "full": full})
+        spec = exp.cast_of(f"{j['original']['agent']}>{j['alt']}@{j['k']}")
+        pairs.append({**j, "branch": br, "full": full, "deterministic": deterministic(spec)})
     after = {i: await snapshot(o["runs"][0]) for i, o in to_branch.items()}
     isolation = {i: (f"{i}: could not be read - {after[i][0].get('error') or before[i][0].get('error')}"
                      if after[i][1] is None or before[i][1] is None
@@ -728,6 +775,7 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
                                             exp.agents) if len(exp.agents) >= 2 else None,
                "gleitzeit_runs": sum(len(r["runs"]) for r in rows), "wall_total_s": wall_total,
                "checks": ev["checks"], "contention_events": competed, "efficiency": ev["efficiency"],
+               "model_agreement": ev["model_agreement"],
                "runs": sorted(verified), "unverified_runs": sorted(w for w, ok in verified.items() if not ok)}
     with open(os.path.join(out, "runs.jsonl"), "w") as f:
         for r in rows:
@@ -754,8 +802,10 @@ def outcome_lines(table: List[Dict]) -> List[str]:
     if not table:
         return []
     lines = ["Outcomes per agent (original worlds, every patient) - synthetic, no clinical evidence.",
-             "95 % intervals by bootstrap over seeds (the patients of one seed share a world, so whole",
-             "seeds are resampled); '-' with fewer than two seeds.", "",
+             "Estimand: the mean (a rate: the share) over patients - patient-weighted - among patients with a",
+             "value (n of all patients; a time never reached is missing, not zero). 95 % interval: bootstrap",
+             "over seeds (the patients of one seed share a world); 'seeds': the seeds contributing a value;",
+             f"'-' with fewer than two; marked (few seeds) below {FEW_SEEDS} - too few for robust inference.", "",
              "| Agent | Measure | Safety | Better | n | seeds | Value |", "|---|---|---|---|---|---|---|"]
     for t in table:
         unit = f" {t['unit']}" if t.get("unit") else ""
@@ -768,7 +818,8 @@ def outcome_lines(table: List[Dict]) -> List[str]:
                      if t["n"]
                      else "never reached")
         lines.append(f"| {t['agent']} | {t['metric']} | {'yes' if t['safety'] else ''} | {t['better'] or ''} | "
-                     f"{t['n']}/{t['patients']} | {t.get('seeds', '')} | {value} |")
+                     f"{t['n']}/{t['patients']} | {t.get('seeds', '')}"
+                     f"{' (few seeds)' if t.get('seeds') is not None and t['seeds'] < FEW_SEEDS else ''} | {value} |")
     return lines
 
 
@@ -807,6 +858,12 @@ def markdown(s: Dict) -> str:
     else:
         lines += ["", f"{len(s['runs'])} Gleitzeit runs - each verified by Gleitzeit (history against its seal); "
                   "Gleitzeit archives and exports them (PROV / RO-Crate)."]
+    a = s.get("model_agreement")
+    if a:
+        lines += ["", f"Model agents - measured, not checked: of {a['complete']} complete branch / full-rerun pairs "
+                  f"({a['pairs']} run), {a['branch_equals_full_rerun']} ended in the same state; same policy: "
+                  f"{a['same_policy_equals_original']} of {a['same_policy_pairs']} branches ended as the original. "
+                  "A model's fresh run may legitimately differ."]
     for c in s["checks"]:
         for x in c["failures"]:
             lines.append(f"- FAIL {c['check']}: {x}")

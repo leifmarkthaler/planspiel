@@ -42,6 +42,8 @@ For batch experiments (experiment.py) - the runner knows no clinic, only these:
                                                kind: time | grade | count | flag | category | truth | label
                                                better: "lower" | "higher" | None; safety: a harm measure
     invariants(final) -> [problem]             optional: what must hold in every finished world
+    invariants_always(state) -> [problem]      optional: what must hold in every state the world passes
+                                               (checked at the start and after every decision)
     redundant(world) -> bool                   optional: a combination that repeats another (left out)
     timeline(state, pid) -> [item]             optional: what happened to a patient, for pages and images
 

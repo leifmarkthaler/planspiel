@@ -81,6 +81,9 @@ def invariants(final: Dict) -> List[str]:
                               "scanner")
 
 
+invariants_always = invariants        # its resource rules hold in every state, not only at the end
+
+
 def timeline(state: Dict, pid: str) -> List[Dict]:
     p, out = state["patients"][pid], []
     for o in p["orders"]:
