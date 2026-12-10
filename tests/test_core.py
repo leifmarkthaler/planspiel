@@ -191,10 +191,38 @@ def test_every_record_names_the_engine_and_scenario():
 def test_playback_refuses_records_of_other_engine_code():
     import pytest
     start, final, records = world()
-    other = [dict(r, engine=dict(r["engine"], commit="0" * 40)) for r in records]
+    other = [dict(r, engine=dict(r["engine"], source_digest="sha256:" + "0" * 64)) for r in records]
     with pytest.raises(ValueError, match="made by engine"):
         core.playback(start, other, engine)
     assert core.digest(core.playback(start, other, engine, allow_other_engine=True)) == core.digest(final)
+
+
+def test_the_source_digest_identifies_the_code_wherever_it_lies(tmp_path):
+    """A copy of the package outside any git repository (as in a wheel or a
+    container) has the same digest; one changed byte gives another."""
+    import shutil
+    from planspiel import identity
+    here = identity.source_digest()
+    copy = tmp_path / "planspiel"
+    shutil.copytree(identity.ROOT, copy, ignore=shutil.ignore_patterns("__pycache__"))
+    assert identity.source_digest(str(copy)) == here
+    (copy / "core.py").write_text((copy / "core.py").read_text() + "\n# changed\n")
+    assert identity.source_digest(str(copy)) != here
+    assert identity.source_digest(identity.ROOT, {"gleitzeit": "0.0.0"}) != here     # another dependency version
+    assert identity.engine_identity()["source_digest"] == here
+
+
+def test_the_same_engine_needs_evidence():
+    from planspiel.identity import same_engine
+    d1, d2 = {"source_digest": "sha256:a"}, {"source_digest": "sha256:b"}
+    assert same_engine({**d1, "commit": "x"}, {**d1, "commit": "y"})            # the content decides
+    assert not same_engine({**d1, "commit": "x"}, {**d2, "commit": "x"})
+    # no digest and no commit on either side (a container without git, before the digest): never the same
+    assert not same_engine({"commit": None, "diff_hash": None}, {"commit": None, "diff_hash": None})
+    assert not same_engine(None, None)
+    # records from before the digest: commit and uncommitted changes, as before
+    assert same_engine({"commit": "c", "diff_hash": None}, {"commit": "c", "diff_hash": None})
+    assert not same_engine({"commit": "c", "diff_hash": "h"}, {"commit": "c", "diff_hash": None})
 
 
 # ---------------------------------------------------------------- P0.2 / P0.3

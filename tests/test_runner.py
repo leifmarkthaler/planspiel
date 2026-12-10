@@ -234,7 +234,7 @@ def test_playback_refuses_a_broken_chain_and_another_engine():
     other["steps"][1]["record"]["previous_state_hash"] = "sha256:0"
     assert "does not start where" in playback_check(other, engine)
     other = copy.deepcopy(row)
-    other["steps"][0]["record"]["engine"] = {**other["steps"][0]["record"]["engine"], "commit": "0" * 40}
+    other["steps"][0]["record"]["engine"] = {**other["steps"][0]["record"]["engine"], "source_digest": "sha256:" + "0" * 64}
     assert "made by engine" in playback_check(other, engine)
     other = copy.deepcopy(row)
     other["steps"][0]["state"]["clock"] += 1

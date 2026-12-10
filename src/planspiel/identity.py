@@ -6,6 +6,11 @@ Which engine produced a record - from git, not from a hand-kept version number.
         "dirty":       uncommitted changes to tracked or untracked source files,
         "diff_hash":   SHA-256 of `git diff HEAD` plus untracked source files -
                        a dirty tree is still identifiable, never just "dirty",
+        "source_digest": SHA-256 over the installed package's files (sorted
+                       relative paths and their bytes) and the versions of its
+                       dependencies - the code that ran, wherever it came from
+                       (a checkout, a wheel, a container without git),
+        "dependencies": {name: version} of what the digest covers,
         "python":      interpreter version, "platform": OS / machine,
         "gleitzeit":   the Gleitzeit version where it is importable - and, when it
                        runs from a git checkout, its commit and whether that
@@ -35,6 +40,37 @@ def _git(*args: str, root: str = ROOT) -> Optional[str]:
         return None
 
 
+DEPENDENCIES = ("gleitzeit", "pydantic", "PyYAML")
+
+
+def dependencies() -> Dict[str, Optional[str]]:
+    from importlib import metadata
+    out = {}
+    for name in DEPENDENCIES:
+        try:
+            out[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            out[name] = None
+    return out
+
+
+def source_digest(root: str = ROOT, deps: Optional[Dict] = None) -> str:
+    """SHA-256 over the package's source files under `root` (sorted relative
+    paths, each path and its bytes) and the dependency versions - independent
+    of git, so a wheel or a container image is identified by what it holds."""
+    h = hashlib.sha256()
+    files = []
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        files += [os.path.join(folder, n) for n in names if n.endswith(SOURCE)]
+    for path in sorted(files, key=lambda f: os.path.relpath(f, root).replace(os.sep, "/")):
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        with open(path, "rb") as f:
+            h.update(rel.encode() + b"\0" + f.read() + b"\0")
+    h.update(repr(sorted((deps if deps is not None else dependencies()).items())).encode())
+    return "sha256:" + h.hexdigest()
+
+
 @functools.lru_cache(maxsize=1)
 def engine_identity() -> Dict:
     commit = (_git("rev-parse", "HEAD") or "").strip() or None
@@ -58,7 +94,10 @@ def engine_identity() -> Dict:
             gz["dirty"] = bool((_git("status", "--porcelain", "--untracked-files=no", root=where) or "").strip())
     except Exception:
         pass
+    deps = dependencies()
     return {
+        "source_digest": source_digest(ROOT, deps),
+        "dependencies": deps,
         "commit": commit,
         "dirty": dirty,
         "diff_hash": "sha256:" + h.hexdigest() if dirty else None,
@@ -69,6 +108,13 @@ def engine_identity() -> Dict:
 
 
 def same_engine(a: Dict, b: Dict) -> bool:
-    """Same code: same commit and the same uncommitted changes (if any)."""
-    return (a or {}).get("commit") == (b or {}).get("commit") and \
-        (a or {}).get("diff_hash") == (b or {}).get("diff_hash")
+    """Same code. With a source digest on both sides: the same digest (the
+    package's files and dependency versions). Records from before the digest:
+    the same commit and the same uncommitted changes. Two identities with
+    neither a digest nor a commit are never the same engine - nothing says so."""
+    a, b = a or {}, b or {}
+    if a.get("source_digest") and b.get("source_digest"):
+        return a["source_digest"] == b["source_digest"]
+    if a.get("commit") is None or b.get("commit") is None:
+        return False
+    return a["commit"] == b["commit"] and a.get("diff_hash") == b.get("diff_hash")
