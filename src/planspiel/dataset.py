@@ -373,7 +373,7 @@ def export_to(folder: str, worlds: List[Dict], scenario: str, experiment_id: str
     return manifest
 
 
-@gz.task(timeout=7200)
+@gz.task(timeout=3600)          # Gleitzeit's maximum for one task - a larger export: several tasks (not built)
 def export_worlds(worlds, scenario, experiment_id, split, fmt, left_out):
     """The export as a task: its files go to the task's output folder -
     Gleitzeit stores them by content and records them with the run."""
@@ -432,6 +432,8 @@ if __name__ == "__main__":
         parts = [float(x) for x in args.split.split(",")]
         split = dict(zip(["train", "validation", "test"][:len(parts)], parts))
     run = export_dataset.run(worlds, exp.get("scenario", "spondylodiscitis"), exp["name"], split, args.format, left,
-                             timeout=7200)
-    print(json.dumps({"run": run.workflow_id, "status": run.status, "result": run.result}, indent=1, default=str))
+                             timeout=3600)
+    out = {"run": run.workflow_id, "status": run.status}
+    out.update({"result": run.result} if run.ok else {"errors": run.errors})
+    print(json.dumps(out, indent=1, default=str))
     sys.exit(0 if run.ok else 1)
