@@ -129,6 +129,19 @@ are generated once per DGM, effect and S - `random.Random("<namespace>|<dgm>-<ef
 methods), and the realized full-data sample estimand is the same across them. The text above said
 "<setting>|data|<rep>", which would have generated different data per mechanism.
 
+**Amendment 2 - 2026-12-11, after the pilot (7033050, 500 repetitions, 505 s), before the final run.**
+Decision 4 compared every mechanism with the absolute limit 0.05 + 3 MCSE. The pilot showed that the
+control without missing data already exceeds it in one setting - unequal clusters, seed-weighted, 30
+seeds: 10 % (ADEMP 1: 7.8 %; a known operating condition, already warned for) - and every mechanism in
+that setting inherited the flag although missingness did not cause it (MCAR 8.4-9.6 % against the
+control's 10 %). Decision 4 now: a mechanism class is named when, in a null setting, its false
+superiority exceeds the absolute limit **and** its own control (same DGM, effect, S and estimand) by
+more than 3 x sqrt(p_m(1 - p_m)/n + p_c(1 - p_c)/n); the controls above the limit are reported
+separately as the baseline. Decisions 1-3 and 5 unchanged. The pilot's other results did not prompt
+changes: sample containment 100 % wherever available; bias flags where theory expects them (MAR with an
+effect that differs by the observed group; MNAR; differential and informative mechanisms), none for
+MCAR. Runtime recalculated: ~85 minutes for the final run on 6 cores (the protocol estimated 45).
+
 ## Modules B-D - proposed, not approved
 
 Each needs its exact specification committed here first. Amendments already required by the review:

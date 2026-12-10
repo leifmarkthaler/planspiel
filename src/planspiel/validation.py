@@ -546,20 +546,35 @@ def run_ademp2a(reps: int = 5000, alpha: float = 0.05, bootstrap: int = 2000, wo
             }
             row["bias_flag"] = (row["bias"] is not None and row["bias_mcse"] is not None
                                 and abs(row["bias"]) > 4 * row["bias_mcse"] and abs(row["bias"]) > 0.01)
-            row["false_superiority_flag"] = spec["effect"] == "null" and row["favours"] > fs_limit
             rows.append(row)
     return {"phase": phase, "reps": reps, "bootstrap": bootstrap, "alpha": alpha, "false_superiority_limit": fs_limit,
-            "runtime_s": round(time.perf_counter() - t0, 1), "rows": rows, "decision": decide_2a(rows)}
+            "runtime_s": round(time.perf_counter() - t0, 1), "rows": rows, "decision": decide_2a(rows, fs_limit)}
 
 
-def decide_2a(rows: List[Dict]) -> Dict:
-    """The decisions fixed in ademp2.md, module A."""
+def decide_2a(rows: List[Dict], fs_limit: Optional[float] = None) -> Dict:
+    """The decisions fixed in ademp2.md, module A (decision 4 as amended: against
+    the absolute limit and the mechanism's own control)."""
     defects = [(r["setting"], r["bounds_sample_containment"]) for r in rows
                if r["bounds_sample_containment"] is not None and r["bounds_sample_containment"] < 1.0]
     bias = sorted({r["mechanism"] for r in rows if r["bias_flag"]})
-    fs = sorted({r["mechanism"] for r in rows if r["false_superiority_flag"]})
+    control = {(r["dgm"], r["effect"], r["seeds"], r["estimand"]): r for r in rows if r["mechanism"] == "none"}
+    fs, baseline = set(), []
+    for r in rows:
+        if r.get("effect") != "null" or fs_limit is None:
+            continue
+        c = control.get((r["dgm"], r["effect"], r["seeds"], r["estimand"]))
+        if r["mechanism"] == "none":
+            r["false_superiority_flag"] = False
+            if r["favours"] > fs_limit:
+                baseline.append((r["setting"], r["estimand"], r["favours"]))
+            continue
+        margin = 3 * math.sqrt(r["favours"] * (1 - r["favours"]) / r["reps"]
+                               + (c["favours"] * (1 - c["favours"]) / c["reps"] if c else 0))
+        r["false_superiority_flag"] = r["favours"] > fs_limit and (c is None or r["favours"] - c["favours"] > margin)
+        if r["false_superiority_flag"]:
+            fs.add(r["mechanism"])
     return {"sample_containment_defects": defects, "bias_warning_mechanisms": bias,
-            "false_superiority_warning_mechanisms": fs,
+            "false_superiority_warning_mechanisms": sorted(fs), "baseline_false_superiority": baseline,
             "verdict": ("DEFECT: bounds failed to contain the sample estimand" if defects else
                         "bounds contained the sample estimand wherever available")}
 
@@ -582,8 +597,10 @@ def ademp2a_report(res: Dict) -> str:
     lines += ["", f"Decision 1 (sample containment): {d['verdict']}.",
               f"Decision 3 (bias > 4 MCSE and > 0.01) - mechanism classes to name in the warnings: "
               f"{', '.join(d['bias_warning_mechanisms']) or 'none'}.",
-              f"Decision 4 (false superiority > {res['false_superiority_limit']:.4f} under the null): "
-              f"{', '.join(d['false_superiority_warning_mechanisms']) or 'none'}."]
+              f"Decision 4 (false superiority > {res['false_superiority_limit']:.4f} under the null and above the "
+              f"mechanism's own control): {', '.join(d['false_superiority_warning_mechanisms']) or 'none'}.",
+              "Controls (no missing data) above the limit - the baseline, not caused by missingness: " +
+              (", ".join(f"{s} {e} {p:.3f}" for s, e, p in d["baseline_false_superiority"]) or "none") + "."]
     return "\n".join(lines)
 
 

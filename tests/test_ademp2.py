@@ -114,3 +114,19 @@ def test_the_decision_rules():
     assert v.decide_2a([{**base, "bounds_sample_containment": 0.999}])["sample_containment_defects"]
     assert v.decide_2a([{**base, "bias_flag": True, "mechanism": "subject_mnar"}])["bias_warning_mechanisms"] == \
         ["subject_mnar"]
+
+
+def test_false_superiority_is_judged_against_the_mechanisms_own_control():
+    """Amendment 2: a control already above the limit is the baseline; a mechanism
+    is named only when it is above the limit and above its control."""
+    def row(mech, favours, dgm="unequal"):
+        return {"setting": f"{dgm}-{mech}", "dgm": dgm, "effect": "null", "seeds": 30, "estimand": "seed_weighted",
+                "mechanism": mech, "favours": favours, "reps": 5000, "bounds_sample_containment": None,
+                "bias_flag": False}
+    limit = 0.05 + 3 * (0.05 * 0.95 / 5000) ** 0.5
+    rows = [row("none", 0.078), row("subject_mcar", 0.080), row("subject_mnar_diff", 0.30)]
+    d = v.decide_2a(rows, limit)
+    assert d["false_superiority_warning_mechanisms"] == ["subject_mnar_diff"]
+    assert d["baseline_false_superiority"] == [("unequal-none", "seed_weighted", 0.078)]
+    rows = [row("none", 0.05, "strong"), row("cluster_mcar", 0.07, "strong")]
+    assert v.decide_2a(rows, limit)["false_superiority_warning_mechanisms"] == ["cluster_mcar"]
