@@ -63,3 +63,18 @@ treat_none -> treat_all after 5 patients (branch and independent full rerun), 35
 Gleitzeit's verification all pass. Reproducibility checks cannot see a broken coupling; the oracle does.
 
 The 1,000-seed run (`experiments/causal-reference-1000.yaml`, about 7,000 Gleitzeit runs) is opt-in.
+
+### Rerun with a source-digest engine identity - commit 116acf7
+
+The c0918fb run above recorded no usable engine identity (no git in the image; `same_engine` then
+treated two missing identities as equal - fixed in b7adf3d). Rerun at 116acf7, same container setup,
+every record now identified by its source digest
+`sha256:3437aa083347fc235e1dafb1c1902220c2e1ca110c1ad92ee061428353a691d8` (the package at 116acf7 with
+gleitzeit 0.5.6, pydantic 2.14.4, PyYAML 6.0.4 - checked equal to the local commit's digest before the
+run). The summaries' header line still prints the git commit only ("Engine None"); the digest is in
+each run's checks.json and in every transition record. Summaries, unedited:
+`causal-reference-116acf7.md`, `causal-reference-negative-116acf7.md`.
+
+Results identical to c0918fb (the scenario is deterministic): every check passed for 350 runs, E7
+350/350, E1 now with a meaningful engine check 350/350; effects -0.142 [-0.180, -0.108] and -0.092
+[-0.122, -0.064]; the negative control fails E7 for 20 of 20 worlds and exits 1.

@@ -369,3 +369,13 @@ def test_model_agents_are_measured_not_checked_for_equality():
     ev = evaluate([], [{**pair, "deterministic": True}], engine, True, {}, {})
     same = next(c for c in ev["checks"] if "fresh full run" in c["check"])
     assert same["status"] == "failed" and ev["model_agreement"] is None
+
+
+def test_the_summary_names_the_engine_by_its_digest():
+    from planspiel.experiment import markdown
+    summary = {"experiment": "t", "engine": {"source_digest": "sha256:abc", "commit": None, "dirty": False,
+                                             "gleitzeit": {"version": "v"}},
+               "scenario": {"name": "s", "version": 1, "module": "m"}, "worlds": 0, "gleitzeit_runs": 0,
+               "wall_total_s": 0, "checks": [], "contention_events": 0, "outcomes": [], "efficiency": [],
+               "runs": [], "unverified_runs": []}
+    assert "Engine sha256:abc - commit unknown (no git)" in markdown(summary)

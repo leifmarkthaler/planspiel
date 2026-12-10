@@ -842,7 +842,8 @@ def outcome_lines(table: List[Dict]) -> List[str]:
 
 def markdown(s: Dict) -> str:
     lines = [f"# Experiment {s['experiment']}", "",
-             f"Engine {s['engine']['commit']} (dirty: {s['engine']['dirty']}), Gleitzeit "
+             f"Engine {s['engine'].get('source_digest') or '(no source digest)'} - commit "
+             f"{s['engine']['commit'] or 'unknown (no git)'} (dirty: {s['engine']['dirty']}), Gleitzeit "
              f"{s['engine']['gleitzeit']['version']} {s['engine']['gleitzeit'].get('commit') or ''}.",
              f"Scenario {s['scenario']['name']} {s['scenario']['version']} ({s['scenario']['module']}).",
              f"{s['worlds']} original worlds ({s.get('complete_worlds', s['worlds'])} complete), "
