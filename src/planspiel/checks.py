@@ -276,7 +276,7 @@ def describe(f: Dict) -> str:
 
 def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[List[Dict]] = None,
                    policies: Optional[Dict] = None, budget: int = 500,
-                   details: Optional[Dict] = None) -> Dict[str, List[str]]:
+                   details: Optional[Dict] = None, state_budget: int = STATE_BUDGET) -> Dict[str, List[str]]:
     """{check: [failures]} - every list empty means the scenario passes.
     `details` (a dict), if given, gets the information findings - declared ones too."""
     failures: Dict[str, List[str]] = {k: [] for k in
@@ -292,6 +292,7 @@ def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[Li
     failures["interface"] += action_problems(engine)
     policies = policies or casts(engine)
     hidden = set(getattr(engine, "HIDDEN_KEYS", ())) | {"hidden"}
+    seeds = list(seeds)                        # iterated once per world - a generator would be used up
     for world in worlds or [{}]:
         for seed in seeds:
             for name, policy in policies.items():
@@ -308,10 +309,12 @@ def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[Li
                         last[k] = a
                 run_stats.append({"where": where, "max_state_bytes": max(sizes),
                                   "growth_bytes_per_decision": (sizes[-1] - sizes[0]) / max(1, len(steps)),
+                                  "max_growth_bytes_per_step": max((b - a for a, b in zip(sizes, sizes[1:])),
+                                                                   default=0),
                                   "decision_moments": len(steps), "decisions": decisions,
                                   "repeated_share": repeated / decisions if decisions else 0.0})
-                if max(sizes) > STATE_BUDGET:
-                    failures["budget"].append(f"{where}: a state of {max(sizes):,} bytes (budget {STATE_BUDGET:,}) "
+                if max(sizes) > state_budget:
+                    failures["budget"].append(f"{where}: a state of {max(sizes):,} bytes (budget {state_budget:,}) "
                                               "- keep only what the next steps need; playback rebuilds history")
                 for state in [start] + [s for _, s in steps]:
                     if json.loads(core.canonical(state)) != state:
@@ -365,65 +368,96 @@ def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[Li
 
 # ---------------------------------------------------------------- calibration, before an experiment
 
-def calibration(engine, seeds: Iterable[int] = range(30), worlds: Optional[List[Dict]] = None,
-                policies: Optional[Dict] = None, budget: int = 2000) -> Dict:
-    """Every METRICS measure per scripted policy over the seeds and worlds - a
-    flag as its rate, a number as its mean, a time also as the share that
-    reached it - and `flags`: where a comparison between these policies could
-    not say anything. Kernel only: a test of the scenario while it is written,
-    not a result (experiments run in Gleitzeit)."""
-    policies = policies or casts(engine)
-    from .scenarios import subjects
-    table: Dict[str, Dict[str, Dict]] = {}
-    for name, policy in policies.items():
-        outs = []
-        for world in worlds or [{}]:
-            for seed in seeds:
-                final, _ = core.run(engine.initial_state(seed, **world), policy, engine, budget)
-                outs += [engine.outcome(final, pid) for pid in subjects(engine, final)]
-        row = {}
-        for metric, m in engine.METRICS.items():
-            if m["kind"] == "label":
-                continue
-            values = [o.get(metric) for o in outs]
-            have = [v for v in values if v is not None]
-            if have and all(isinstance(v, bool) for v in have):
-                row[metric] = {"rate": sum(have) / len(have), "n": len(have)}
-            elif have and all(isinstance(v, (int, float)) for v in have):
-                row[metric] = {"mean": sum(have) / len(have), "reached": len(have) / len(values), "n": len(values)}
-            else:
-                row[metric] = {"n": len(values), "reached": len(have) / len(values) if values else 0.0}
-        table[name] = row
-    flags = []
-    names = list(table)
+def _summary(outs: List[Dict], engine) -> Dict[str, Dict]:
+    row = {}
+    for metric, m in engine.METRICS.items():
+        if m["kind"] == "label":
+            continue
+        values = [o.get(metric) for o in outs]
+        have = [v for v in values if v is not None]
+        if have and all(isinstance(v, bool) for v in have):
+            row[metric] = {"rate": sum(have) / len(have), "n": len(have)}
+        elif have and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in have):
+            row[metric] = {"mean": sum(have) / len(have), "reached": len(have) / len(values), "n": len(values)}
+        else:                                       # categories (or a mixture): frequencies
+            counts: Dict[str, int] = {}
+            for v in have:
+                counts[str(v)] = counts.get(str(v), 0) + 1
+            row[metric] = {"counts": counts, "reached": len(have) / len(values) if values else 0.0,
+                           "n": len(values)}
+    return row
+
+
+def _flags(table: Dict[str, Dict], engine) -> List[str]:
+    flags, names = [], list(table)
     for metric, m in engine.METRICS.items():
         rates = {p: table[p][metric]["rate"] for p in names if "rate" in table[p].get(metric, {})}
-        if len(rates) != len(names) or not rates:
-            continue
-        lo_p, hi_p = min(rates, key=rates.get), max(rates, key=rates.get)
-        if m["kind"] == "truth":
-            if all(r >= 0.90 for r in rates.values()) or all(r <= 0.10 for r in rates.values()):
-                flags.append(f"{metric}: the hidden condition is present in {rates[lo_p]:.0%}-{rates[hi_p]:.0%} "
-                             "under every policy - (nearly) everyone or no one")
-            continue
-        if m.get("safety") and (all(r <= 0.02 for r in rates.values()) or all(r >= 0.98 for r in rates.values())):
-            flags.append(f"{metric}: {rates[lo_p]:.0%}-{rates[hi_p]:.0%} under every policy - no contrast possible")
-        elif m.get("safety") and len(rates) > 1 and rates[lo_p] <= 0.02 and rates[hi_p] >= 0.5:
-            best = lo_p if m.get("better") == "lower" else hi_p
-            flags.append(f"{metric}: {best} nearly eliminates it ({rates[best]:.0%}) while another policy reaches "
-                         f"{max(rates.values()) if best == lo_p else min(rates.values()):.0%} - does the "
-                         "intervention have a cost or a harm?")
-    for metric, m in engine.METRICS.items():
+        if len(rates) == len(names) and rates:
+            lo_p, hi_p = min(rates, key=rates.get), max(rates, key=rates.get)
+            if m["kind"] == "truth":
+                if all(r >= 0.90 for r in rates.values()) or all(r <= 0.10 for r in rates.values()):
+                    flags.append(f"{metric}: the hidden condition is present in {rates[lo_p]:.0%}-{rates[hi_p]:.0%} "
+                                 "under every policy - (nearly) everyone or no one")
+                continue
+            if m.get("safety") and (all(r <= 0.02 for r in rates.values()) or all(r >= 0.98 for r in rates.values())):
+                flags.append(f"{metric}: {rates[lo_p]:.0%}-{rates[hi_p]:.0%} under every policy - no contrast possible")
+            elif m.get("safety") and len(rates) > 1 and rates[lo_p] <= 0.02 and rates[hi_p] >= 0.5:
+                if m.get("better") == "higher":     # a good outcome one policy (nearly) never reaches
+                    flags.append(f"{metric}: {lo_p} (nearly) never reaches it ({rates[lo_p]:.0%}) while {hi_p} "
+                                 f"reaches {rates[hi_p]:.0%} - is the comparison only against a policy that does "
+                                 "nothing?")
+                else:                               # a harm one policy (nearly) eliminates
+                    flags.append(f"{metric}: {lo_p} nearly eliminates it ({rates[lo_p]:.0%}) while {hi_p} reaches "
+                                 f"{rates[hi_p]:.0%} - does the intervention have a cost or a harm?")
         means = {p: table[p][metric]["mean"] for p in names if "mean" in table[p].get(metric, {})}
         if m.get("safety") and len(means) == len(names) and len(set(means.values())) == 1:
             flags.append(f"{metric}: {next(iter(means.values())):.3g} under every policy - no contrast possible")
     if len(names) > 1 and all(table[p] == table[names[0]] for p in names[1:]):
         flags.append("the policies do not differ in any measure")
-    return {"policies": table, "flags": flags}
+    return flags
+
+
+def calibration(engine, seeds: Iterable[int] = range(30), worlds: Optional[List[Dict]] = None,
+                policies: Optional[Dict] = None, budget: int = 2000) -> Dict:
+    """Every METRICS measure per scripted policy - per world configuration
+    (pooling configurations could hide one that says nothing) and pooled - a
+    flag as its rate, a number as its mean (a time also as the share that
+    reached it), a category as its frequencies; and `flags` where a comparison
+    could not say anything. A world that does not end within `budget`
+    decisions is counted and flagged, not summarised. Kernel only: a test of
+    the scenario while it is written, not a result (experiments run in
+    Gleitzeit)."""
+    from .scenarios import subjects
+    policies = policies or casts(engine)
+    seeds = list(seeds)
+    worlds = worlds or [{}]
+    per_world, pooled = [], {name: [] for name in policies}
+    incomplete: Dict[str, int] = {}
+    for world in worlds:
+        outs = {name: [] for name in policies}
+        for name, policy in policies.items():
+            for seed in seeds:
+                final, _ = core.run(engine.initial_state(seed, **world), policy, engine, budget)
+                if not final["done"]:
+                    incomplete[name] = incomplete.get(name, 0) + 1
+                    continue
+                outs[name] += [engine.outcome(final, pid) for pid in subjects(engine, final)]
+            pooled[name] += outs[name]
+        table = {name: _summary(o, engine) for name, o in outs.items()}
+        per_world.append({"world": world, "policies": table, "flags": _flags(table, engine)})
+    table = {name: _summary(o, engine) for name, o in pooled.items()}
+    flags = [f"world {w['world']}: {f}" for w in per_world for f in w["flags"]] if len(worlds) > 1 else \
+        list(per_world[0]["flags"])
+    if len(worlds) > 1:
+        flags += [f"all worlds: {f}" for f in _flags(table, engine)]
+    flags += [f"{name}: {n} world(s) did not end within {budget} decisions - not summarised"
+              for name, n in sorted(incomplete.items())]
+    return {"policies": table, "per_world": per_world, "incomplete": incomplete, "flags": flags}
 
 
 def calibration_report(res: Dict) -> str:
-    lines = ["calibration - every measure per scripted policy (kernel only, a test of the scenario):"]
+    lines = ["calibration - every measure per scripted policy, pooled over the worlds (flags per world below; "
+             "kernel only, a test of the scenario):"]
     for name, row in res["policies"].items():
         parts = []
         for metric, v in row.items():
@@ -431,6 +465,9 @@ def calibration_report(res: Dict) -> str:
                 parts.append(f"{metric} {v['rate']:.0%}")
             elif "mean" in v:
                 parts.append(f"{metric} {v['mean']:.3g}" + (f" (reached {v['reached']:.0%})" if v["reached"] < 1 else ""))
+            elif v.get("counts"):
+                total = sum(v["counts"].values())
+                parts.append(f"{metric} " + "/".join(f"{k} {c / total:.0%}" for k, c in sorted(v["counts"].items())))
         lines.append(f"  {name}: " + ", ".join(parts))
     lines += [f"  FLAG {f}" for f in res["flags"]] or ["  no flags"]
     return "\n".join(lines)
@@ -442,12 +479,15 @@ if __name__ == "__main__":
     parser.add_argument("--seeds", type=int, default=20)
     parser.add_argument("--world", action="append", default=None,
                         help="initial_state's arguments as JSON - repeat for several worlds")
+    parser.add_argument("--state-budget", type=int, default=STATE_BUDGET,
+                        help=f"bytes a state may have (default {STATE_BUDGET:,})")
     parser.add_argument("--calibrate", action="store_true",
                         help="also the calibration report: every measure per scripted policy, with flags")
     args = parser.parse_args()
     worlds = [json.loads(w) for w in args.world] if args.world else None
     details: Dict = {}
-    result = check_scenario(load(args.scenario), range(args.seeds), worlds, details=details)
+    result = check_scenario(load(args.scenario), range(args.seeds), worlds, details=details,
+                            state_budget=args.state_budget)
     for check, problems in result.items():
         print(f"{'ok  ' if not problems else 'FAIL'} {check}" + (f" ({len(problems)})" if problems else ""))
         for p in problems[:8]:
@@ -462,7 +502,8 @@ if __name__ == "__main__":
         big = max(stats, key=lambda r: r["max_state_bytes"])
         long_ = max(stats, key=lambda r: r["decision_moments"])
         print(f"\nrun statistics: largest state {big['max_state_bytes']:,} bytes "
-              f"(+{max(r['growth_bytes_per_decision'] for r in stats):,.0f} per decision at most), "
+              f"(+{max(r['growth_bytes_per_decision'] for r in stats):,.0f} per decision on average at most, "
+              f"+{max(r['max_growth_bytes_per_step'] for r in stats):,} in one step), "
               f"up to {long_['decision_moments']} decision moments per world, "
               f"repeated actions {sum(r['repeated_share'] for r in stats) / len(stats):.0%} on average")
         if long_["decision_moments"] > MOMENTS_PER_RUN:

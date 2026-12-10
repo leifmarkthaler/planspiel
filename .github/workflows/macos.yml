@@ -1,0 +1,28 @@
+# Cross-platform reproduction: the reference hashes (generated on macOS, checked on Linux in ci.yml),
+# the kernel and the causal reference on macOS. A workflow of its own: GitHub's macOS runners are often
+# unavailable ("capacity constraints") - that must not block CI, and a real test failure here must not
+# be hidden either (no continue-on-error): this workflow shows red for both - its log says which
+# ("not acquired by Runner" is availability, a pytest failure is reproduction).
+name: macOS
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -e ".[test]"
+      - name: Reference hashes, kernel, causal reference
+        run: python -m pytest -q tests/test_reference_hashes.py tests/test_core.py tests/test_causal_reference.py

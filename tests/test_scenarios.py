@@ -192,3 +192,47 @@ def test_calibration_flags_a_free_intervention_and_a_measure_without_contrast():
     assert calibration(base, range(10))["flags"] == []
     from planspiel.scenarios import triage_desk
     assert any("harmed" in f and "no contrast" in f for f in calibration(triage_desk, range(10))["flags"])
+
+
+# ---------------------------------------------------------------- review of 3db11b6
+
+def test_a_generator_of_seeds_checks_every_world():
+    from planspiel.checks import check_scenario
+    from planspiel.scenarios import cauda_equina
+    details = {}
+    check_scenario(cauda_equina, (s for s in range(2)), [{}, {"patients": 2, "spacing_min": 0}], details=details)
+    assert {r["where"].split(" world ")[1].split(" policy")[0] for r in details["run_stats"]} == \
+        {"{}", "{'patients': 2, 'spacing_min': 0}"}
+    assert all("max_growth_bytes_per_step" in r for r in details["run_stats"])
+
+
+def test_the_state_budget_is_configurable():
+    from planspiel.checks import check_scenario
+    from planspiel.scenarios import cauda_equina
+    assert check_scenario(cauda_equina, range(1), [{}], state_budget=500)["budget"]
+    assert not check_scenario(cauda_equina, range(1), [{}])["budget"]
+
+
+def test_calibration_per_world_incomplete_worlds_and_categories():
+    from planspiel.checks import calibration, calibration_report
+    from planspiel.scenarios import triage_desk, cauda_equina
+    res = calibration(triage_desk, (s for s in range(10)), [{"patients": 4},
+                                                            {"patients": 12, "spacing_min": 0, "doctors": 1}])
+    assert len(res["per_world"]) == 2
+    # the uninformative world is named even though the pooled 'harmed' rate is not zero
+    assert any(f.startswith("world {'patients': 4}: harmed") for f in res["flags"])
+    assert not any(f.startswith("world {'patients': 12") and "harmed" in f for f in res["flags"])
+    # a category is summarised by its frequencies
+    res = calibration(cauda_equina, range(5))
+    assert "counts" in next(iter(res["policies"].values()))["bladder"]
+    assert "bladder " in calibration_report(res)
+    short = calibration(cauda_equina, range(3), budget=1)
+    assert short["incomplete"] and any("did not end within 1 decisions" in f for f in short["flags"])
+
+
+def test_a_good_outcome_one_policy_never_reaches_is_worded_as_such():
+    import types
+    from planspiel.checks import _flags
+    e = types.SimpleNamespace(METRICS={"cured": {"kind": "flag", "safety": True, "better": "higher"}})
+    flags = _flags({"none": {"cured": {"rate": 0.0}}, "drug": {"cured": {"rate": 0.8}}}, e)
+    assert flags and "none (nearly) never reaches it" in flags[0] and "eliminates" not in flags[0]
