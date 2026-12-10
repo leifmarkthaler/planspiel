@@ -10,4 +10,4 @@ Simulator concept of Luo et al., Nature Medicine 2026
 (doi:10.1038/s41591-026-04252-6); an independent implementation.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"

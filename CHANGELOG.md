@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.2.1 - 2026-12-11
+
+Dataset export corrected and hardened after a review of 0.2.0. **0.2.0's manifest could call
+counterfactual coupling "established" for worlds that were not coupled** (it only asked whether the
+scenario has an oracle) - re-export datasets made with 0.2.0.
+
+- Coupling from evidence: the scenario's closed-form oracle runs on every exported world; only
+  worlds that pass are coupled; a failure or an oracle that could not run says so; the experiment's
+  E7 result is cited beside it. Without an oracle coupling stays "assumed".
+- Verification compares every field replay regenerates - decision, clock, deciders, inputs and
+  their hash, processed events, allocations, scenario hash and versions - besides the state,
+  actions and observations; continuation runs must start where the run before ended; gaps in a
+  run's steps are rejected; worlds must have ended, with a recorded final state (`allow_partial`
+  for a labelled partial export); an empty export is an error. Proposed actions and invalid-action
+  diagnostics are not compared (replay applies the applied actions by design).
+- An external scenario module's source is identified, recorded with the experiment
+  (`scenario_identity` in checks.json) and compared at export.
+- Schema 2: values keep their type (`value_type`, exact `value_int`), JSON Pointer paths, empty
+  containers kept, all four tables always created; deciders as decider, role, actor, subject;
+  external inputs as their own phase (`after_input` - a new observer phase in `core.step`).
+- Coverage stated in the manifest (from each world's first checkpoint; unverified first
+  observations counted).
+- Bounded memory: batches within a world (peak ~110 MB for 4 or 12 worlds of 99 patients, 281 MB
+  unbatched); `--truth changes` (only changed values, 172 x fewer rows there); chunked file hashing
+  and streamed downloads; a failed export leaves no files.
+- Stable splits (default): a seed keeps its partition when seeds are added; `--split-mode exact`
+  for exact counts; fractions validated.
+- CI's live job exports a dataset from real Gleitzeit runs with continuations and a branch, checks
+  it independently (`tests/live/check_dataset.py`) and requires a corrupted source to be refused.
+
 ## 0.2.0 - 2026-12-10
 
 Planspiel becomes a layer over Gleitzeit with built-in scientific quality controls. Synthetic data

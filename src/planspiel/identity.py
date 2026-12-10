@@ -135,6 +135,35 @@ def _engine_identity() -> Dict:
     }
 
 
+def scenario_identity(engine) -> Dict:
+    """A scenario's source: packaged in Planspiel (covered by the source
+    digest) or an external module - then a digest of its own source file (a
+    package: its folder) and its _policies module, if any."""
+    import importlib
+    path = getattr(engine, "__file__", None)
+    if path and os.path.abspath(path).startswith(ROOT + os.sep):
+        return {"module": engine.__name__, "packaged": True}
+    h = hashlib.sha256()
+    mods = [engine]
+    try:
+        mods.append(importlib.import_module(engine.__name__ + "_policies"))
+    except ImportError:
+        pass
+    if not getattr(engine, "__file__", None):
+        return {"module": engine.__name__, "packaged": False, "source_digest": None,
+                "note": "no source file (built in memory) - cannot be identified"}
+    for mod in mods:
+        name, f = mod.__name__, getattr(mod, "__file__", None)
+        if not f:
+            continue
+        if os.path.basename(f) == "__init__.py":
+            h.update(source_digest(os.path.dirname(f)).encode())
+        else:
+            with open(f, "rb") as fh:
+                h.update(name.encode() + b"\0" + fh.read())
+    return {"module": engine.__name__, "packaged": False, "source_digest": "sha256:" + h.hexdigest()}
+
+
 def same_environment(a: Dict, b: Dict) -> bool:
     """Ran in the same environment (interpreter, platform, dependency versions,
     Gleitzeit's source) - False when either did not record one."""

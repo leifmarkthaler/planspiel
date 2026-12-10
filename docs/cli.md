@@ -85,7 +85,10 @@ by a Gleitzeit run, whose files they become ([tutorial, limits](tutorial-scenari
 | Option | |
 |---|---|
 | `experiment_out` | the experiment's output folder (runs.jsonl, experiment.yaml) |
-| `--split FRACTIONS` | e.g. `0.7,0.15,0.15` - train, validation, test, by seed |
+| `--split FRACTIONS` | e.g. `0.7,0.15,0.15` - train, validation, test, by seed (one to three positive fractions) |
+| `--split-mode stable\|exact` | `stable` (default): a seed's partition is a hash fraction - adding seeds never moves one; `exact`: exact counts, adding seeds can move seeds |
+| `--split-salt TEXT` | the hash's namespace (default `planspiel`) - keep it to extend a dataset |
+| `--truth full\|changes` | truth rows: every value after every input, action and event (default), or only what changed since the subject's last row |
 | `--format parquet\|jsonl` | Parquet (default; needs `planspiel[dataset]`) or JSON lines |
 
 ### `python -m planspiel.dataset download <run id>`

@@ -733,15 +733,24 @@ by a later decision) carries a token and is ignored in `handle`.
 - **Datasets from recorded worlds** (for training and testing world models):
   `python -m planspiel.dataset export experiments/out/<experiment> --split
   0.7,0.15,0.15` runs a Gleitzeit workflow that replays every complete world
-  with a read-only observer, verifies each step against its records (failing
-  closed), and stores four tables (observations, truth, events, outcomes; Parquet
-  with `planspiel[dataset]`, else JSON lines) and a manifest as files of the
-  run; `python -m planspiel.dataset download <run> --to DIR` fetches them,
-  checked against their recorded digests. The hidden truth is the scenario's
-  `truth(state)`, else each patient's `hidden`. Splits are by seed: every
-  world of a seed - policies, branches, reruns - lies in one partition. One
-  task holds the whole export (Gleitzeit's limit: an hour); larger exports
-  would need several tasks (not built).
+  with a read-only observer and verifies it against its records, failing
+  closed: every field replay regenerates (clock, deciders, inputs, events,
+  allocations, scenario hash, resulting state, observations), the engine,
+  gaps and continuation links, the recorded final state. Four tables
+  (observations, truth, events, outcomes - values with their type, JSON
+  Pointer paths; Parquet with `planspiel[dataset]`, else JSON lines) and a
+  manifest become files of the run; `python -m planspiel.dataset download
+  <run> --to DIR` fetches them, checked against their recorded digests.
+  Counterfactual coupling is "established" only where the scenario's
+  closed-form oracle ran on every exported world and passed - never by
+  replay. The truth is the scenario's `truth(state)`, else each patient's
+  `hidden`; `--truth changes` writes only what changed (a world of 99
+  patients: 172 x fewer truth rows). Splits are by seed and stable: adding
+  seeds never moves one. Coverage starts at each world's first checkpoint
+  (events before it are not exported). Memory stays bounded (batches within
+  a world: ~110 MB for 4 or 12 large worlds); one task holds the whole export
+  (Gleitzeit's limit: an hour) - larger exports would need several tasks
+  (not built).
 - **Branching** starts within the original's first Gleitzeit run only, and
   switches a whole policy from decision k on (`A>B@k`) - replacing one
   action while the original policy continues is not built.

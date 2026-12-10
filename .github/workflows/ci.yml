@@ -69,6 +69,22 @@ jobs:
           for e in ci-smoke ci-cauda ci-triage; do
             python -m planspiel.experiment "experiments/$e.yaml" --out "$RUNNER_TEMP/$e"
           done
+      - name: A dataset from real runs - exported, downloaded, checked; a corrupted source refused
+        run: |
+          python -m planspiel.experiment experiments/ci-dataset.yaml --out "$RUNNER_TEMP/ci-dataset"
+          python -m planspiel.dataset export "$RUNNER_TEMP/ci-dataset" --split 0.5,0.25,0.25 > "$RUNNER_TEMP/export.json"
+          cat "$RUNNER_TEMP/export.json"
+          run=$(python -c "import json,sys; print(json.load(open(sys.argv[1]))['run'])" "$RUNNER_TEMP/export.json")
+          python -m planspiel.dataset download "$run" --to "$RUNNER_TEMP/data"
+          python tests/live/check_dataset.py "$RUNNER_TEMP/data"
+          cp -r "$RUNNER_TEMP/ci-dataset" "$RUNNER_TEMP/corrupt"
+          python - "$RUNNER_TEMP/corrupt/runs.jsonl" <<'PY'
+          import json, sys
+          rows = [json.loads(l) for l in open(sys.argv[1])]
+          rows[0]["final_hash"] = "sha256:" + "0" * 64
+          open(sys.argv[1], "w").write("".join(json.dumps(r) + "\n" for r in rows))
+          PY
+          if python -m planspiel.dataset export "$RUNNER_TEMP/corrupt"; then echo "a corrupted source was exported"; exit 1; fi
       - name: Server log
         if: failure()
         run: tail -n 300 "$RUNNER_TEMP/serve.log"

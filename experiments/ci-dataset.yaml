@@ -1,0 +1,14 @@
+# CI: a dataset from real Gleitzeit runs - the causal reference with continuation runs (max_moments 4)
+# and a branch inside the first run; exported, downloaded and checked by tests/live/check_dataset.py.
+name: ci-dataset
+scenario: causal_reference
+seeds: [0, 1, 2]
+worlds:
+  patients: [10]
+agents: [treat_none, treat_all]
+branching:
+  of_agents: [treat_none]
+  depths: [0.3]
+  alternatives: [treat_all]
+concurrency: 8
+max_moments: 4

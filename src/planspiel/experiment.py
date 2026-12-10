@@ -800,7 +800,8 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     environments = sorted({core.digest(s["record"]["engine"].get("environment")) for r in rows for s in r["steps"]
                            if s["record"].get("engine", {}).get("environment")})
 
-    summary = {"experiment": exp.name, "engine": engine_identity(),
+    from .identity import scenario_identity
+    summary = {"experiment": exp.name, "engine": engine_identity(), "scenario_identity": scenario_identity(engine),
                "scenario": {"module": engine.__name__, "name": engine.SCENARIO.get("name"),
                             "version": engine.SCENARIO.get("version")},
                "outcomes": outcomes(rows, engine), "worlds": len(originals),

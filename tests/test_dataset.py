@@ -1,91 +1,178 @@
-"""Verified dataset export (planspiel.dataset) - the acceptance criteria of
-its design: hooks change nothing, intermediate states reconstructed exactly,
-continuation runs and branches, corrupted records detected, observed and
-hidden kept apart, no leakage between partitions, deterministic logical
-content, streaming world by world. Worlds here are made by the kernel (a
-test); real exports replay Gleitzeit runs."""
+"""Verified dataset export (planspiel.dataset, schema 2) - the design's
+acceptance criteria and the findings of the 0.2.0 review: coupling only from
+evidence, every replayed record field compared, complete worlds only, gaps
+and broken continuations rejected, scenario provenance, coverage, bounded
+batches, value types and paths, decider identities, inputs, stable splits.
+Worlds here are made by the kernel (a test); real exports replay Gleitzeit
+runs (CI's live job runs one)."""
 
 import copy
 import hashlib
 import json
+import os
 
 import pytest
 
 from planspiel import core, dataset
-from planspiel.scenarios import causal_reference as ref, ckd_outpatient as ckd, effective
+from planspiel.scenarios import causal_reference as ref, ckd_outpatient as ckd, effective, policies
+from planspiel.scenarios import spondylodiscitis as spondy, triage_desk as td
 
 
-def record_world(engine, seed, agent, world=None, runs=("run-1",), split_at=None, world_id=None, branch_of=None):
-    """A recorded world: its start and [(run_id, record)] - steps after
-    `split_at` attributed to a continuation run."""
+def record_world(engine, seed, agent, world=None, runs=("run-1",), split_at=None, world_id=None, branch_of=None,
+                 inputs=None):
+    """A recorded world: start, [(run_id, record)], its configuration and
+    agent (so the oracle can run) - steps after `split_at` attributed to a
+    continuation run; inputs(state) -> {key: input} per moment, if given."""
     start = engine.initial_state(seed, **(world or {}))
     state, steps, k = start, [], 0
     while not state["done"]:
         k += 1
         obs = engine.observations(state)
-        pol = (lambda key: engine.POLICIES[effective(agent, k)]) if ">" in agent else \
-            (lambda key: engine.POLICIES[agent])
-        state, _, rec = core.step(state, {key: pol(key)(o) for key, o in obs.items()}, engine)
-        run = runs[1] if split_at is not None and k > split_at else runs[0]
-        steps.append((run, rec))
+        known = policies(engine)
+        acts = {key: known[effective(agent, k)](o) for key, o in obs.items()}
+        state, _, rec = core.step(state, acts, engine, inputs(state) if inputs else None)
+        steps.append((runs[1] if split_at is not None and k > split_at else runs[0], rec))
     return {"world_id": world_id or f"s{seed}-{agent}", "seed": seed, "start": start, "steps": steps,
-            "agent": agent, "branch_of": branch_of, "final_hash": core.digest(state), "runs": list(runs)}
+            "agent": agent, "spec": agent, "config": {"seed": seed, **(world or {})}, "branch_of": branch_of,
+            "final_hash": core.digest(state), "runs": list(runs)}
 
 
-def run_export(engine, worlds, split=None):
+def run_export(engine, worlds, split=None, **kw):
     writer = dataset.MemoryWriter()
     splits = dataset.assign_splits([w["seed"] for w in worlds], split)
-    manifest = dataset.export(iter(worlds), engine, writer, "exp", splits)
+    manifest = dataset.export(iter(worlds), engine, writer, "exp", splits, **kw)
     return writer, manifest
 
 
 def R(seed, var, key):
-    """The keyed uniform from its definition (docs/validation/causal-reference-spec.md)."""
     payload = json.dumps([seed, var, key], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return int.from_bytes(hashlib.sha256(b"keyed|" + payload.encode()).digest()[:8], "big") / 2 ** 64
 
 
+# ---------------------------------------------------------------- the design's acceptance criteria
+
 def test_intermediate_states_are_reconstructed_exactly():
-    """causal_reference: after each patient's outcome event, the truth table
-    holds U and both potential outcomes exactly as the structural equations
-    give them - between decisions, not only at them."""
     w = record_world(ref, 4, "treat_high")
-    writer, manifest = run_export(ref, [w])
+    writer, _ = run_export(ref, [w])
     truth, events = writer.rows["truth"], writer.rows["events"]
     outcome_events = [e for e in events if e["kind"] == "outcome"]
     assert len(outcome_events) == 10
     for e in outcome_events:
         pid = e["subject"]
-        u = next(t["value_num"] for t in truth if t["event_index"] == e["event_index"] and t["subject"] == pid
-                 and t["variable"] == "u")
-        assert u == pytest.approx(R(4, "outcome_u", pid), abs=1e-11)
+        row = {t["variable"]: t for t in truth if t["event_index"] == e["event_index"] and t["subject"] == pid}
+        assert row["/u"]["value_num"] == pytest.approx(R(4, "outcome_u", pid), abs=1e-11)
         high = R(4, "baseline_x", pid) < 0.5
-        y0 = next(t["value_num"] for t in truth if t["event_index"] == e["event_index"] and t["subject"] == pid
-                  and t["variable"] == "y0")
-        assert bool(y0) == (u < (0.40 if high else 0.20))
-    # every event and every action has its truth snapshot, in causal order
+        assert row["/y0"]["value_type"] == "bool" and bool(row["/y0"]["value_int"]) == (
+            row["/u"]["value_num"] < (0.40 if high else 0.20))
     assert {e["event_index"] for e in events} <= {t["event_index"] for t in truth}
     assert [e["event_index"] for e in events] == sorted(e["event_index"] for e in events)
 
 
 def test_continuation_runs_and_branches_are_verified_and_attributed():
     cont = record_world(ckd, 3, "usual", {"months": 12}, runs=("run-a", "run-b"), split_at=2, world_id="w")
-    branch = record_world(ref, 5, "treat_none>treat_all@4", world_id="w/k4-treat_all", branch_of="w0")
     writer, manifest = run_export(ckd, [cont])
     assert {r["run_id"] for r in writer.rows["events"]} == {"run-a", "run-b"}
-    assert manifest["verification"]["steps"] == len(cont["steps"])
+    branch = record_world(ref, 5, "treat_none>treat_all@4", world_id="w/k4-treat_all", branch_of="w0")
     writer, manifest = run_export(ref, [branch])
     assert manifest["worlds"][0]["branch_of"] == "w0" and writer.rows["truth"][0]["branch_of"] == "w0"
-    treated = {e["subject"] for e in writer.rows["events"] if e["kind"] == "monitoring"}
-    assert treated == {f"p{i:02d}" for i in range(5, 11)}            # treat_all after decision 4
+    assert {e["subject"] for e in writer.rows["events"] if e["kind"] == "monitoring"} == \
+        {f"p{i:02d}" for i in range(5, 11)}
+
+
+def test_observed_and_hidden_are_apart():
+    writer, _ = run_export(ckd, [record_world(ckd, 1, "monitor_closely", {"months": 6})])
+    hidden = set(ckd.HIDDEN_KEYS)
+    assert not [r for r in writer.rows["observations"] if set(dataset.unpointer(r["path"])) & hidden]
+    assert {dataset.unpointer(r["variable"])[0] for r in writer.rows["truth"]} & hidden
+    assert all(r["verified"] for r in writer.rows["observations"] if r["decision"] > 0)
+
+
+def test_the_logical_content_is_deterministic():
+    worlds = [record_world(ckd, s, "usual", {"months": 6}) for s in range(3)]
+    _, a = run_export(ckd, copy.deepcopy(worlds))
+    _, b = run_export(ckd, copy.deepcopy(worlds))
+    assert {t: v["logical_digest"] for t, v in a["tables"].items()} == \
+        {t: v["logical_digest"] for t, v in b["tables"].items()}
+
+
+# ---------------------------------------------------------------- review 1: coupling only from evidence
+
+def test_coupling_is_established_only_where_the_oracle_ran_and_passed():
+    keyed = [record_world(ref, s, a) for s in range(3) for a in ("treat_none", "treat_all")]
+    _, m = run_export(ref, keyed)
+    assert m["coupling"]["status"] == "established" and all(w["oracle"] == "passed" for w in m["worlds"])
+    broken = [record_world(ref, s, "treat_all", {"noise": "sequential"}) for s in range(3)]
+    _, m = run_export(ref, broken)
+    assert m["coupling"]["status"] == "not established" and m["coupling"]["oracle_failed"]
+    unrun = [{**w, "config": None} for w in keyed]                         # no configuration: the oracle cannot run
+    _, m = run_export(ref, unrun)
+    assert m["coupling"]["status"] == "not established" and m["coupling"]["oracle_ran"] == 0
+    _, m = run_export(ckd, [record_world(ckd, 1, "usual", {"months": 3})])
+    assert m["coupling"]["status"] == "assumed"
+    _, m = run_export(ref, keyed, e7={"check": "E7 scenario oracle", "status": "passed", "n": 6, "passed": 6})
+    assert m["coupling"]["experiment_e7"]["status"] == "passed"
+
+
+# ---------------------------------------------------------------- review 2: every replayed field
+
+def _mutations():
+    return [
+        ("decision", lambda r: r.update(decision=r["decision"] + 1)),
+        ("clock", lambda r: r.update(clock=r["clock"] + 1)),
+        ("decided", lambda r: r.update(decided=r["decided"] + ["ghost"])),
+        ("processed_events", lambda r: r["processed_events"][0].update(at=r["processed_events"][0]["at"] + 999)),
+        ("scenario_hash", lambda r: r.update(scenario_hash="sha256:0")),
+        ("scenario_version", lambda r: r.update(scenario_version="other")),
+        ("schema_version", lambda r: r.update(schema_version=99)),
+    ]
+
+
+@pytest.mark.parametrize("field,mutate", _mutations(), ids=[m[0] for m in _mutations()])
+def test_each_replayed_field_is_compared(field, mutate):
+    w = copy.deepcopy(record_world(ref, 2, "treat_all"))
+    mutate(w["steps"][2][1])
+    with pytest.raises(dataset.ExportError, match=f"another {field}"):
+        run_export(ref, [w])
+
+
+def test_allocations_are_compared():
+    w = record_world(spondy, 3, "mri_now", {"patients": 2, "spacing_min": 0})
+    i = next(i for i, (_, r) in enumerate(w["steps"]) if r["allocations"])
+    w = copy.deepcopy(w)
+    w["steps"][i][1]["allocations"][0]["start"] += 60
+    with pytest.raises(dataset.ExportError, match="another allocations"):
+        run_export(spondy, [w])
+
+
+def _hearing():
+    from test_inputs import hearing
+    from planspiel.scenarios import cauda_equina
+    m = hearing()
+    m.POLICIES = cauda_equina.POLICIES
+    return m
+
+
+def test_inputs_are_exported_and_their_records_verified():
+    sc = _hearing()
+    said = lambda state: {pid: {"said": ["since this morning", state["decisions"]]} for pid in state["pending"]}  # noqa
+    w = record_world(sc, 3, "scan_first", {"patients": 2, "spacing_min": 0}, inputs=said)
+    writer, m = run_export(sc, [w])
+    inputs = [e for e in writer.rows["events"] if e["kind"] == "input"]
+    assert inputs and inputs[0]["phase"] == "after_input" and "since this morning" in inputs[0]["payload"]
+    actions = [e for e in writer.rows["events"] if e["kind"] == "action"]
+    assert inputs[0]["event_index"] < next(a["event_index"] for a in actions if a["decision"] == inputs[0]["decision"])
+    bad = copy.deepcopy(w)
+    bad["steps"][1][1]["inputs"] = {k: {"said": ["changed"]} for k in bad["steps"][1][1]["inputs"]}
+    with pytest.raises(dataset.ExportError, match="inputs do not match their hash"):
+        run_export(sc, [bad])
+    bad["steps"][1][1]["input_hash"] = core.digest(bad["steps"][1][1]["inputs"])
+    with pytest.raises(dataset.ExportError, match="another"):
+        run_export(sc, [bad])
 
 
 @pytest.mark.parametrize("corrupt,message", [
     (lambda w: w["steps"][1][1]["applied_actions"].update(p01={"treat": True}), "do not match their hash"),
-    (lambda w: (w["steps"][1][1]["applied_actions"].update(p02={"treat": True}),
-                w["steps"][1][1].update(action_hash=core.digest(w["steps"][1][1]["applied_actions"]))),
-     "replays to another state"),
-    (lambda w: w["steps"][2][1]["observation_hashes"].update(p04="sha256:0"), "another observation"),
+    (lambda w: w["steps"][2][1]["observation_hashes"].update(p04="sha256:0"), "another observation_hashes"),
     (lambda w: w["steps"][3][1].update(previous_state_hash="sha256:0"), "does not start where"),
     (lambda w: w["steps"][0][1]["engine"].update(source_digest="sha256:other"), "recorded by engine"),
     (lambda w: w.update(final_hash="sha256:0"), "final state differs"),
@@ -97,14 +184,176 @@ def test_a_corrupted_record_fails_the_export(corrupt, message):
         run_export(ref, [w])
 
 
-def test_observed_and_hidden_are_apart():
-    writer, _ = run_export(ckd, [record_world(ckd, 1, "monitor_closely", {"months": 6})])
-    hidden = set(ckd.HIDDEN_KEYS)
-    assert not [r for r in writer.rows["observations"] if set(r["path"].replace("[", ".").split(".")) & hidden]
-    assert {r["variable"] for r in writer.rows["truth"]} & hidden
-    # every observation after the first moment is verified against its record's hash
-    assert all(r["verified"] for r in writer.rows["observations"] if r["decision"] > 0)
+# ---------------------------------------------------------------- review 3: complete worlds, gaps, continuations
 
+def test_a_partial_world_is_refused_unless_asked_for():
+    w = record_world(ref, 2, "treat_none")
+    part = {**w, "steps": w["steps"][:3], "final_hash": None}
+    with pytest.raises(dataset.ExportError, match="no recorded final state"):
+        run_export(ref, [part])
+    with pytest.raises(dataset.ExportError, match="did not end"):
+        run_export(ref, [{**part, "final_hash": "sha256:x"}])
+    _, m = run_export(ref, [part], allow_partial=True)
+    assert m["coverage"]["partial_worlds"] == 1 and m["worlds"][0]["complete"] is False
+    with pytest.raises(dataset.ExportError, match="no world"):
+        run_export(ref, [])
+
+
+def test_gaps_and_broken_continuations_are_rejected():
+    w = record_world(ref, 6, "treat_all", runs=("r1", "r2"), split_at=4)
+    first = {"admit": {"state": w["start"]}}
+    first.update({f"advance#{i + 1}": {"record": rec} for i, (_, rec) in enumerate(s for s in w["steps"] if s[0] == "r1")})
+    last = [rec for run, rec in w["steps"] if run == "r1"][-1]
+    resumed = {"resume": {"state": None}}
+    second = {f"advance#{i + 1}": {"record": rec} for i, (_, rec) in enumerate(s for s in w["steps"] if s[0] == "r2")}
+    state = w["start"]
+    for _, rec in w["steps"]:
+        state = core.replay_step(state, rec, ref)[0]
+        if rec is last:
+            resumed["resume"]["state"] = state
+            break
+    start, steps = dataset.steps_from_results([("r1", first), ("r2", {**resumed, **second})])
+    assert start == w["start"] and steps == w["steps"]
+    gap = dict(first)
+    del gap["advance#2"]
+    with pytest.raises(dataset.ExportError, match="gap"):
+        dataset.steps_from_results([("r1", gap)])
+    elsewhere = {"resume": {"state": w["start"]}, **second}
+    with pytest.raises(dataset.ExportError, match="does not start where"):
+        dataset.steps_from_results([("r1", first), ("r2", elsewhere)])
+
+
+# ---------------------------------------------------------------- review 4: coverage
+
+def test_the_coverage_is_stated():
+    _, m = run_export(ref, [record_world(ref, s, "treat_all") for s in range(3)])
+    assert m["coverage"]["unverified_initial_observations"] == 3 and "first recorded checkpoint" in m["coverage"]["from"]
+
+
+# ---------------------------------------------------------------- review 5: external scenario provenance
+
+def test_an_external_scenario_is_identified_and_a_changed_truth_detected(tmp_path, monkeypatch):
+    import importlib
+    import sys
+    from planspiel.identity import scenario_identity
+    src = ("from planspiel.scenarios.causal_reference import *\n"
+           "from planspiel.scenarios import causal_reference as _b\n"
+           "POLICIES = _b.POLICIES\n"
+           "def truth(state):\n    return _b.truth(state)\n")
+    (tmp_path / "labext.py").write_text(src)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    mod = importlib.import_module("labext")
+    recorded = scenario_identity(mod)
+    assert recorded["packaged"] is False and recorded["source_digest"].startswith("sha256:")
+    assert dataset.scenario_provenance(mod, recorded)["status"] == "equal to the experiment's"
+    (tmp_path / "labext.py").write_text(src.replace("return _b.truth(state)", "return {}"))
+    sys.modules.pop("labext")
+    mod = importlib.import_module("labext")
+    with pytest.raises(dataset.ExportError, match="source changed"):
+        dataset.scenario_provenance(mod, recorded)
+    assert dataset.scenario_provenance(mod, None)["status"].startswith("not recorded")
+    assert dataset.scenario_provenance(ref, None)["status"].startswith("covered by the package")
+
+
+# ---------------------------------------------------------------- scalability
+
+def test_batches_are_bounded_within_a_world():
+    w = record_world(ckd, 2, "monitor_closely", {"patients": 3, "months": 6})
+    writer, m = run_export(ckd, [w], batch_rows=500)
+    assert max(n for _, n in writer.batches) <= 500
+    assert sum(n for t, n in writer.batches if t == "truth") == m["tables"]["truth"]["rows"]
+
+
+def test_the_export_streams_world_by_world():
+    worlds = [record_world(ref, s, "treat_all") for s in range(4)]
+    writer, seen = dataset.MemoryWriter(), []
+
+    def source():
+        for w in worlds:
+            seen.append(len(writer.batches))
+            yield w
+    dataset.export(source(), ref, writer, "exp", dataset.assign_splits(range(4), None))
+    assert seen == sorted(seen) and seen[0] == 0 and seen[1] > 0       # a world written before the next is read
+
+
+def test_truth_changes_mode_reconstructs_the_full_truth():
+    w = record_world(ckd, 4, "usual", {"months": 6})
+    full, mf = run_export(ckd, [copy.deepcopy(w)])
+    changes, mc = run_export(ckd, [copy.deepcopy(w)], truth_mode="changes")
+    assert mc["truth_mode"] == "changes" and len(changes.rows["truth"]) < len(full.rows["truth"])
+    current, rebuilt = {}, {}
+    rows_by_index = {}
+    for r in changes.rows["truth"]:
+        rows_by_index.setdefault(r["event_index"], []).append(r)
+    for idx in sorted({r["event_index"] for r in full.rows["truth"]}):
+        for r in rows_by_index.get(idx, []):
+            current[(r["subject"], r["variable"])] = (r["value_type"], r["value_int"], r["value_num"], r["value_text"])
+        rebuilt[idx] = dict(current)
+    for r in full.rows["truth"]:
+        assert rebuilt[r["event_index"]][(r["subject"], r["variable"])] == \
+            (r["value_type"], r["value_int"], r["value_num"], r["value_text"])
+
+
+# ---------------------------------------------------------------- schema fidelity
+
+def test_values_keep_their_type_and_paths_are_reversible():
+    value = {"a.b": {"c/d": [1, 2 ** 62, True, 0.5, None, "x"]}, "e~f": {}, "g": [], "big": 2 ** 70}
+    rows = list(dataset.flatten(value))
+    assert ("/a.b/c~1d/1", 2 ** 62) in rows and ("/e~0f", {}) in rows and ("/g", []) in rows
+    assert dataset.unpointer("/a.b/c~1d/1") == ["a.b", "c/d", "1"] and dataset.unpointer("/e~0f") == ["e~f"]
+    enc = {p: dataset.encode(v) for p, v in rows}
+    assert enc["/a.b/c~1d/1"]["value_int"] == 2 ** 62 and enc["/a.b/c~1d/1"]["value_type"] == "int"
+    assert enc["/a.b/c~1d/2"]["value_type"] == "bool" and enc["/a.b/c~1d/2"]["value_int"] == 1
+    assert enc["/e~0f"]["value_type"] == "empty_object" and enc["/g"]["value_type"] == "empty_array"
+    assert enc["/a.b/c~1d/4"]["value_type"] == "null"
+    assert enc["/big"]["value_int"] is None and enc["/big"]["value_text"] == str(2 ** 70)
+
+
+def test_deciders_are_split_into_role_actor_and_subject():
+    from planspiel.checks import casts
+    name, cast = next(iter(casts(td).items()))
+    start = td.initial_state(1, patients=4)
+    state, steps = start, []
+    while not state["done"]:
+        obs = td.observations(state)
+        state, _, rec = core.step(state, {k: core.policy_for(cast, k, td)(o) for k, o in obs.items()}, td)
+        steps.append(("r", rec))
+    w = {"world_id": "td", "seed": 1, "start": start, "steps": steps, "final_hash": core.digest(state)}
+    writer, _ = run_export(td, [w])
+    row = next(r for r in writer.rows["observations"] if r["decider"].startswith("triage:"))
+    assert (row["role"], row["actor"]) == ("triage", "desk") and row["subject"] == row["decider"].split("/")[1]
+
+
+def test_every_table_exists_even_when_empty(tmp_path):
+    pq = pytest.importorskip("pyarrow.parquet")
+    w = dataset.ParquetWriter(str(tmp_path))
+    paths = w.close()
+    assert sorted(paths) == sorted(dataset.TABLES)
+    for t, p in paths.items():
+        tbl = pq.read_table(p)
+        assert tbl.num_rows == 0 and tbl.column_names == [c for c, _ in dataset.TABLES[t]]
+    j = dataset.JsonlWriter(str(tmp_path))
+    assert all(os.path.exists(p) for p in j.close().values())
+
+
+def test_a_failed_export_leaves_no_files(tmp_path):
+    for writer in (dataset.JsonlWriter(str(tmp_path)),):
+        writer.write("truth", [{"x": 1}])
+        writer.abort()
+    assert not [f for f in os.listdir(tmp_path) if f.endswith((".jsonl", ".parquet"))]
+
+
+def test_parquet_round_trip(tmp_path):
+    pq = pytest.importorskip("pyarrow.parquet")
+    writer = dataset.ParquetWriter(str(tmp_path))
+    manifest = dataset.export(iter([record_world(ref, s, "treat_high") for s in range(2)]), ref, writer, "exp",
+                              dataset.assign_splits(range(2), None))
+    for table, path in writer.close().items():
+        t = pq.read_table(path)
+        assert t.num_rows == manifest["tables"][table]["rows"] and t.column_names == manifest["tables"][table]["columns"]
+
+
+# ---------------------------------------------------------------- splits
 
 def test_related_worlds_share_a_partition():
     worlds = [record_world(ref, s, a, world_id=f"s{s}-{a}") for s in range(12) for a in ("treat_none", "treat_all")]
@@ -115,63 +364,19 @@ def test_related_worlds_share_a_partition():
     for r in writer.rows["outcomes"]:
         by_seed.setdefault(r["seed"], set()).add(r["split"])
     assert all(len(v) == 1 for v in by_seed.values())
-    assert {k: len(v) for k, v in manifest["splits"].items()} == {"test": 3, "train": 6, "validation": 3}
-    assert dataset.assign_splits(range(12), {"train": 0.5, "validation": 0.25, "test": 0.25}) == \
-        dataset.assign_splits(reversed(range(12)), {"train": 0.5, "validation": 0.25, "test": 0.25})
 
 
-def test_the_logical_content_is_deterministic():
-    worlds = [record_world(ckd, s, "usual", {"months": 6}) for s in range(3)]
-    _, a = run_export(ckd, copy.deepcopy(worlds))
-    _, b = run_export(ckd, copy.deepcopy(worlds))
-    assert {t: v["logical_digest"] for t, v in a["tables"].items()} == \
-        {t: v["logical_digest"] for t, v in b["tables"].items()}
-
-
-def test_the_export_streams_world_by_world():
-    """A world is read from the source only after the one before was written."""
-    worlds = [record_world(ref, s, "treat_all") for s in range(4)]
-    writer = dataset.MemoryWriter()
-    written_before = []
-
-    def source():
-        for w in worlds:
-            written_before.append(len(writer.batches))
-            yield w
-    dataset.export(source(), ref, writer, "exp", dataset.assign_splits(range(4), None))
-    assert written_before == [0, 4, 8, 12]                       # 4 tables per world, written before the next
-    per_world = max(n for _, n in writer.batches)
-    assert per_world <= max(len(w["steps"]) for w in worlds) * 200
-
-
-def test_the_manifest_states_coupling_and_shared_initial_conditions():
-    worlds = [record_world(ref, 1, a, world_id=a) for a in ("treat_none", "treat_all")]
-    _, m = run_export(ref, worlds)
-    assert m["coupling"]["status"] == "established" and m["shared_initial_conditions"] == [["treat_none", "treat_all"]]
-    _, m = run_export(ckd, [record_world(ckd, 1, "usual", {"months": 3})])
-    assert m["coupling"]["status"] == "assumed" and "does not establish" in m["coupling"]["note"]
-
-
-def test_steps_from_gleitzeit_results_across_a_continuation():
-    w = record_world(ref, 6, "treat_all", runs=("r1", "r2"), split_at=4)
-    first = {"admit": {"state": w["start"]}}
-    second = {"resume": {"state": "ignored"}}
-    for i, (run, rec) in enumerate(s for s in w["steps"] if s[0] == "r1"):
-        first[f"advance#{i + 1}"] = {"record": rec}
-    first[f"advance#{len(first)}"] = {"record": None}             # an advance that recorded nothing
-    for i, (run, rec) in enumerate(s for s in w["steps"] if s[0] == "r2"):
-        second[f"advance#{i + 1}"] = {"record": rec}
-    start, steps = dataset.steps_from_results([("r1", first), ("r2", second)])
-    assert start == w["start"] and steps == w["steps"]
-
-
-def test_parquet_round_trip(tmp_path):
-    pq = pytest.importorskip("pyarrow.parquet")
-    writer = dataset.ParquetWriter(str(tmp_path))
-    worlds = [record_world(ref, s, "treat_high") for s in range(2)]
-    manifest = dataset.export(iter(worlds), ref, writer, "exp", dataset.assign_splits(range(2), None))
-    paths = writer.close()
-    for table, path in paths.items():
-        t = pq.read_table(path)
-        assert t.num_rows == manifest["tables"][table]["rows"]
-        assert t.column_names == manifest["tables"][table]["columns"]
+def test_stable_splits_keep_a_seed_where_it_was_when_seeds_are_added():
+    f = {"train": 0.7, "validation": 0.15, "test": 0.15}
+    small, large = dataset.assign_splits(range(40), f), dataset.assign_splits(range(400), f)
+    assert all(large[s] == small[s] for s in small)
+    assert dataset.assign_splits(range(40), f, salt="other") != small
+    exact = dataset.assign_splits(range(40), f, mode="exact")
+    assert sum(1 for v in exact.values() if v == "train") == 28
+    for bad in ({"train": float("nan")}, {"train": -1, "test": 1}, {"train": 0}):
+        with pytest.raises(ValueError):
+            dataset.assign_splits(range(4), bad)
+    assert dataset.parse_split("0.7,0.15,0.15") == f
+    for bad in ("0.5,0.2,0.2,0.1", "0.5,nan", "0,1"):
+        with pytest.raises(ValueError):
+            dataset.parse_split(bad)
