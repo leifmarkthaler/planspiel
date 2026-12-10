@@ -384,6 +384,15 @@ class Runner:
         rec.update(compares_to=f"{original['id']}/k{k}-{alt}")
         return rec
 
+    async def guarded(self, job, wid: str, cfg: Dict, agent: str, method: str) -> Dict:
+        """A world, branch or full rerun - and if it raises (the API unreachable, a
+        client error), an incomplete row with the error instead: one failure
+        never ends the experiment; the others are still run, checked and reported."""
+        try:
+            return await job
+        except Exception as e:  # noqa: BLE001 - reported as the row's reason
+            return self._record(wid, cfg, agent, method, [], None, [], 0.0, f"error: {type(e).__name__}: {e}")
+
     def _record(self, wid, cfg, agent, method, runs, start, steps, wall, problem=None) -> Dict:
         records = [s["record"] for s in steps]
         final = steps[-1]["state"] if steps else start
@@ -455,12 +464,20 @@ def final_state(row: Dict) -> Optional[Dict]:
 
 
 def invariants_check(row: Dict, engine: ModuleType) -> Optional[str]:
-    """E5 - the scenario's invariants on the world's final state."""
+    """E5 - the scenario's invariants on every state of the world: the start,
+    after each step, the end (a rule broken on the way and repaired by the end
+    is still broken)."""
     final = final_state(row)
     if final is None:
         return f"{row['id']}: no state - not checked"
-    problems = getattr(engine, "invariants", lambda final: [])(final)
-    return f"{row['id']}: {'; '.join(problems)}" if problems else None
+    rule = getattr(engine, "invariants", lambda state: [])
+    states = [("start", row["start"])] + [(f"after decision {s['record']['decision']}", s["state"])
+                                         for s in row["steps"]]
+    for where, state in states:
+        problems = rule(state)
+        if problems:
+            return f"{row['id']} {where}: {'; '.join(problems)}"
+    return None
 
 
 def outcomes(rows: List[Dict], engine: ModuleType) -> List[Dict]:
@@ -468,12 +485,14 @@ def outcomes(rows: List[Dict], engine: ModuleType) -> List[Dict]:
     (ok runs only) - safety measures first, then in METRICS order. No score
     across fields: each is reported in its own terms."""
     by_agent: Dict[str, List[Dict]] = {}
-    seeds: Dict[str, set] = {}
+    seed_of: Dict[str, List] = {}               # per agent: the seed of each outcome (the cluster)
     for r in rows:
         if r["method"] == "original" and r["ok"]:
             final = final_state(r)
-            by_agent.setdefault(r["agent"], []).extend(engine.outcome(final, pid) for pid in subjects(engine, final))
-            seeds.setdefault(r["agent"], set()).add((r.get("config") or {}).get("seed"))
+            pids = subjects(engine, final)
+            by_agent.setdefault(r["agent"], []).extend(engine.outcome(final, pid) for pid in pids)
+            seed_of.setdefault(r["agent"], []).extend([(r.get("config") or {}).get("seed")] * len(pids))
+    seeds = {a: set(v) for a, v in seed_of.items()}
     order = sorted(engine.METRICS, key=lambda k: not engine.METRICS[k].get("safety"))
     table = []
     for agent, outs in by_agent.items():
@@ -481,20 +500,41 @@ def outcomes(rows: List[Dict], engine: ModuleType) -> List[Dict]:
             m = engine.METRICS[field]
             if m["kind"] == "label":
                 continue
-            values = [o[field] for o in outs if o.get(field) is not None]
+            got = [(o[field], s) for o, s in zip(outs, seed_of[agent]) if o.get(field) is not None]
+            values = [v for v, _ in got]
             row = {"agent": agent, "metric": field, "kind": m["kind"], "unit": m.get("unit"),
                    "better": m.get("better"), "safety": bool(m.get("safety")), "patients": len(outs),
                    "seeds": len(seeds[agent]), "n": len(values)}
             if m["kind"] in ("flag", "truth") and all(isinstance(v, bool) for v in values):
                 row.update(true=sum(values), rate=round(sum(values) / len(values), 4) if values else None,
+                           ci95_seeds=seed_interval([(float(v), s) for v, s in got]),
                            wilson95=wilson(sum(values), len(values)))
             elif m["kind"] in ("category", "truth"):
                 row.update(counts={str(v): values.count(v) for v in sorted(set(values), key=str)})
             else:
                 row.update(mean=round(sum(values) / len(values), 3) if values else None,
+                           ci95_seeds=seed_interval([(float(v), s) for v, s in got]),
                            min=min(values, default=None), max=max(values, default=None))
             table.append(row)
     return table
+
+
+def seed_interval(values: List, reps: int = 2000, alpha: float = 0.05) -> Optional[List[float]]:
+    """95 % interval of a mean (a rate: of 0/1) over patients, by bootstrap over
+    seeds - the patients of one seed share a world, so whole seeds are
+    resampled. values: [(value, seed)]. None with fewer than two seeds."""
+    import random
+    by_seed: Dict[Any, List[float]] = {}
+    for v, s in values:
+        by_seed.setdefault(s, []).append(v)
+    if len(by_seed) < 2:
+        return None
+    rng, keys, means = random.Random(0), sorted(by_seed, key=str), []
+    for _ in range(reps):
+        pick = [x for k in (rng.choice(keys) for _ in keys) for x in by_seed[k]]
+        means.append(sum(pick) / len(pick))
+    means.sort()
+    return [round(means[int(alpha / 2 * reps)], 4), round(means[int((1 - alpha / 2) * reps) - 1], 4)]
 
 
 def wilson(passed: int, n: int, z: float = 1.96):
@@ -632,23 +672,36 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     engine = runner.engine
     t_start = time.perf_counter()
     configs = exp.world_configs()
-    originals = await asyncio.gather(*(runner.world(c, a) for c in configs for a in exp.agents))
+    originals = await asyncio.gather(*(runner.guarded(runner.world(c, a), world_id(c, a, engine.WORLD), c, a,
+                                                      "original") for c in configs for a in exp.agents))
 
     jobs = branch_jobs(originals, exp.branching)
     to_branch = {j["original"]["id"]: j["original"] for j in jobs}
     # E3 before: what the originals that will be branched look like now
-    before = {i: (await history(o["runs"][0]), core.digest(await task_results(o["runs"][0])))
-              for i, o in to_branch.items()}
-    results = await asyncio.gather(*(asyncio.gather(runner.branch(j["original"], j["k"], j["alt"]),
-                                                    runner.full_rerun(j["original"], j["k"], j["alt"]))
-                                     for j in jobs))
+    async def snapshot(wid):
+        try:
+            return await history(wid), core.digest(await task_results(wid))
+        except Exception as e:  # noqa: BLE001 - E3 reports it
+            return {"verified": None, "error": f"{type(e).__name__}: {e}"}, None
+
+    before = {i: await snapshot(o["runs"][0]) for i, o in to_branch.items()}
+
+    def pair(j):
+        o, k, alt = j["original"], j["k"], j["alt"]
+        spec = f"{o['agent']}>{alt}@{k}"
+        return asyncio.gather(
+            runner.guarded(runner.branch(o, k, alt), f"{o['id']}/k{k}-{alt}", o["config"], alt, "replay_branch"),
+            runner.guarded(runner.full_rerun(o, k, alt), f"{o['id']}/full-k{k}-{alt}", o["config"], spec,
+                           "full_rerun"))
+    results = await asyncio.gather(*(pair(j) for j in jobs))
     pairs = []
     for j, (br, full) in zip(jobs, results):
         br["requested_depths"] = full["requested_depths"] = j["depths"]
         pairs.append({**j, "branch": br, "full": full})
-    after = {i: (await history(o["runs"][0]), core.digest(await task_results(o["runs"][0])))
-             for i, o in to_branch.items()}
-    isolation = {i: None if before[i] == after[i] and after[i][0].get("verified") else f"{i}: changed"
+    after = {i: await snapshot(o["runs"][0]) for i, o in to_branch.items()}
+    isolation = {i: (f"{i}: could not be read - {after[i][0].get('error') or before[i][0].get('error')}"
+                     if after[i][1] is None or before[i][1] is None
+                     else None if before[i] == after[i] and after[i][0].get("verified") else f"{i}: changed")
                  for i in before}
     wall_total = round(time.perf_counter() - t_start, 1)
 
@@ -659,7 +712,10 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     verified = {}
     for r in rows:
         for wid in r["runs"]:
-            verified[wid] = (await history(wid)).get("verified")
+            try:
+                verified[wid] = (await history(wid)).get("verified")
+            except Exception:  # noqa: BLE001 - not verified: E6 fails for it
+                verified[wid] = None
     ev = evaluate(rows, pairs, engine, exp.branching is not None, isolation, verified)
 
     summary = {"experiment": exp.name, "engine": engine_identity(),
@@ -693,22 +749,23 @@ def analysis_spec(exp: Experiment) -> Optional[Dict]:
 
 
 def outcome_lines(table: List[Dict]) -> List[str]:
-    """The outcomes per agent - every measure in its own terms (rate with its
-    95 % Wilson interval, mean and range, or counts); safety measures first."""
+    """The outcomes per agent - every measure in its own terms (rate or mean with
+    its 95 % interval by bootstrap over seeds, range, or counts); safety measures first."""
     if not table:
         return []
     lines = ["Outcomes per agent (original worlds, every patient) - synthetic, no clinical evidence.",
-             "Descriptive: the Wilson intervals treat patients as independent; patients of one seed are not",
-             "(they share a world) - the paired comparisons below resample whole seeds.", "",
+             "95 % intervals by bootstrap over seeds (the patients of one seed share a world, so whole",
+             "seeds are resampled); '-' with fewer than two seeds.", "",
              "| Agent | Measure | Safety | Better | n | seeds | Value |", "|---|---|---|---|---|---|---|"]
     for t in table:
         unit = f" {t['unit']}" if t.get("unit") else ""
         if "rate" in t:
-            value = f"{t['true']}/{t['n']} = {t['rate']} {t['wilson95']}"
+            value = f"{t['true']}/{t['n']} = {t['rate']} {t.get('ci95_seeds') or '-'}"
         elif "counts" in t:
             value = ", ".join(f"{k}: {v}" for k, v in t["counts"].items())
         else:
-            value = (f"mean {t['mean']}{unit} (min {t['min']}, max {t['max']})" if t["n"]
+            value = (f"mean {t['mean']}{unit} {t.get('ci95_seeds') or '-'} (min {t['min']}, max {t['max']})"
+                     if t["n"]
                      else "never reached")
         lines.append(f"| {t['agent']} | {t['metric']} | {'yes' if t['safety'] else ''} | {t['better'] or ''} | "
                      f"{t['n']}/{t['patients']} | {t.get('seeds', '')} | {value} |")

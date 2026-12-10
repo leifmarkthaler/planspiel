@@ -269,3 +269,50 @@ def test_world_ids_that_collide_are_refused(monkeypatch):
     monkeypatch.setattr(ex, "world_id", lambda cfg, agent, axes: f"s{cfg['seed']}")
     with pytest.raises(ValidationError, match="world ids"):
         Experiment.model_validate({"name": "x", "seeds": [1], "agents": ["mri_now", "no_mri"]})
+
+
+# ---------------------------------------------------------------- follow-up review (1e3da2e)
+
+class RaisingRunner(FakeRunner):
+    async def _submit(self, fn, *args):
+        if args and args[0] == 5:                       # the world of seed 5: the API is gone
+            raise ConnectionError("API unreachable")
+        return await super()._submit(fn, *args)
+
+
+def test_one_raising_world_does_not_end_the_experiment():
+    from planspiel.experiment import world_id
+    exp = Experiment.model_validate({"name": "t", "seeds": [4, 5], "agents": ["mri_now"]})
+    r = RaisingRunner(exp)
+
+    async def both():
+        return await asyncio.gather(*(r.guarded(r.world(c, "mri_now"), world_id(c, "mri_now", engine.WORLD), c,
+                                                "mri_now", "original") for c in exp.world_configs()))
+    good, bad = asyncio.run(both())
+    assert good["ok"] and not bad["ok"]
+    assert bad["incomplete"] == "error: ConnectionError: API unreachable" and bad["id"].startswith("s5")
+    ev = evaluate(r.rows, [], engine, False, {}, {})
+    done = next(c for c in ev["checks"] if c["check"].startswith("runs completed"))
+    assert done["n"] == 2 and done["passed"] == 1
+
+
+def test_an_invariant_broken_on_the_way_is_found(monkeypatch):
+    from planspiel.experiment import invariants_check
+    start = engine.initial_state(5)
+    steps = Runner._steps(simulate(start, "mri_now", 50))
+    row = {"id": "w", "start": start, "steps": steps}
+    assert invariants_check(row, engine) is None
+    broken_at = steps[1]["state"]["clock"]
+    monkeypatch.setattr(engine, "invariants", lambda s: ["double booking"] if s["clock"] == broken_at else [])
+    assert invariants_check(row, engine) == f"w after decision {steps[1]['record']['decision']}: double booking"
+
+
+def test_outcome_intervals_resample_seeds_not_patients():
+    """Ten patients of one seed are one world: the interval over seeds is wider
+    than a patient-level Wilson interval that counts them as ten."""
+    from planspiel.experiment import seed_interval, wilson
+    values = [(1.0 if s % 2 else 0.0, s) for s in range(6) for _ in range(10)]
+    lo, hi = seed_interval(values)
+    w_lo, w_hi = wilson(30, 60)
+    assert hi - lo > 2 * (w_hi - w_lo)
+    assert seed_interval([(1.0, 0)] * 10) is None              # one seed: no interval
