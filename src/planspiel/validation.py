@@ -544,11 +544,25 @@ def run_ademp2a(reps: int = 5000, alpha: float = 0.05, bootstrap: int = 2000, wo
                                                       <= r["bounds"]["upper"]) / len(b)) if b else None,
                 "bounds_width": (sum(r["bounds"]["upper"] - r["bounds"]["lower"] for r in b) / len(b)) if b else None,
             }
+            if spec["effect"] == "null":                      # amendment 3: per-repetition indicators, paired
+                row["favours_by_rep"] = "".join("1" if r[e]["favours"] else "0" for r in part)
             row["bias_flag"] = (row["bias"] is not None and row["bias_mcse"] is not None
                                 and abs(row["bias"]) > 4 * row["bias_mcse"] and abs(row["bias"]) > 0.01)
             rows.append(row)
     return {"phase": phase, "reps": reps, "bootstrap": bootstrap, "alpha": alpha, "false_superiority_limit": fs_limit,
             "runtime_s": round(time.perf_counter() - t0, 1), "rows": rows, "decision": decide_2a(rows, fs_limit)}
+
+
+def _paired_excess(r: Dict, c: Dict) -> bool:
+    """Amendment 3: mean(d) > 3 sd(d)/sqrt(n), d_r = F_m,r - F_c,r per shared repetition."""
+    fm, fc = r.get("favours_by_rep"), c.get("favours_by_rep")
+    if not fm or not fc or len(fm) != len(fc):
+        raise ValueError(f"{r['setting']}: paired indicators missing or misaligned")
+    d = [int(a) - int(b) for a, b in zip(fm, fc)]
+    n = len(d)
+    mean = sum(d) / n
+    sd = math.sqrt(sum((x - mean) ** 2 for x in d) / (n - 1)) if n > 1 else 0.0
+    return mean > 0 if sd == 0 else mean > 3 * sd / math.sqrt(n)
 
 
 def decide_2a(rows: List[Dict], fs_limit: Optional[float] = None) -> Dict:
@@ -568,9 +582,7 @@ def decide_2a(rows: List[Dict], fs_limit: Optional[float] = None) -> Dict:
             if r["favours"] > fs_limit:
                 baseline.append((r["setting"], r["estimand"], r["favours"]))
             continue
-        margin = 3 * math.sqrt(r["favours"] * (1 - r["favours"]) / r["reps"]
-                               + (c["favours"] * (1 - c["favours"]) / c["reps"] if c else 0))
-        r["false_superiority_flag"] = r["favours"] > fs_limit and (c is None or r["favours"] - c["favours"] > margin)
+        r["false_superiority_flag"] = r["favours"] > fs_limit and (c is None or _paired_excess(r, c))
         if r["false_superiority_flag"]:
             fs.add(r["mechanism"])
     return {"sample_containment_defects": defects, "bias_warning_mechanisms": bias,
@@ -601,6 +613,12 @@ def ademp2a_report(res: Dict) -> str:
               f"mechanism's own control): {', '.join(d['false_superiority_warning_mechanisms']) or 'none'}.",
               "Controls (no missing data) above the limit - the baseline, not caused by missingness: " +
               (", ".join(f"{s} {e} {p:.3f}" for s, e, p in d["baseline_false_superiority"]) or "none") + "."]
+    low = [r for r in res["rows"] if r["bounds_available"] is not None and r["bounds_available"] < 0.5]
+    lines += ["", "Bounds availability (patient-weighted) - settings where bounds were available in fewer than "
+              "half the repetitions (a world lost under both agents leaves them unidentified):", ""]
+    lines += ([f"- {r['setting']}: {r['bounds_available']:.3f}" for r in low] or ["- none"])
+    lines += ["", "Missingness rates: q is the rate per arm; for the differential mechanisms (`*_diff`) q is the "
+              "rate in the affected (agent's) arm only - about q/2 over both arms (column 'missing' / 'lost')."]
     return "\n".join(lines)
 
 

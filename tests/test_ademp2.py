@@ -116,17 +116,51 @@ def test_the_decision_rules():
         ["subject_mnar"]
 
 
+def _row(mech, bits, dgm="unequal"):
+    return {"setting": f"{dgm}-{mech}", "dgm": dgm, "effect": "null", "seeds": 30, "estimand": "seed_weighted",
+            "mechanism": mech, "favours": bits.count("1") / len(bits), "reps": len(bits), "favours_by_rep": bits,
+            "bounds_sample_containment": None, "bias_flag": False}
+
+
+LIMIT = 0.05 + 3 * (0.05 * 0.95 / 5000) ** 0.5
+
+
 def test_false_superiority_is_judged_against_the_mechanisms_own_control():
-    """Amendment 2: a control already above the limit is the baseline; a mechanism
-    is named only when it is above the limit and above its control."""
-    def row(mech, favours, dgm="unequal"):
-        return {"setting": f"{dgm}-{mech}", "dgm": dgm, "effect": "null", "seeds": 30, "estimand": "seed_weighted",
-                "mechanism": mech, "favours": favours, "reps": 5000, "bounds_sample_containment": None,
-                "bias_flag": False}
-    limit = 0.05 + 3 * (0.05 * 0.95 / 5000) ** 0.5
-    rows = [row("none", 0.078), row("subject_mcar", 0.080), row("subject_mnar_diff", 0.30)]
-    d = v.decide_2a(rows, limit)
+    """Amendments 2 and 3: a control already above the limit is the baseline; a
+    mechanism is named only above the limit and above its control, paired by repetition."""
+    control = "1" * 390 + "0" * 4610                                        # 7.8 %: above the limit
+    mcar = "1" * 380 + "0" * 10 + "1" * 10 + "0" * 4600                    # 7.8 %: 10 repetitions swapped
+    mnar = "1" * 1500 + "0" * 3500                                         # 30 %
+    d = v.decide_2a([_row("none", control), _row("subject_mcar", mcar), _row("subject_mnar_diff", mnar)], LIMIT)
     assert d["false_superiority_warning_mechanisms"] == ["subject_mnar_diff"]
     assert d["baseline_false_superiority"] == [("unequal-none", "seed_weighted", 0.078)]
-    rows = [row("none", 0.05, "strong"), row("cluster_mcar", 0.07, "strong")]
-    assert v.decide_2a(rows, limit)["false_superiority_warning_mechanisms"] == ["cluster_mcar"]
+
+
+def test_the_pairing_matters():
+    """The same two rates: paired on shared repetitions the excess is clear;
+    the independent-proportions margin (amendment 2) would have missed it."""
+    control = "1" * 300 + "0" * 4700                                       # 6.0 %
+    mech = "1" * 300 + "1" * 40 + "0" * 4660                               # 6.8 %: control's 300 + 40 more
+    d = v.decide_2a([_row("none", control, "strong"), _row("cluster_mcar", mech, "strong")], LIMIT)
+    assert d["false_superiority_warning_mechanisms"] == ["cluster_mcar"]
+    pm, pc = 0.068, 0.06
+    assert pm - pc < 3 * ((pm * (1 - pm) + pc * (1 - pc)) / 5000) ** 0.5   # unpaired: not named
+    same = "1" * 300 + "0" * 4700
+    d = v.decide_2a([_row("none", control, "strong"), _row("cluster_mcar", same, "strong")], LIMIT)
+    assert d["false_superiority_warning_mechanisms"] == []                 # identical indicators: sd 0, mean 0
+
+
+def test_missing_indicators_are_refused():
+    r = _row("subject_mcar", "1" * 500 + "0" * 4500)
+    c = _row("none", "1" * 500 + "0" * 4499)
+    with pytest.raises(ValueError, match="misaligned"):
+        v.decide_2a([c, r], LIMIT)
+
+
+def test_the_report_lists_rare_bounds_and_the_differential_rate():
+    names = [n for n in v.a_settings() if n.startswith("A-strong-null-S30-") and ("none" in n or "cluster_mcar-q0.3" in n)]
+    res = v.run_ademp2a(reps=30, bootstrap=50, only=names, phase="test2a")
+    assert all(len(r["favours_by_rep"]) == 30 for r in res["rows"])
+    text = v.ademp2a_report(res)
+    assert "fewer than half the repetitions" in text and "A-strong-null-S30-cluster_mcar-q0.3" in text
+    assert "rate in the affected (agent's) arm only" in text

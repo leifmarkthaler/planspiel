@@ -142,6 +142,22 @@ changes: sample containment 100 % wherever available; bias flags where theory ex
 effect that differs by the observed group; MNAR; differential and informative mechanisms), none for
 MCAR. Runtime recalculated: ~85 minutes for the final run on 6 cores (the protocol estimated 45).
 
+**Amendment 3 - 2026-12-11, before the final run (a final run started from d7b8f24 was stopped
+unfinished after an external review; it wrote no results and none were seen).** Decision 4 as amended
+compared a mechanism with its control by the standard error of two independent proportions. But a
+mechanism and its control share each repetition's full data (amendment 1), so the comparison is paired.
+Decision 4 now: per repetition r, d_r = F_m,r - F_c,r with F the false-superiority indicator of the
+production rule (mechanism m, its control c: same DGM, effect, S, estimand, repetition); a mechanism
+class is named when, in a null setting, its false-superiority rate exceeds the absolute limit
+0.05 + 3 MCSE **and** mean(d) > 3 x sd(d) / sqrt(n) (when sd(d) = 0: mean(d) > 0). The per-repetition
+indicators of every null setting are stored in the results (a string of 0/1 per row), so the decision
+can be recomputed independently. Reporting, also fixed now: (a) the pilot's files stay exactly as
+generated (their verdict under the original decision 4); the pilot is re-analysed under amendment 3 in
+separate files - the same namespace `pilot2a` reproduces its data exactly - and both are shown;
+(b) bounds availability gets its own table, every setting below 50 % listed (a bound that is rarely
+available protects little); (c) for the differential mechanisms q is the rate in the affected (agent's)
+arm - about q/2 over both arms - stated in the report. Decisions 1-3 and 5 unchanged.
+
 ## Modules B-D - proposed, not approved
 
 Each needs its exact specification committed here first. Amendments already required by the review:
