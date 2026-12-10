@@ -16,8 +16,11 @@ Which engine produced a record - from git, not from a hand-kept version number.
                        with an unchanged version shows). Recorded and compared
                        by same_environment; not a condition for replay: the
                        kernel imports nothing from Gleitzeit (a test enforces
-                       it), so the environment cannot change a transition, and
-                       a verified replay on another platform stays allowed.
+                       it), so Gleitzeit's code takes no part in a transition.
+                       Python and the platform could in principle (floating
+                       point, math libraries) - which is why playback compares
+                       every step's state hash: a replay elsewhere is allowed,
+                       and verified, never assumed.
         "python":      interpreter version, "platform": OS / machine (also in
                        "environment"; kept for records from before it),
         "gleitzeit":   the Gleitzeit version where it is importable - and, when it
@@ -140,8 +143,9 @@ def same_environment(a: Dict, b: Dict) -> bool:
 
 
 def same_engine(a: Dict, b: Dict) -> bool:
-    """Same code. With a source digest on both sides: the same digest (the
-    package's files and dependency versions). Records from before the digest:
+    """Same code. With a source digest on both sides: the same digest
+    (Planspiel's package files and resources - dependency versions are in the
+    environment, not here). Records from before the digest:
     the same commit and the same uncommitted changes. Two identities with
     neither a digest nor a commit are never the same engine - nothing says so."""
     a, b = a or {}, b or {}

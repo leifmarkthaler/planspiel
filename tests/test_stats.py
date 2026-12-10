@@ -447,3 +447,31 @@ def test_zero_width_is_not_called_degenerate():
     text = "\n".join(stats.lines({"primary": [], "exploratory": [c], "primary_by_world": [], "reference": "B",
                                   "alpha": 0.9}, None))
     assert "zero-width interval (resamples differ" in text and "every resample equal" not in text
+
+
+# ---------------------------------------------------------------- review of 950d9f2: validated operating conditions
+
+def test_reports_say_when_an_analysis_is_outside_the_validated_conditions():
+    e = flag_engine()
+    few = fake_rows({"A": {s: {"p1": {"f": 1.0}} for s in range(12)}, "B": {s: {"p1": {"f": 0.0}} for s in range(12)}})
+    w = stats.operating_conditions(few, e, "f", ["A", "B"])
+    assert any("12 seeds - below the validated range" in x for x in w)
+    rare = fake_rows({n: {s: {f"p{i}": {"f": 1.0 if (n == "A" and s == 0 and i == 0) else 0.0}
+                              for i in range(1 + s % 3)} for s in range(40)} for n in ("A", "B")})
+    w = stats.operating_conditions(rare, e, "f", ["A", "B"])
+    assert any("rare outcome" in x for x in w) and any("unequal size (1-3 subjects)" in x for x in w)
+    assert not any("seeds - below" in x for x in w)
+    e2 = fake_engine()
+    assert any("a grade" in x for x in stats.operating_conditions(sizes_1_and_9(), e2, "y", ["A", "B"]))
+    res = stats.compare(few, e, {"primary": "f", "compare": ["A", "B"]}, ["A", "B"])
+    text = "\n".join(stats.lines(res, {"primary": "f", "_digest": "x"}))
+    assert "OUTSIDE the validated conditions: 12 seeds" in text and "validated (docs/validation" in text
+
+
+def test_within_the_validated_conditions():
+    e = flag_engine()
+    ok = fake_rows({n: {s: {"p1": {"f": float((s + (n == "A")) % 2)}} for s in range(40)} for n in ("A", "B")})
+    assert stats.operating_conditions(ok, e, "f", ["A", "B"]) == []
+    text = "\n".join(stats.lines(stats.compare(ok, e, {"primary": "f", "compare": ["A", "B"]}, ["A", "B"]),
+                                 {"primary": "f", "_digest": "x"}))
+    assert "this analysis lies within them" in text

@@ -428,6 +428,43 @@ def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, al
     return out
 
 
+VALIDATED = ("validated (docs/validation, ADEMP 9454736): paired, seed-clustered, binary (flag) outcomes; "
+             "percentile bootstrap adequate in every tested setting at 100 seeds, in 11 of 16 at 30")
+
+
+def operating_conditions(rows: List[Dict], engine, primary: Optional[str], agents: List[str],
+                         estimand: str = "patient_weighted") -> List[str]:
+    """Where this analysis lies outside what the statistics benchmark validated -
+    warnings, not errors; the numbers are the benchmark's."""
+    ok = [r for r in rows if r["method"] == "original" and r["ok"] and r["agent"] in agents]
+    seeds = {r["config"]["seed"] for r in ok}
+    out = []
+    if len(seeds) < 30:
+        out.append(f"{len(seeds)} seeds - below the validated range (30+); at 10 seeds coverage fell well below "
+                   "nominal in many settings")
+    if not primary:
+        return out
+    m = engine.METRICS[primary]
+    if m["kind"] != "flag":
+        out.append(f"the primary measure is a {m['kind']} - the benchmark validated binary (flag) outcomes only")
+        return out
+    values = []
+    for r in ok:
+        final = r["steps"][-1]["state"] if r["steps"] else r["start"]
+        values += [v for v in (engine.outcome(final, pid).get(primary) for pid in subjects(engine, final))
+                   if v is not None]
+    rate = sum(values) / len(values) if values else None
+    if rate is not None and (rate < 0.05 or rate > 0.95) and len(seeds) < 100:
+        out.append(f"rare outcome ({rate:.1%} overall) with {len(seeds)} seeds - rare mixed effects covered 0.87-0.89 "
+                   "at 30 seeds; plan 100")
+    sizes = {len(subjects(engine, r["steps"][-1]["state"] if r["steps"] else r["start"])) for r in ok}
+    if len(sizes) > 1 and len(seeds) < 100:
+        out.append(f"worlds of unequal size ({min(sizes)}-{max(sizes)} subjects) with {len(seeds)} seeds - "
+                   f"{'seed-weighted' if estimand == 'seed_weighted' else 'patient-weighted'} coverage was 0.920-0.928 "
+                   "at 30 seeds; plan 100")
+    return out
+
+
 def compare(rows: List[Dict], engine, analysis: Optional[Dict], agents: List[str]) -> Dict:
     """The experiment's comparisons: the primary (if an analysis was fixed),
     then every other comparable metric as exploratory; per world
@@ -448,7 +485,8 @@ def compare(rows: List[Dict], engine, analysis: Optional[Dict], agents: List[str
     out = {"reference": reference, "alpha": alpha, "estimand": estimand,
            "multiplicity": {"family": list(family), "method": method if len(family) > 1 else "none (one contrast)",
                             "alpha_per_contrast": alpha_primary},
-           "primary": [], "exploratory": [], "primary_by_world": []}
+           "primary": [], "exploratory": [], "primary_by_world": [],
+           "operating_conditions": operating_conditions(rows, engine, primary, names, estimand)}
     for agent in others:
         for metric in metrics:
             is_primary = metric == primary and agent in family
@@ -519,6 +557,11 @@ def lines(result: Dict, analysis: Optional[Dict]) -> List[str]:
     head = [f"| Comparison | Measure | Safety | Better | n | Difference | {level} CI (seeds) | Favours | |",
             "|---|---|---|---|---|---|---|---|---|"]
     out = []
+    conditions = result.get("operating_conditions")
+    if conditions is not None:
+        out += ["", f"Statistics {VALIDATED}."]
+        out += [f"- OUTSIDE the validated conditions: {c}" for c in conditions] or \
+               ["- this analysis lies within them."]
     if result["primary"]:
         mult = result.get("multiplicity") or {}
         a_p = mult.get("alpha_per_contrast", alpha)
