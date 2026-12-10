@@ -323,3 +323,43 @@ def test_no_bounds_when_nothing_is_missing():
     a = {s: {"p1": {"f": 1.0}} for s in range(3)}
     b = {s: {"p1": {"f": 0.0}} for s in range(3)}
     assert "bounds" not in stats.paired(fake_rows({"A": a, "B": b}), e, "A", "B", "f")
+
+
+# ---------------------------------------------------------------- alternative intervals (ADEMP)
+
+@pytest.mark.parametrize("df", [1, 2, 3, 4, 5, 9, 29, 99])
+@pytest.mark.parametrize("p", [0.6, 0.9, 0.975, 0.995])
+def test_t_quantiles_match_scipy(df, p):
+    scipy_stats = pytest.importorskip("scipy.stats")
+    assert stats.t_quantile(p, df) == pytest.approx(scipy_stats.t.ppf(p, df), rel=1e-9, abs=1e-9)
+    assert stats.t_quantile(1 - p, df) == pytest.approx(-stats.t_quantile(p, df))
+
+
+def test_the_t_interval_by_hand():
+    clusters = [(1.0, 2), (3.0, 2), (2.0, 2)]                       # seed means 0.5, 1.5, 1.0
+    (lo, hi), se = stats.t_interval(clusters, "seed_weighted", 0.05)
+    assert se == pytest.approx(0.5 / 3 ** 0.5)
+    assert (lo + hi) / 2 == pytest.approx(1.0) and hi - 1.0 == pytest.approx(4.302652729911275 * se, rel=1e-9)
+    assert stats.t_interval([(1.0, 1)], "seed_weighted") is None
+
+
+def test_bca_equals_percentile_without_bias_or_skew_and_handles_degenerate():
+    """Symmetric clusters: z0 ~ 0, a = 0 -> close to the percentile interval."""
+    clusters = [(float(v), 1) for v in (-2, -1, 0, 1, 2) * 6]
+    dist = stats.bootstrap_distribution(clusters, reps=4000)
+    pct = [stats.quantile(dist, 0.025), stats.quantile(dist, 0.975)]
+    bca = stats.bca_interval(clusters, dist=dist)
+    assert bca == pytest.approx(pct, abs=2 / 30 + 1e-9)          # the distribution moves in steps of 1/30
+    assert stats.bca_interval([(1.0, 1)] * 5) == [1.0, 1.0]
+    assert stats.bca_interval([(1.0, 1)]) is None
+
+
+def test_bca_shifts_with_skew():
+    """A right-skewed estimate (lognormal clusters): BCa moves the bounds up."""
+    import random as _r
+    rng = _r.Random(3)
+    clusters = [(math.exp(rng.gauss(0, 1.2)), 1) for _ in range(40)]
+    dist = stats.bootstrap_distribution(clusters, reps=4000)
+    pct = [stats.quantile(dist, 0.025), stats.quantile(dist, 0.975)]
+    bca = stats.bca_interval(clusters, dist=dist)
+    assert bca[0] >= pct[0] and bca[1] > pct[1]

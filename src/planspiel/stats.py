@@ -115,12 +115,10 @@ def estimate(clusters: Sequence[Cluster], estimand: str = "patient_weighted") ->
     return sum(d / n for d, n in clusters) / len(clusters)
 
 
-def cluster_bootstrap(clusters: Sequence[Cluster], estimand: str = "patient_weighted", alpha: float = 0.05,
-                      reps: int = BOOTSTRAP, rng_seed: int = RNG_SEED) -> Optional[List[float]]:
-    """A (1 - alpha) percentile interval, resampling whole clusters; None with
-    fewer than two clusters. Full precision."""
-    if not 0 < alpha < 1:
-        raise ValueError(f"alpha {alpha} - between 0 and 1")
+def bootstrap_distribution(clusters: Sequence[Cluster], estimand: str = "patient_weighted", reps: int = BOOTSTRAP,
+                           rng_seed: int = RNG_SEED) -> Optional[List[float]]:
+    """The estimand over `reps` resamples of whole clusters, sorted; None with
+    fewer than two clusters."""
     clusters = [c for c in clusters if c[1] > 0]
     k = len(clusters)
     if k < 2:
@@ -129,7 +127,114 @@ def cluster_bootstrap(clusters: Sequence[Cluster], estimand: str = "patient_weig
     for _ in range(reps):
         out.append(estimate([clusters[i] for i in rng.choices(idx, k=k)], estimand))
     out.sort()
-    return [quantile(out, alpha / 2), quantile(out, 1 - alpha / 2)]
+    return out
+
+
+def cluster_bootstrap(clusters: Sequence[Cluster], estimand: str = "patient_weighted", alpha: float = 0.05,
+                      reps: int = BOOTSTRAP, rng_seed: int = RNG_SEED) -> Optional[List[float]]:
+    """A (1 - alpha) percentile interval, resampling whole clusters; None with
+    fewer than two clusters. Full precision. The default interval."""
+    if not 0 < alpha < 1:
+        raise ValueError(f"alpha {alpha} - between 0 and 1")
+    dist = bootstrap_distribution(clusters, estimand, reps, rng_seed)
+    if dist is None:
+        return None
+    return [quantile(dist, alpha / 2), quantile(dist, 1 - alpha / 2)]
+
+
+def bca_interval(clusters: Sequence[Cluster], estimand: str = "patient_weighted", alpha: float = 0.05,
+                 reps: int = BOOTSTRAP, rng_seed: int = RNG_SEED,
+                 dist: Optional[List[float]] = None) -> Optional[List[float]]:
+    """Bias-corrected and accelerated cluster bootstrap (Efron 1987): the
+    percentile interval's quantiles shifted by the bias z0 (the share of
+    resamples below the estimate) and the acceleration a (the skewness of the
+    seed jackknife). `dist`: a bootstrap distribution already drawn for the
+    same clusters (it is shared with the percentile interval). Not the default -
+    evaluated by the benchmark (docs/validation/ademp.md)."""
+    clusters = [c for c in clusters if c[1] > 0]
+    dist = dist if dist is not None else bootstrap_distribution(clusters, estimand, reps, rng_seed)
+    if dist is None:
+        return None
+    if dist[0] == dist[-1]:
+        return [dist[0], dist[0]]                      # degenerate - every resample equal
+    theta = estimate(clusters, estimand)
+    below = sum(1 for x in dist if x < theta) + 0.5 * sum(1 for x in dist if x == theta)
+    share = min(max(below / len(dist), 0.5 / len(dist)), 1 - 0.5 / len(dist))
+    nd = NormalDist()
+    z0 = nd.inv_cdf(share)
+    jack = [estimate(clusters[:i] + clusters[i + 1:], estimand) for i in range(len(clusters))]
+    mean = sum(jack) / len(jack)
+    num = sum((mean - j) ** 3 for j in jack)
+    den = 6 * sum((mean - j) ** 2 for j in jack) ** 1.5
+    a = num / den if den else 0.0
+    out = []
+    for q in (alpha / 2, 1 - alpha / 2):
+        z = nd.inv_cdf(q)
+        adj = nd.cdf(z0 + (z0 + z) / (1 - a * (z0 + z)))
+        out.append(quantile(dist, min(max(adj, 0.0), 1.0)))
+    return out
+
+
+def t_quantile(p: float, df: int) -> float:
+    """The p-quantile of Student's t with integer df (exact finite sums for its
+    distribution function, Abramowitz and Stegun 26.7.3-4; bisection)."""
+    if df < 1:
+        raise ValueError("df >= 1")
+    if p == 0.5:
+        return 0.0
+    if p < 0.5:
+        return -t_quantile(1 - p, df)
+
+    def central(t):                                    # P(|T| < t)
+        th = math.atan(t / math.sqrt(df))
+        c, s_ = math.cos(th), math.sin(th)
+        if df == 1:
+            return 2 * th / math.pi
+        if df % 2:                                     # odd
+            term, total = c, c
+            for k in range(1, (df - 3) // 2 + 1):
+                term *= (2 * k) / (2 * k + 1) * c * c
+                total += term
+            return 2 / math.pi * (th + s_ * total)
+        term, total = 1.0, 1.0                         # even
+        for k in range(1, (df - 2) // 2 + 1):
+            term *= (2 * k - 1) / (2 * k) * c * c
+            total += term
+        return s_ * total
+
+    target, lo, hi = 2 * p - 1, 0.0, 1.0
+    while central(hi) < target:
+        hi *= 2
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if central(mid) < target:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def t_interval(clusters: Sequence[Cluster], estimand: str = "patient_weighted",
+               alpha: float = 0.05) -> Optional[Tuple[List[float], float]]:
+    """A cluster-robust t interval without resampling: the estimate +- t(S-1)
+    x SE, SE from the seeds' contributions - their means (seed-weighted) or
+    their linearised contributions (D_s - theta N_s) / mean(N) (patient-
+    weighted, a ratio estimator). ([lower, upper], SE); None with fewer than
+    two clusters. Not the default - evaluated by the benchmark."""
+    clusters = [c for c in clusters if c[1] > 0]
+    k = len(clusters)
+    if k < 2:
+        return None
+    theta = estimate(clusters, estimand)
+    if estimand == "seed_weighted":
+        u = [d / n for d, n in clusters]
+    else:
+        mean_n = sum(n for _, n in clusters) / k
+        u = [(d - theta * n) / mean_n for d, n in clusters]
+    m = sum(u) / k
+    se = (sum((x - m) ** 2 for x in u) / (k - 1)) ** 0.5 / k ** 0.5
+    h = t_quantile(1 - alpha / 2, k - 1) * se
+    return [theta - h, theta + h], se
 
 
 def clusters_of(values_by_seed: Dict) -> List[Cluster]:

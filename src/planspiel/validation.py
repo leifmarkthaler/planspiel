@@ -44,7 +44,7 @@ import math
 import random
 import sys
 import time
-from typing import Callable, Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from . import stats
 
@@ -173,22 +173,214 @@ def report(results: List[Dict]) -> str:
     return "\n".join(lines)
 
 
+# ---------------------------------------------------------------- the ADEMP benchmark (docs/validation/ademp.md)
+
+ADEMP_SEEDS = (10, 30, 100)
+METHODS = ("percentile", "bca", "t")
+RISK = {"common": {"none": (0.30,), "strong": (0.10, 0.50)}, "rare": {"none": (0.02,), "strong": (0.005, 0.035)}}
+
+
+def _patient_diff(rng: random.Random, p0: float, effect: str) -> float:
+    """One patient's Y(1) - Y(0) with a shared U. null: a zero-mean
+    heterogeneous effect (risk x1.5 or x0.5, equally likely - otherwise a
+    shared U makes every difference 0); rr0.5: risk halved."""
+    u = rng.random()
+    p1 = p0 / 2 if effect == "rr0.5" else (p0 * 1.5 if rng.random() < 0.5 else p0 * 0.5)
+    return float(u < p1) - float(u < p0)
+
+
+def gen_fixed(rng, seeds, between, rate, effect, size=10) -> List[List[float]]:
+    levels = RISK[rate][between]
+    return [[_patient_diff(rng, p0, effect) for _ in range(size)]
+            for p0 in (rng.choice(levels) for _ in range(seeds))]
+
+
+def truth_fixed(rate, effect) -> float:
+    return 0.0 if effect == "null" else -sum(RISK[rate]["none"]) / 2
+
+
+def gen_unequal(rng, seeds, effect) -> List[List[float]]:
+    out = []
+    for _ in range(seeds):
+        n, p0 = (2, 0.40) if rng.random() < 0.5 else (18, 0.20)
+        out.append([_patient_diff(rng, p0, effect) for _ in range(n)])
+    return out
+
+
+def truth_unequal(effect, estimand) -> float:
+    if effect == "null":
+        return 0.0
+    return (2 * -0.20 + 18 * -0.10) / 20 if estimand == "patient_weighted" else (-0.20 + -0.10) / 2
+
+
+def ademp_settings(seed_counts=ADEMP_SEEDS) -> Dict[str, Dict]:
+    """name -> {seeds, kind, ..., estimand, truth, methods, negative}."""
+    out = {}
+    for S in seed_counts:
+        for between in ("none", "strong"):
+            for rate in ("common", "rare"):
+                for effect in ("null", "rr0.5"):
+                    out[f"S{S}-fixed-{between}-{rate}-{effect}"] = {
+                        "seeds": S, "kind": "fixed", "between": between, "rate": rate, "effect": effect,
+                        "estimand": "patient_weighted", "truth": truth_fixed(rate, effect), "methods": METHODS,
+                        "negative": False}
+        for effect in ("null", "rr0.5"):
+            for estimand in ("patient_weighted", "seed_weighted"):
+                out[f"S{S}-unequal-{effect}-{estimand}"] = {
+                    "seeds": S, "kind": "unequal", "effect": effect, "estimand": estimand,
+                    "truth": truth_unequal(effect, estimand), "methods": METHODS, "negative": False}
+        out[f"S{S}-NC-patient-bootstrap"] = {
+            "seeds": S, "kind": "fixed", "between": "strong", "rate": "common", "effect": "rr0.5",
+            "estimand": "patient_weighted", "truth": truth_fixed("common", "rr0.5"), "methods": ("percentile",),
+            "negative": True, "patients_as_clusters": True}
+        out[f"S{S}-NC-wrong-weighting"] = {
+            "seeds": S, "kind": "unequal", "effect": "rr0.5", "estimand": "seed_weighted",
+            "truth": truth_unequal("rr0.5", "patient_weighted"), "methods": ("percentile",), "negative": True}
+    return out
+
+
+def _ademp_one(args) -> Dict:
+    name, spec, rep, alpha, boot, phase = args
+    rng = random.Random(f"{phase}|{name}|data|{rep}")
+    if spec["kind"] == "fixed":
+        data = gen_fixed(rng, spec["seeds"], spec["between"], spec["rate"], spec["effect"])
+    else:
+        data = gen_unequal(rng, spec["seeds"], spec["effect"])
+    clusters = ([(d, 1) for ds in data for d in ds] if spec.get("patients_as_clusters")
+                else [(sum(ds), len(ds)) for ds in data])
+    est = stats.estimate(clusters, spec["estimand"])
+    res = {"est": est, "ci": {}, "se": {}}
+    dist = stats.bootstrap_distribution(clusters, spec["estimand"], boot, rng_seed=rep)
+    for m in spec["methods"]:
+        if m == "percentile":
+            res["ci"][m] = None if dist is None else [stats.quantile(dist, alpha / 2), stats.quantile(dist, 1 - alpha / 2)]
+        elif m == "bca":
+            res["ci"][m] = stats.bca_interval(clusters, spec["estimand"], alpha, dist=dist)
+        else:
+            t = stats.t_interval(clusters, spec["estimand"], alpha)
+            res["ci"][m], res["se"][m] = (t if t else (None, None))
+    return res
+
+
+def run_ademp(reps: int = 5000, alpha: float = 0.05, bootstrap: int = 2000, workers: int = 1, phase: str = "final",
+              seed_counts=ADEMP_SEEDS, only: Optional[List[str]] = None) -> Dict:
+    settings = {k: v for k, v in ademp_settings(seed_counts).items() if only is None or k in only}
+    jobs = [(name, spec, rep, alpha, bootstrap, phase) for name, spec in settings.items() for rep in range(reps)]
+    t0 = time.perf_counter()
+    if workers > 1:
+        from multiprocessing import Pool
+        with Pool(workers) as pool:
+            res = pool.map(_ademp_one, jobs, chunksize=max(1, len(jobs) // (workers * 16)))
+    else:
+        res = [_ademp_one(j) for j in jobs]
+    nominal = 1 - alpha
+    threshold = nominal - 3 * math.sqrt(nominal * alpha / reps) - 0.01
+    rows = []
+    for k, (name, spec) in enumerate(settings.items()):
+        part = res[k * reps:(k + 1) * reps]
+        ests = [r["est"] for r in part]
+        mean = sum(ests) / reps
+        emp_se = (sum((e - mean) ** 2 for e in ests) / (reps - 1)) ** 0.5 if reps > 1 else 0.0
+        truth = spec["truth"]
+        for m in spec["methods"]:
+            cis = [r["ci"][m] for r in part]
+            ok = [c for c in cis if c]
+            cover = sum(1 for lo, hi in ok if lo <= truth <= hi) / len(ok) if ok else None
+            ses = [r["se"][m] for r in part if r["se"].get(m) is not None]
+            rows.append({
+                "setting": name, "method": m, "negative_control": spec["negative"], "seeds": spec["seeds"],
+                "estimand": spec["estimand"], "truth": truth, "reps": reps,
+                "bias": mean - truth, "bias_mcse": emp_se / math.sqrt(reps), "empirical_se": emp_se,
+                "mean_model_se": sum(ses) / len(ses) if ses else None,
+                "rmse": math.sqrt(sum((e - truth) ** 2 for e in ests) / reps),
+                "coverage": cover, "coverage_mcse": math.sqrt(cover * (1 - cover) / len(ok)) if ok else None,
+                "mean_width": sum(hi - lo for lo, hi in ok) / len(ok) if ok else None,
+                "rejection": sum(1 for lo, hi in ok if lo > 0 or hi < 0) / len(ok) if ok else None,
+                "degenerate": sum(1 for lo, hi in ok if lo == hi) / len(ok) if ok else None,
+                "failures": len(cis) - len(ok),
+                "adequate": cover is not None and cover >= threshold})
+    return {"phase": phase, "reps": reps, "bootstrap": bootstrap, "alpha": alpha, "threshold": threshold,
+            "runtime_s": round(time.perf_counter() - t0, 1), "rows": rows, "decision": decide(rows)}
+
+
+def decide(rows: List[Dict]) -> Dict:
+    """The rule fixed in docs/validation/ademp.md: an alternative replaces the
+    percentile interval only if it is adequate in at least two thirds of the
+    settings with S >= 30 where the percentile is not, and nowhere (S >= 30)
+    more than 1 point of coverage worse; S = 10 reported, not decided on."""
+    by = {}
+    for r in rows:
+        if not r["negative_control"] and r["seeds"] >= 30:
+            by.setdefault(r["setting"], {})[r["method"]] = r
+    weak = [s for s, m in by.items() if not m["percentile"]["adequate"]]
+    out = {"percentile_inadequate": sorted(weak), "alternatives": {}}
+    for alt in ("bca", "t"):
+        fixes = [s for s in weak if by[s][alt]["adequate"]]
+        worse = [s for s, m in by.items() if m[alt]["coverage"] is not None and m["percentile"]["coverage"] is not None
+                 and m[alt]["coverage"] < m["percentile"]["coverage"] - 0.01]
+        qualifies = bool(weak) and len(fixes) >= 2 / 3 * len(weak) and not worse
+        out["alternatives"][alt] = {"adequate_where_percentile_is_not": len(fixes), "of": len(weak),
+                                    "more_than_1_point_worse_in": sorted(worse), "qualifies": qualifies}
+    q = [a for a, v in out["alternatives"].items() if v["qualifies"]]
+    if not q:
+        out["verdict"] = "the percentile interval stays the default" + ("" if weak else " (adequate everywhere, S >= 30)")
+    else:
+        widths = {a: sum(by[s][a]["mean_width"] for s in by) / len(by) for a in q}
+        out["verdict"] = f"{min(widths, key=widths.get)} qualifies to replace the percentile interval"
+    return out
+
+
+def ademp_report(res: Dict) -> str:
+    lines = [f"ADEMP benchmark - phase {res['phase']}, {res['reps']} repetitions, {res['bootstrap']} resamples, "
+             f"adequate: coverage >= {res['threshold']:.4f}", "",
+             "| Setting | method | truth | bias (MCSE) | emp. SE | model SE | RMSE | coverage (MCSE) | width | "
+             "rejects 0 | degenerate | fail | adequate |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    f = lambda x, d=4: "-" if x is None else f"{x:.{d}f}"  # noqa: E731
+    for r in res["rows"]:
+        lines.append(f"| {r['setting']} | {r['method']} | {r['truth']:+.4f} | {r['bias']:+.4f} ({f(r['bias_mcse'])}) | "
+                     f"{f(r['empirical_se'])} | {f(r['mean_model_se'])} | {f(r['rmse'])} | {f(r['coverage'])} "
+                     f"({f(r['coverage_mcse'])}) | {f(r['mean_width'])} | {f(r['rejection'], 3)} | "
+                     f"{f(r['degenerate'], 3)} | {r['failures']} | {'yes' if r['adequate'] else 'NO'} |")
+    d = res["decision"]
+    lines += ["", f"Decision (rule fixed before the run): {d['verdict']}.",
+              f"Percentile inadequate (S >= 30): {', '.join(d['percentile_inadequate']) or 'none'}."]
+    for a, v in d["alternatives"].items():
+        lines.append(f"- {a}: adequate in {v['adequate_where_percentile_is_not']} of {v['of']} of those; more than "
+                     f"1 point worse than the percentile in {len(v['more_than_1_point_worse_in'])} settings")
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Monte Carlo validation of Planspiel's paired statistics.")
     parser.add_argument("--setting", action="append", default=None, choices=sorted(SETTINGS))
+    parser.add_argument("--ademp", action="store_true", help="the extended benchmark (docs/validation/ademp.md)")
+    parser.add_argument("--phase", default="final", choices=["pilot", "final"],
+                        help="ADEMP data namespace: pilot and final never share data")
     parser.add_argument("--reps", type=int, default=5000)
     parser.add_argument("--bootstrap", type=int, default=2000)
     parser.add_argument("--alpha", type=float, default=0.05)
     parser.add_argument("--workers", type=int, default=0, help="processes (default: all CPUs)")
     parser.add_argument("--json", default=None, help="write the results here")
+    parser.add_argument("--markdown", default=None, help="ADEMP: write the report here")
     args = parser.parse_args()
     import os
     workers = args.workers or os.cpu_count() or 1
+    identity = __import__("planspiel.identity", fromlist=["x"]).engine_identity()
+    if args.ademp:
+        res = run_ademp(args.reps, args.alpha, args.bootstrap, workers, args.phase)
+        text = ademp_report(res)
+        print(text)
+        if args.markdown:
+            with open(args.markdown, "w") as f:
+                f.write(text + "\n")
+        if args.json:
+            with open(args.json, "w") as f:
+                json.dump({"engine": identity, **res}, f, indent=1)
+        sys.exit(0)
     results = [run_setting(s, args.reps, args.alpha, args.bootstrap, workers) for s in (args.setting or SETTINGS)]
     print(report(results))
     if args.json:
         with open(args.json, "w") as f:
-            json.dump({"engine": __import__("planspiel.identity", fromlist=["x"]).engine_identity(),
-                       "results": results}, f, indent=1)
+            json.dump({"engine": identity, "results": results}, f, indent=1)
     bad = [r for r in results if r["verdict"] in ("UNDERCOVERS", "NOT DETECTED")]
     sys.exit(1 if bad else 0)

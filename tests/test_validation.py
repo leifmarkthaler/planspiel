@@ -43,3 +43,45 @@ def test_it_is_reproducible():
     a = validation.run_setting("rare_events", 50, 0.05, 200)
     b = validation.run_setting("rare_events", 50, 0.05, 200)
     assert {k: v for k, v in a.items() if k != "runtime_s"} == {k: v for k, v in b.items() if k != "runtime_s"}
+
+
+# ---------------------------------------------------------------- the ADEMP benchmark - structure, small
+
+def test_the_ademp_grid_is_the_designed_one():
+    s = validation.ademp_settings()
+    assert len([k for k, v in s.items() if not v["negative"]]) == 36
+    assert len([k for k, v in s.items() if v["negative"]]) == 6
+    assert s["S30-unequal-rr0.5-patient_weighted"]["truth"] == pytest.approx(-0.11)
+    assert s["S30-unequal-rr0.5-seed_weighted"]["truth"] == pytest.approx(-0.15)
+    assert s["S30-fixed-none-rare-rr0.5"]["truth"] == pytest.approx(-0.01)
+
+
+def test_the_null_generator_has_mean_zero_and_variation():
+    import random
+    rng = random.Random(1)
+    diffs = [d for ds in validation.gen_fixed(rng, 400, "strong", "common", "null") for d in ds]
+    assert abs(sum(diffs) / len(diffs)) < 4 * (0.3 / len(diffs)) ** 0.5 and len(set(diffs)) == 3
+
+
+def test_a_small_ademp_run():
+    names = ["S30-fixed-none-common-rr0.5", "S30-unequal-rr0.5-seed_weighted", "S30-NC-wrong-weighting"]
+    res = validation.run_ademp(reps=60, bootstrap=200, only=names, phase="pilot")
+    rows = {(r["setting"], r["method"]): r for r in res["rows"]}
+    assert set(rows) == {(names[0], m) for m in validation.METHODS} | {(names[1], m) for m in validation.METHODS} | \
+        {(names[2], "percentile")}
+    assert rows[(names[2], "percentile")]["bias"] == pytest.approx(-0.04, abs=0.03)   # -0.15 against -0.11
+    assert all(r["failures"] == 0 for r in res["rows"])
+    assert "Decision (rule fixed before the run)" in validation.ademp_report(res)
+
+
+def test_the_decision_rule():
+    def row(setting, method, cov, adequate, width=0.1):
+        return {"setting": setting, "method": method, "negative_control": False, "seeds": 30, "coverage": cov,
+                "adequate": adequate, "mean_width": width}
+    rows = [row("a", "percentile", 0.92, False), row("a", "bca", 0.94, True), row("a", "t", 0.93, False),
+            row("b", "percentile", 0.95, True), row("b", "bca", 0.945, True), row("b", "t", 0.93, True)]
+    d = validation.decide(rows)
+    assert d["alternatives"]["bca"]["qualifies"] and not d["alternatives"]["t"]["qualifies"]
+    assert d["verdict"].startswith("bca qualifies")
+    rows[4]["coverage"] = 0.93                                              # bca now > 1 point worse in b
+    assert validation.decide(rows)["verdict"].startswith("the percentile interval stays")
