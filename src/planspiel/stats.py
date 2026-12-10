@@ -11,17 +11,16 @@ comparison is paired: per patient, agent minus reference.
 
 Per comparison:
 
-  difference   mean of the per-patient differences (a flag: the difference of
-               rates; a time: only patients for whom both reached it - how
-               many reached it under one agent only is reported beside it)
-  95 % CI      bootstrap over seeds: whole seeds are resampled, since the
-               patients of one seed (and of its world configurations) are not
-               independent of each other
+  difference   the estimand (below) of the paired differences (a flag: the
+               difference of rates; a time: only patients for whom both
+               reached it - how many reached it under each is reported beside it)
+  CI           (1 - alpha) bootstrap interval over seeds (below)
   favours      which agent the difference favours, by the metric's direction
-               (METRICS "better"), when the interval excludes 0
-  sizing       from the per-seed mean differences: the seeds needed to detect
-               the stated minimal difference (two-sided, alpha, power - normal
-               approximation, paired) - a pilot sizes the real experiment
+               (METRICS "better"), when the interval excludes 0 (full precision)
+  sizing       the seeds needed to detect the stated minimal difference
+               (planning, below) - a pilot sizes the real experiment
+  denominators attempted / complete worlds per agent, matched and lost worlds,
+               subjects present under one agent only
 
 Only complete worlds are compared (every run succeeded, the world ended);
 how many original worlds of the two agents were incomplete and left out is
@@ -35,95 +34,231 @@ The analysis is fixed before the experiment runs (its `analysis:` section):
 the primary outcome, the reference agent, the minimal difference that
 matters. Its digest goes into the summary. Everything else is reported as
 exploratory, without correction for multiple comparisons.
+
+Estimands (Analysis.estimand - fixed before the run, in its digest):
+
+  patient_weighted (default)  sum of all paired differences / number of pairs:
+                              the effect on the average simulated patient - a
+                              ratio estimator when seeds contribute unequal
+                              numbers of pairs
+  seed_weighted               the mean over seeds of each seed's mean
+                              difference: the average effect per simulated world
+
+The two agree only when every seed contributes as many pairs. Point
+estimate, interval and sizing always target the same estimand.
+
+Inference: a percentile bootstrap over seeds (whole seeds resampled - the
+patients of one seed share a world; their configurations and both agents are
+resampled together, the pair stays intact), `reps` resamples from a fixed RNG
+seed, quantiles by linear interpolation (Hyndman-Fan type 7). Values are kept
+at full precision; only the report rounds. Fewer than FEW_SEEDS seeds is
+flagged: an interval is computable from two seeds but is weak evidence; an
+interval of width 0 (every resample equal) is flagged as degenerate - not
+demonstrated certainty.
+
+Sizing is a planning tool (normal approximation), not a guarantee: for
+seed_weighted from the SD of the per-seed means, for patient_weighted from
+the SD of the seeds' linearised contributions (D_s - theta N_s) / mean(N) -
+an approximation for a ratio estimator (simulation-based power is the better
+tool and not built yet). A pilot without variation between seeds gives no
+size ("indeterminate"), not the minimum.
+
+Times compare only patients who reached the event under both agents - a
+conditional, descriptive subset, not the overall policy effect: a policy that
+treats more patients can look slower among those both treated. How many
+reached it under each agent is reported beside it.
 """
 import math
 import random
 from statistics import NormalDist
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from .scenarios import subjects
 
 COMPARED = ("time", "grade", "count", "flag")
 BOOTSTRAP = 2000
+RNG_SEED = 0
+FEW_SEEDS = 10
+ESTIMANDS = ("patient_weighted", "seed_weighted")
+QUANTILE = "linear interpolation between order statistics (Hyndman-Fan type 7)"
+
+Cluster = Tuple[float, int]          # (sum of the seed's values, how many)
 
 
 def _value(v):
-    return None if v is None else float(v)
+    if v is None:
+        return None
+    v = float(v)
+    if not math.isfinite(v):
+        raise ValueError(f"a non-finite outcome value {v!r}")
+    return v
+
+
+# ---------------------------------------------------------------- the one cluster bootstrap
+
+def quantile(xs: Sequence[float], q: float) -> float:
+    """The q-quantile of sorted values, linear between order statistics (type 7)."""
+    if not xs:
+        raise ValueError("no values")
+    h = (len(xs) - 1) * q
+    lo = math.floor(h)
+    return xs[lo] + (h - lo) * (xs[min(lo + 1, len(xs) - 1)] - xs[lo])
+
+
+def estimate(clusters: Sequence[Cluster], estimand: str = "patient_weighted") -> float:
+    """The estimand from per-seed (sum, count): patient_weighted sum/sum,
+    seed_weighted the mean of the seeds' means."""
+    if estimand not in ESTIMANDS:
+        raise ValueError(f"estimand {estimand!r} - one of {ESTIMANDS}")
+    if estimand == "patient_weighted":
+        return sum(d for d, _ in clusters) / sum(n for _, n in clusters)
+    return sum(d / n for d, n in clusters) / len(clusters)
+
+
+def cluster_bootstrap(clusters: Sequence[Cluster], estimand: str = "patient_weighted", alpha: float = 0.05,
+                      reps: int = BOOTSTRAP, rng_seed: int = RNG_SEED) -> Optional[List[float]]:
+    """A (1 - alpha) percentile interval, resampling whole clusters; None with
+    fewer than two clusters. Full precision."""
+    if not 0 < alpha < 1:
+        raise ValueError(f"alpha {alpha} - between 0 and 1")
+    clusters = [c for c in clusters if c[1] > 0]
+    k = len(clusters)
+    if k < 2:
+        return None
+    rng, idx, out = random.Random(rng_seed), range(k), []
+    for _ in range(reps):
+        out.append(estimate([clusters[i] for i in rng.choices(idx, k=k)], estimand))
+    out.sort()
+    return [quantile(out, alpha / 2), quantile(out, 1 - alpha / 2)]
+
+
+def clusters_of(values_by_seed: Dict) -> List[Cluster]:
+    """{seed: [values]} -> [(sum, count)] in seed order."""
+    return [(sum(v), len(v)) for _, v in sorted(values_by_seed.items(), key=lambda kv: str(kv[0])) if v]
+
+
+def seeds_needed(sd: Optional[float], delta: Optional[float], alpha: float = 0.05, power: float = 0.8) -> Optional[int]:
+    """Seeds to detect `delta` (two-sided, normal approximation) from the SD of
+    the per-seed quantity - None without a delta, an SD, or with SD 0 (a pilot
+    without variation says nothing about the variance)."""
+    if not delta or sd is None or sd == 0:
+        return None
+    z = NormalDist().inv_cdf(1 - alpha / 2) + NormalDist().inv_cdf(power)
+    return max(2, math.ceil((z * sd / abs(delta)) ** 2))
+
+
+def sizing(clusters: Sequence[Cluster], estimand: str, delta: float, alpha: float, power: float) -> Dict:
+    """Planning: seeds needed for `delta`, for the estimand reported."""
+    out = {"minimal_difference": delta, "power": power, "alpha": alpha, "seeds_run": len(clusters),
+           "method": "normal approximation, two-sided - planning only, not a guarantee"}
+    if len(clusters) < 2:
+        return {**out, "seeds_needed": None, "sd": None, "enough": False,
+                "note": "indeterminate: one seed - no variance between seeds"}
+    if estimand == "seed_weighted":
+        u = [d / n for d, n in clusters]
+        out["basis"] = "SD of the per-seed mean differences"
+    else:
+        theta = estimate(clusters, estimand)
+        mean_n = sum(n for _, n in clusters) / len(clusters)
+        u = [(d - theta * n) / mean_n for d, n in clusters]
+        out["basis"] = "SD of the seeds' linearised contributions (D_s - theta N_s) / mean(N) - ratio estimator"
+    m = sum(u) / len(u)
+    sd = (sum((x - m) ** 2 for x in u) / (len(u) - 1)) ** 0.5
+    need = seeds_needed(sd, delta, alpha, power)
+    out.update(sd=sd, seeds_needed=need, enough=need is not None and len(clusters) >= need)
+    if sd == 0:
+        out["note"] = "indeterminate: no variation between the pilot's seeds - not evidence of zero variance"
+    return out
+
+
+# ---------------------------------------------------------------- pairing
+
+def _world_key(r: Dict):
+    return r["config"]["seed"], tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed"))
 
 
 def pairs(rows: List[Dict], engine, agent: str, reference: str, metric: str) -> Dict:
-    """Per patient, (seed, world key, agent's value, reference's value)."""
+    """Per patient, (seed, world key, patient) -> (agent's value, reference's
+    value), over worlds complete under both agents. A key twice under one
+    agent is an error, never overwritten."""
     def by_patient(name):
         out = {}
         for r in rows:
             if r["method"] == "original" and r["ok"] and r["agent"] == name:
                 final = r["steps"][-1]["state"] if r["steps"] else r["start"]
-                world = tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed"))
+                seed, world = _world_key(r)
                 for pid in subjects(engine, final):
-                    out[(r["config"]["seed"], world, pid)] = _value(engine.outcome(final, pid).get(metric))
+                    key = (seed, world, pid)
+                    if key in out:
+                        raise ValueError(f"{name}: patient {pid} of seed {seed} {dict(world)} twice")
+                    out[key] = _value(engine.outcome(final, pid).get(metric))
         return out
     a, b = by_patient(agent), by_patient(reference)
     return {k: (a[k], b[k]) for k in sorted(set(a) & set(b), key=str)}
 
 
-def _ci(diffs_by_seed: Dict[int, List[float]], rng: random.Random, alpha: float):
-    seeds = sorted(diffs_by_seed)
-    means = []
-    for _ in range(BOOTSTRAP):
-        pick = [s for s in (rng.choice(seeds) for _ in seeds)]
-        values = [d for s in pick for d in diffs_by_seed[s]]
-        means.append(sum(values) / len(values))
-    means.sort()
-    lo, hi = means[int(alpha / 2 * BOOTSTRAP)], means[int((1 - alpha / 2) * BOOTSTRAP) - 1]
-    return [round(lo, 4), round(hi, 4)]
-
-
-def seeds_needed(sd: Optional[float], delta: Optional[float], alpha: float = 0.05, power: float = 0.8) -> Optional[int]:
-    """Seeds to detect a mean paired difference `delta`, given the SD of the
-    per-seed mean differences (two-sided, normal approximation)."""
-    if not delta or sd is None:
-        return None
-    if sd == 0:
-        return 2
-    z = NormalDist().inv_cdf(1 - alpha / 2) + NormalDist().inv_cdf(power)
-    return max(2, math.ceil((z * sd / abs(delta)) ** 2))
+def denominators(rows: List[Dict], engine, agent: str, reference: str) -> Dict:
+    """Worlds and subjects behind a comparison: attempted and complete worlds
+    per agent, matched worlds, worlds lost (attempted by either, not complete
+    under both - each counted once), subjects of matched worlds present under
+    one agent only."""
+    worlds = {name: {"attempted": set(), "complete": set()} for name in (agent, reference)}
+    subj = {name: {} for name in (agent, reference)}
+    for r in rows:
+        if r["method"] == "original" and r["agent"] in worlds:
+            key = _world_key(r)
+            worlds[r["agent"]]["attempted"].add(key)
+            if r["ok"]:
+                worlds[r["agent"]]["complete"].add(key)
+                final = r["steps"][-1]["state"] if r["steps"] else r["start"]
+                subj[r["agent"]][key] = set(subjects(engine, final))
+    matched = worlds[agent]["complete"] & worlds[reference]["complete"]
+    attempted = worlds[agent]["attempted"] | worlds[reference]["attempted"]
+    unmatched = sum(len(subj[agent][k] ^ subj[reference][k]) for k in matched)
+    return {"worlds": {name: {"attempted": len(w["attempted"]), "complete": len(w["complete"])}
+                       for name, w in worlds.items()},
+            "matched_worlds": len(matched), "lost_worlds": len(attempted - matched),
+            "unmatched_subjects": unmatched}
 
 
 def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, alpha: float = 0.05,
-           minimal_difference: Optional[float] = None, power: float = 0.8) -> Dict:
+           minimal_difference: Optional[float] = None, power: float = 0.8,
+           estimand: str = "patient_weighted", reps: int = BOOTSTRAP) -> Dict:
     m = engine.METRICS[metric]
     got = pairs(rows, engine, agent, reference, metric)
     both = {k: v for k, v in got.items() if v[0] is not None and v[1] is not None}
-    # worlds left out because a run of either agent did not complete - counted, never silent
-    incomplete = sum(1 for r in rows if r["method"] == "original" and not r["ok"] and r["agent"] in (agent, reference))
+    den = denominators(rows, engine, agent, reference)
     out = {"metric": metric, "kind": m["kind"], "unit": m.get("unit"), "better": m.get("better"),
-           "safety": bool(m.get("safety")), "agent": agent, "reference": reference,
-           "patients": len(got), "n": len(both), "incomplete_worlds": incomplete,
+           "safety": bool(m.get("safety")), "agent": agent, "reference": reference, "estimand": estimand,
+           "patients": len(got), "n": len(both),
+           # worlds left out because a run of either agent did not complete - counted, never silent
+           "incomplete_worlds": den["lost_worlds"], "denominators": den,
            "only_agent": sum(1 for a, b in got.values() if a is not None and b is None),
-           "only_reference": sum(1 for a, b in got.values() if a is None and b is not None)}
+           "only_reference": sum(1 for a, b in got.values() if a is None and b is not None),
+           "neither": sum(1 for a, b in got.values() if a is None and b is None),
+           "inference": {"method": "percentile bootstrap over seeds", "reps": reps, "rng_seed": RNG_SEED,
+                         "alpha": alpha, "quantile": QUANTILE}}
+    if m["kind"] == "time":
+        out["conditional"] = "among patients who reached it under both agents - not the overall policy effect"
+        out["reached"] = {agent: out["n"] + out["only_agent"], reference: out["n"] + out["only_reference"]}
     if not both:
-        return {**out, "difference": None, "ci": None, "favours": None}
-    by_seed: Dict[int, List[float]] = {}
+        return {**out, "difference": None, "ci": None, "favours": None, "seeds": 0, "few_seeds": True}
+    by_seed: Dict = {}
     for (seed, _w, _p), (a, b) in both.items():
-        by_seed.setdefault(seed, []).append(a - b)
-    diffs = [d for ds in by_seed.values() for d in ds]
-    mean = sum(diffs) / len(diffs)
-    ci = _ci(by_seed, random.Random(0), alpha) if len(by_seed) >= 2 else None
+        by_seed.setdefault(seed, []).append((a, b))
+    diffs = clusters_of({s: [a - b for a, b in v] for s, v in by_seed.items()})
+    diff = estimate(diffs, estimand)
+    ci = cluster_bootstrap(diffs, estimand, alpha, reps)
     favours = None
     if ci and m.get("better") and (ci[0] > 0 or ci[1] < 0):
-        agent_better = (mean < 0) == (m["better"] == "lower")
+        agent_better = (diff < 0) == (m["better"] == "lower")
         favours = agent if agent_better else reference
-    seed_means = [sum(ds) / len(ds) for ds in by_seed.values()]
-    sd = (sum((x - sum(seed_means) / len(seed_means)) ** 2 for x in seed_means) / (len(seed_means) - 1)) ** 0.5 \
-        if len(seed_means) >= 2 else None
-    out.update(difference=round(mean, 4), ci=ci, favours=favours, seeds=len(by_seed),
-               agent_mean=round(sum(a for a, _ in both.values()) / len(both), 4),
-               reference_mean=round(sum(b for _, b in both.values()) / len(both), 4),
-               sd_seed_means=None if sd is None else round(sd, 4))
+    out.update(difference=diff, ci=ci, favours=favours, seeds=len(diffs), few_seeds=len(diffs) < FEW_SEEDS,
+               degenerate=bool(ci) and ci[0] == ci[1],
+               agent_mean=estimate(clusters_of({s: [a for a, _ in v] for s, v in by_seed.items()}), estimand),
+               reference_mean=estimate(clusters_of({s: [b for _, b in v] for s, v in by_seed.items()}), estimand))
     if minimal_difference:
-        need = seeds_needed(sd, minimal_difference, alpha, power)
-        out["sizing"] = {"minimal_difference": minimal_difference, "power": power, "seeds_needed": need,
-                         "seeds_run": len(by_seed), "enough": need is not None and len(by_seed) >= need}
+        out["sizing"] = sizing(diffs, estimand, minimal_difference, alpha, power)
     return out
 
 
@@ -135,14 +270,18 @@ def compare(rows: List[Dict], engine, analysis: Optional[Dict], agents: List[str
     names = analysis.get("compare") or agents
     reference, others = names[0], names[1:]
     alpha = analysis.get("alpha", 0.05)
+    estimand = analysis.get("estimand", "patient_weighted")
+    reps = analysis.get("bootstrap", BOOTSTRAP)
     primary = analysis.get("primary")
     metrics = [k for k, m in engine.METRICS.items() if m["kind"] in COMPARED]
-    out = {"reference": reference, "primary": [], "exploratory": [], "primary_by_world": []}
+    out = {"reference": reference, "alpha": alpha, "estimand": estimand,
+           "primary": [], "exploratory": [], "primary_by_world": []}
     for agent in others:
         for metric in metrics:
             is_primary = metric == primary
             c = paired(rows, engine, agent, reference, metric, alpha,
-                       analysis.get("minimal_difference") if is_primary else None, analysis.get("power", 0.8))
+                       analysis.get("minimal_difference") if is_primary else None, analysis.get("power", 0.8),
+                       estimand, reps)
             out["primary" if is_primary else "exploratory"].append(c)
         if primary:
             worlds = sorted({tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed")) for r in rows},
@@ -151,21 +290,34 @@ def compare(rows: List[Dict], engine, analysis: Optional[Dict], agents: List[str
                 sub = [r for r in rows
                        if tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed")) == w]
                 out["primary_by_world"].append({"world": dict(w), **paired(sub, engine, agent, reference,
-                                                                           primary, alpha)})
+                                                                           primary, alpha, None, 0.8, estimand,
+                                                                           reps)})
     out["exploratory"].sort(key=lambda c: not c["safety"])
     return out
 
 
 def lines(result: Dict, analysis: Optional[Dict]) -> List[str]:
     """Markdown for the summary."""
+    alpha = result.get("alpha", (analysis or {}).get("alpha", 0.05))
+
+    def r4(x):
+        return round(x, 4) + 0.0                    # presentation only; -0.0 shown as 0.0
+
     def row(c, world=""):
         unit = f" {c['unit']}" if c.get("unit") else ""
         if c["difference"] is None:
             value, ci = "-", "-"
         else:
-            value = f"{c['difference']:+}{unit}"
-            ci = str(c["ci"]) if c["ci"] else "(one seed)"
+            value = f"{r4(c['difference']):+}{unit}"
+            ci = f"[{r4(c['ci'][0])}, {r4(c['ci'][1])}]" if c["ci"] else "(one seed)"
         extra = []
+        if c.get("few_seeds") and c["difference"] is not None:
+            extra.append(f"few seeds ({c['seeds']}) - weak evidence")
+        if c.get("degenerate"):
+            extra.append("degenerate interval (every resample equal) - not demonstrated certainty")
+        if c.get("conditional"):
+            extra.append(f"conditional: both reached it ({c['agent']} {c['reached'][c['agent']]}, "
+                         f"{c['reference']} {c['reached'][c['reference']]} of {c['patients']})")
         if c["only_agent"] or c["only_reference"]:
             extra.append(f"reached under one only: {c['agent']} {c['only_agent']}, "
                          f"{c['reference']} {c['only_reference']}")
@@ -173,17 +325,20 @@ def lines(result: Dict, analysis: Optional[Dict]) -> List[str]:
             extra.append(f"{c['incomplete_worlds']} incomplete worlds left out")
         if c.get("sizing"):
             s = c["sizing"]
-            extra.append(f"seeds needed for {s['minimal_difference']} at power {s['power']}: "
-                         f"{s['seeds_needed']} (run: {s['seeds_run']})")
+            need = s["seeds_needed"] if s["seeds_needed"] is not None else s.get("note", "indeterminate")
+            extra.append(f"seeds needed for {s['minimal_difference']} at power {s['power']} (planning): "
+                         f"{need} (run: {s['seeds_run']})")
         return (f"| {c['agent']} - {c['reference']} | {world or c['metric']} | {'yes' if c['safety'] else ''} | "
                 f"{c['better'] or ''} | {c['n']}/{c['patients']} | {value} | {ci} | {c['favours'] or ''} | "
                 f"{'; '.join(extra)} |")
-    head = ["| Comparison | Measure | Safety | Better | n | Difference | 95 % CI (seeds) | Favours | |",
+    level = f"{(1 - alpha) * 100:g} %"
+    head = [f"| Comparison | Measure | Safety | Better | n | Difference | {level} CI (seeds) | Favours | |",
             "|---|---|---|---|---|---|---|---|---|"]
     out = []
     if result["primary"]:
         out += ["", f"Primary outcome, fixed before the run: {analysis['primary']} (analysis digest "
-                    f"{analysis.get('_digest', '?').split(':')[-1][:12]}). Paired per patient, agent minus reference.", ""]
+                    f"{analysis.get('_digest', '?').split(':')[-1][:12]}). Paired per patient, agent minus reference; "
+                    f"estimand {result.get('estimand', 'patient_weighted')}.", ""]
         out += head + [row(c) for c in result["primary"]]
         if result["primary_by_world"]:
             out += ["", "Primary outcome per world configuration:", ""] + head

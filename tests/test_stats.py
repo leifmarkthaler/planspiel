@@ -36,7 +36,7 @@ def test_the_difference_and_who_it_favours(rows):
     c = stats.paired(rows, engine, "no_mri", "mri_now", "neuro_grade")
     assert c["difference"] > 0 and c["ci"][0] > 0          # no MRI: worse grades
     assert c["favours"] == "mri_now"                        # lower is better
-    assert c["difference"] == round(c["agent_mean"] - c["reference_mean"], 4)
+    assert c["difference"] == pytest.approx(c["agent_mean"] - c["reference_mean"], abs=1e-12)
 
 
 def test_a_time_reached_under_one_agent_only_is_counted_not_compared(rows):
@@ -56,7 +56,8 @@ def test_seeds_needed():
     # (z_0.975 + z_0.8) = 2.8016; (2.8016 * 1 / 0.5)^2 = 31.4
     assert stats.seeds_needed(1.0, 0.5) == 32
     assert stats.seeds_needed(1.0, 0.5, power=0.9) == 43
-    assert stats.seeds_needed(0.0, 0.5) == 2 and stats.seeds_needed(1.0, None) is None
+    # a pilot without variation sizes nothing (it used to say 2 - false precision)
+    assert stats.seeds_needed(0.0, 0.5) is None and stats.seeds_needed(1.0, None) is None
 
 
 def test_the_primary_comes_with_its_sizing_and_per_world(rows):
@@ -109,3 +110,164 @@ def test_incomplete_worlds_are_counted_not_silently_dropped():
     assert any("1 incomplete worlds left out" in line
                for line in stats.lines({"primary": [], "exploratory": [c], "primary_by_world": [],
                                         "reference": "mri_now"}, None))
+
+
+# ---------------------------------------------------------------- the statistical-causal audit, P0 (A)
+
+import math  # noqa: E402
+import types  # noqa: E402
+
+
+def fake_engine():
+    m = types.ModuleType("fake")
+    m.METRICS = {"y": {"kind": "grade", "better": "lower"}, "t": {"kind": "time", "better": "lower", "unit": "h"}}
+    m.outcome = lambda state, pid: dict(state["patients"][pid])
+    return m
+
+
+def fake_rows(values, ok=None):
+    """values: {agent: {seed: {pid: {"y": v, ...}}}} -> original rows (one world per seed)."""
+    rows = []
+    for agent, seeds in values.items():
+        for seed, patients in seeds.items():
+            final = {"patients": patients}
+            rows.append({"method": "original", "agent": agent, "ok": (ok or {}).get((agent, seed), True),
+                         "config": {"seed": seed}, "start": final, "steps": []})
+    return rows
+
+
+def sizes_1_and_9():
+    """Seed 0: one patient, difference 1; seed 1: nine patients, difference 0."""
+    a = {0: {"p1": {"y": 1.0}}, 1: {f"p{i}": {"y": 0.0} for i in range(9)}}
+    b = {0: {"p1": {"y": 0.0}}, 1: {f"p{i}": {"y": 0.0} for i in range(9)}}
+    return fake_rows({"A": a, "B": b})
+
+
+def test_patient_and_seed_weighted_estimands_differ_with_unequal_clusters():
+    """The audit's acceptance case: 0.1 patient-weighted, 0.5 seed-weighted."""
+    e, rows = fake_engine(), sizes_1_and_9()
+    assert stats.paired(rows, e, "A", "B", "y")["difference"] == pytest.approx(0.1)
+    sw = stats.paired(rows, e, "A", "B", "y", estimand="seed_weighted")
+    assert sw["difference"] == pytest.approx(0.5) and sw["estimand"] == "seed_weighted"
+    assert stats.estimate([(1.0, 1), (0.0, 9)]) == pytest.approx(0.1)
+    assert stats.estimate([(1.0, 1), (0.0, 9)], "seed_weighted") == pytest.approx(0.5)
+    with pytest.raises(ValueError):
+        stats.estimate([(1.0, 1)], "world_weighted")
+
+
+def test_sizing_targets_the_reported_estimand():
+    clusters = [(1.0, 1), (0.0, 9), (2.0, 4), (1.0, 5)]
+    pw = stats.sizing(clusters, "patient_weighted", 0.1, 0.05, 0.8)
+    sw = stats.sizing(clusters, "seed_weighted", 0.1, 0.05, 0.8)
+    theta = 4 / 19
+    u = [(d - theta * n) / (19 / 4) for d, n in clusters]
+    m = sum(u) / 4
+    assert pw["sd"] == pytest.approx((sum((x - m) ** 2 for x in u) / 3) ** 0.5)
+    means = [1.0, 0.0, 0.5, 0.2]
+    mm = sum(means) / 4
+    assert sw["sd"] == pytest.approx((sum((x - mm) ** 2 for x in means) / 3) ** 0.5)
+    assert "ratio estimator" in pw["basis"] and "planning" in pw["method"]
+
+
+def test_no_variation_in_the_pilot_is_indeterminate_not_two_seeds():
+    s = stats.sizing([(0.0, 3), (0.0, 3), (0.0, 3)], "patient_weighted", 0.5, 0.05, 0.8)
+    assert s["seeds_needed"] is None and "indeterminate" in s["note"] and not s["enough"]
+
+
+def test_the_quantile_convention():
+    assert stats.quantile([1, 2, 3, 4], 0.5) == 2.5
+    assert stats.quantile([1, 2, 3, 4], 0.0) == 1 and stats.quantile([1, 2, 3, 4], 1.0) == 4
+    assert stats.quantile(list(range(11)), 0.025) == pytest.approx(0.25)
+
+
+def test_extreme_alphas_give_nested_intervals():
+    clusters = [(float(i % 3), 2) for i in range(12)]
+    wide = stats.cluster_bootstrap(clusters, alpha=0.001, reps=2000)
+    narrow = stats.cluster_bootstrap(clusters, alpha=0.5, reps=2000)
+    assert wide[0] <= narrow[0] <= narrow[1] <= wide[1]
+    with pytest.raises(ValueError):
+        stats.cluster_bootstrap(clusters, alpha=0.0)
+
+
+def test_favours_is_decided_at_full_precision_and_labels_follow_alpha():
+    """Bounds of order 1e-5 used to be rounded to 0 before the decision."""
+    e = fake_engine()
+    a = {s: {"p1": {"y": 1e-5 * (1 + s % 3)}} for s in range(12)}
+    b = {s: {"p1": {"y": 0.0}} for s in range(12)}
+    c = stats.paired(fake_rows({"A": a, "B": b}), e, "A", "B", "y", alpha=0.1)
+    assert 0 < c["ci"][0] < 5e-5 and c["favours"] == "B"
+    res = {"alpha": 0.1, "primary": [], "exploratory": [c], "primary_by_world": [], "reference": "B"}
+    text = "\n".join(stats.lines(res, None))
+    assert "90 % CI (seeds)" in text and "95 %" not in text
+
+
+def test_few_and_degenerate():
+    e = fake_engine()
+    one = stats.paired(fake_rows({"A": {0: {"p1": {"y": 1.0}}}, "B": {0: {"p1": {"y": 0.0}}}}), e, "A", "B", "y")
+    assert one["ci"] is None and one["few_seeds"]
+    zero = {s: {"p1": {"y": 0.0}} for s in range(12)}
+    z = stats.paired(fake_rows({"A": zero, "B": zero}), e, "A", "B", "y")
+    assert z["ci"] == [0.0, 0.0] and z["degenerate"] and z["favours"] is None and not z["few_seeds"]
+    text = "\n".join(stats.lines({"primary": [], "exploratory": [z, one], "primary_by_world": [],
+                                  "reference": "B"}, None))
+    assert "degenerate interval" in text and "(one seed)" in text
+
+
+def test_a_non_finite_outcome_is_refused():
+    e = fake_engine()
+    rows = fake_rows({"A": {0: {"p1": {"y": math.nan}}}, "B": {0: {"p1": {"y": 0.0}}}})
+    with pytest.raises(ValueError, match="non-finite"):
+        stats.paired(rows, e, "A", "B", "y")
+
+
+def test_a_duplicate_pairing_key_is_an_error_not_an_overwrite():
+    e = fake_engine()
+    rows = fake_rows({"A": {0: {"p1": {"y": 1.0}}}, "B": {0: {"p1": {"y": 0.0}}}})
+    rows.append(dict(rows[0]))
+    with pytest.raises(ValueError, match="twice"):
+        stats.paired(rows, e, "A", "B", "y")
+
+
+def test_denominators_reconcile():
+    """Asymmetric failure, both failed, a world planned but absent, a subject
+    present under one agent only."""
+    e = fake_engine()
+    a = {0: {"p1": {"y": 1.0}, "p2": {"y": 1.0}}, 1: {"p1": {"y": 1.0}}, 2: {"p1": {"y": 1.0}},
+         3: {"p1": {"y": 1.0}}}
+    b = {0: {"p1": {"y": 0.0}}, 1: {"p1": {"y": 0.0}}, 2: {"p1": {"y": 0.0}}}         # seed 3: no row for B
+    rows = fake_rows({"A": a, "B": b}, ok={("A", 1): False, ("A", 2): False, ("B", 2): False})
+    c = stats.paired(rows, e, "A", "B", "y")
+    d = c["denominators"]
+    assert d["worlds"] == {"A": {"attempted": 4, "complete": 2}, "B": {"attempted": 3, "complete": 2}}
+    assert d["matched_worlds"] == 1 and d["lost_worlds"] == 3 and d["unmatched_subjects"] == 1
+    assert c["incomplete_worlds"] == 3 and c["n"] == 1
+
+
+def test_a_time_comparison_says_it_is_conditional():
+    e = fake_engine()
+    a = {s: {"p1": {"t": 5.0}, "p2": {"t": 6.0}} for s in range(4)}           # treats both
+    b = {s: {"p1": {"t": 4.0}, "p2": {"t": None}} for s in range(4)}          # treats one, faster
+    c = stats.paired(fake_rows({"A": a, "B": b}), e, "A", "B", "t")
+    assert c["conditional"].startswith("among patients who reached it under both")
+    assert c["reached"] == {"A": 8, "B": 4} and c["n"] == 4
+    text = "\n".join(stats.lines({"primary": [], "exploratory": [c], "primary_by_world": [], "reference": "B"},
+                                 None))
+    assert "conditional: both reached it (A 8, B 4 of 8)" in text
+
+
+@pytest.mark.parametrize("bad", [{"minimal_difference": 0}, {"minimal_difference": -1},
+                                 {"minimal_difference": float("nan")}, {"estimand": "world_weighted"},
+                                 {"bootstrap": 10}])
+def test_analysis_settings_are_validated(bad):
+    with pytest.raises(ValidationError):
+        Experiment.model_validate({"name": "x", "seeds": [1], "agents": ["mri_now", "no_mri"],
+                                   "analysis": {"primary": "neuro_grade", **bad}})
+
+
+def test_the_estimand_is_in_the_analysis_digest():
+    from planspiel.experiment import analysis_spec
+    def spec(**kw):
+        return analysis_spec(Experiment.model_validate({"name": "x", "seeds": [1], "agents": ["mri_now", "no_mri"],
+                                                        "analysis": {"primary": "neuro_grade", **kw}}))
+    assert spec()["estimand"] == "patient_weighted"
+    assert spec()["_digest"] != spec(estimand="seed_weighted")["_digest"]

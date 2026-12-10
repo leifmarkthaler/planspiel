@@ -79,7 +79,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from types import ModuleType
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -135,9 +135,11 @@ class Analysis(BaseModel):
     agent (first of `compare`), the minimal difference that matters."""
     primary: str
     compare: List[str] = []                    # reference first; default: the experiment's agents
-    minimal_difference: Optional[float] = None
+    minimal_difference: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False)
     alpha: float = Field(default=0.05, gt=0, lt=1)
     power: float = Field(default=0.8, gt=0, lt=1)
+    estimand: Literal["patient_weighted", "seed_weighted"] = "patient_weighted"   # stats.py
+    bootstrap: int = Field(default=2000, ge=200)   # resamples (e.g. 2,000 exploratory, 10,000 final)
 
 
 class Experiment(BaseModel):
@@ -543,21 +545,15 @@ FEW_SEEDS = 10      # fewer contributing seeds: an interval is reported, marked 
 
 
 def seed_interval(values: List, reps: int = 2000, alpha: float = 0.05) -> Optional[List[float]]:
-    """95 % interval of a mean (a rate: of 0/1) over patients, by bootstrap over
-    seeds - the patients of one seed share a world, so whole seeds are
-    resampled. values: [(value, seed)]. None with fewer than two seeds."""
-    import random
+    """(1 - alpha) interval of a patient-weighted mean (a rate: of 0/1), by the
+    one cluster bootstrap (stats.cluster_bootstrap): whole seeds resampled.
+    values: [(value, seed)]. None with fewer than two seeds. Rounded for the
+    descriptive table."""
     by_seed: Dict[Any, List[float]] = {}
     for v, s in values:
         by_seed.setdefault(s, []).append(v)
-    if len(by_seed) < 2:
-        return None
-    rng, keys, means = random.Random(0), sorted(by_seed, key=str), []
-    for _ in range(reps):
-        pick = [x for k in (rng.choice(keys) for _ in keys) for x in by_seed[k]]
-        means.append(sum(pick) / len(pick))
-    means.sort()
-    return [round(means[int(alpha / 2 * reps)], 4), round(means[int((1 - alpha / 2) * reps) - 1], 4)]
+    ci = stats.cluster_bootstrap(stats.clusters_of(by_seed), "patient_weighted", alpha, reps)
+    return None if ci is None else [round(ci[0], 4), round(ci[1], 4)]
 
 
 def wilson(passed: int, n: int, z: float = 1.96):
