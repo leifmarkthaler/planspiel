@@ -88,13 +88,9 @@ Let $H_t$ represent the recorded history before decision $t$, and let $a$ and $a
 
 The conditional decision effect can be expressed as:
 
-$$
-\Delta_t(H_t)
-=
-Y(H_t,do(A_t=a))
--
-Y(H_t,do(A_t=a'))
-$$
+```math
+\Delta_t(H_t) = Y(H_t,do(A_t=a)) - Y(H_t,do(A_t=a'))
+```
 
 The comparison holds the preceding history fixed while modifying a specified decision and evaluating its subsequent consequences under an explicitly defined continuation policy.
 

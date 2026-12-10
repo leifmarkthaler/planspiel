@@ -34,9 +34,9 @@ Let $Y_i(\pi)$ denote the outcome of simulated individual $i$ under policy $\pi$
 
 The individual paired difference between two policies is:
 
-$$
+```math
 D_i = Y_i(\pi_A)-Y_i(\pi_B)
-$$
+```
 
 The average paired difference estimates the effect of replacing one policy with another within the specified simulation model.
 
@@ -54,9 +54,9 @@ Keyed disturbances allow corresponding stochastic variables to remain aligned ac
 
 For example, an adverse outcome may be represented as:
 
-$$
+```math
 Y(a,x)=\mathbf{1}[U<p(a,x)]
-$$
+```
 
 where:
 
@@ -85,27 +85,17 @@ Two relevant estimands are:
 
 ### Patient-weighted effect
 
-$$
-\hat{\Delta}_{P}
-=
-\frac{\sum_s\sum_{i=1}^{N_s}D_{si}}
-{\sum_s N_s}
-$$
+```math
+\hat{\Delta}_{P} = \frac{\sum_s\sum_{i=1}^{N_s}D_{si}} {\sum_s N_s}
+```
 
 This estimates the average effect across simulated individuals.
 
 ### Seed-weighted effect
 
-$$
-\hat{\Delta}_{S}
-=
-\frac{1}{S}
-\sum_{s=1}^{S}
-\left(
-\frac{1}{N_s}
-\sum_{i=1}^{N_s}D_{si}
-\right)
-$$
+```math
+\hat{\Delta}_{S} = \frac{1}{S} \sum_{s=1}^{S} \left( \frac{1}{N_s} \sum_{i=1}^{N_s}D_{si} \right)
+```
 
 This gives each contributing seed equal weight.
 
@@ -193,13 +183,9 @@ Pilot experiments can provide estimates of between-seed variation and inform the
 
 For an equally weighted seed-level comparison, an approximate sample size is:
 
-$$
-S \approx
-\left(
-\frac{(z_{1-\alpha/2}+z_{1-\beta})\sigma_D}
-{\delta}
-\right)^2
-$$
+```math
+S \approx \left( \frac{(z_{1-\alpha/2}+z_{1-\beta})\sigma_D} {\delta} \right)^2
+```
 
 where $\sigma_D$ is the standard deviation of seed-level paired differences and $\delta$ is the minimum relevant effect.
 
