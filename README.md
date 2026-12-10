@@ -24,7 +24,12 @@ is a placeholder - nothing it produces is clinical evidence.
   in Gleitzeit, inspect.
 - **Validation** ([docs/validation](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/README.md)): a Monte
   Carlo benchmark of the paired statistics (bias, coverage, negative
-  controls - `python -m planspiel.validation`), the causal reference
+  controls - `python -m planspiel.validation`; the
+  [final ADEMP report](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/ademp-final-9454736.md):
+  48 settings, 5,000 repetitions - validated for paired, seed-clustered,
+  **binary** outcomes; the percentile interval adequate in every tested
+  setting at 100 seeds, in 11 of 16 at 30; not validated: continuous,
+  count and time-to-event outcomes, informative missingness), the causal reference
   through Gleitzeit, and an independent SimPy implementation of it built
   from its written specification (`independent/`).
 - **Datasets** (`planspiel.dataset`): recorded worlds exported as verified

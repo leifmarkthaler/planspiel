@@ -744,8 +744,9 @@ by a later decision) carries a token and is ignored in `handle`.
   Counterfactual coupling is "established" only where the scenario's
   closed-form oracle ran on every exported world and passed - never by
   replay. The truth is the scenario's `truth(state)`, else each patient's
-  `hidden`; `--truth changes` writes only what changed (a world of 99
-  patients: 172 x fewer truth rows). Splits are by seed and stable: adding
+  `hidden`; `--truth changes` writes only what changed, deletions included
+  (a world of 99 patients: 172 x fewer truth rows). Every source run's
+  history must verify against its Gleitzeit seal. Splits are by seed and stable: adding
   seeds never moves one. Coverage starts at each world's first checkpoint
   (events before it are not exported). Memory stays bounded (batches within
   a world: ~110 MB for 4 or 12 large worlds); one task holds the whole export

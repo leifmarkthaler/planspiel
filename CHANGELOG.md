@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.2 - 2026-12-11
+
+Dataset export, after a review of 0.2.1:
+
+- **`--truth changes` now records deletions**: a variable (or subject) that disappears from the hidden
+  state gets a row of value_type `deleted`. 0.2.1 omitted them, so a change-only export could be
+  rebuilt with values that no longer existed (no packaged scenario drops a variable - re-export
+  change-only datasets of your own scenarios that do). Tested: every full snapshot is rebuilt exactly.
+- Every source run's history is verified by Gleitzeit against its seal before export (fails closed;
+  recorded in the manifest).
+- Atomic publication: tables, digests and manifest are written to a staging folder and moved into
+  place only when complete.
+- A requested partition that receives no seed is reported (manifest and run result: `warnings`).
+- A scenario can declare `SOURCE_MODULES` (helper modules it imports) - part of its source identity.
+- README: the final ADEMP report linked, with its validated scope (binary outcomes) and what it
+  does not cover.
+
 ## 0.2.1 - 2026-12-11
 
 Dataset export corrected and hardened after a review of 0.2.0. **0.2.0's manifest could call

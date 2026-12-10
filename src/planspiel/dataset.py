@@ -38,8 +38,9 @@ bounded batches, never held whole):
   outcomes       each subject's outcome per world
 
 Values keep their type: value_type (bool, int, float, str, null,
-empty_object, empty_array), value_int (bool and int exactly), value_num
-(numbers), value_text (text). Paths are JSON Pointers (RFC 6901).
+empty_object, empty_array; in the truth's "changes" mode also "deleted" - the
+variable or subject is no longer there), value_int (bool and int exactly),
+value_num (numbers), value_text (text). Paths are JSON Pointers (RFC 6901).
 Deciders: decider (the key), role, actor and subject (core.who).
 
 Each row: experiment_id, world_id, seed, split, run_id (the Gleitzeit run its
@@ -308,8 +309,10 @@ def export_world(world: Dict, engine, experiment_id: str, split: str, emit, allo
                                      "path": path, **encode(v), "verified": verified})
 
     def truth_rows(snapshot: Dict, phase: str):
+        present = set()
         for subject, hidden in truth_of(engine, snapshot).items():
             for path, v in flatten(hidden):
+                present.add((subject, path))
                 if truth_mode == "changes":
                     marker = core.canonical(v)
                     if last_truth.get((subject, path)) == marker:
@@ -317,6 +320,13 @@ def export_world(world: Dict, engine, experiment_id: str, split: str, emit, allo
                     last_truth[(subject, path)] = marker
                 add("truth", {**base(), "time_min": snapshot["clock"], "event_index": counter["i"], "phase": phase,
                               "subject": subject, "variable": path, **encode(v)})
+        if truth_mode == "changes":
+            # a variable (or a whole subject) that is no longer there: an explicit deletion
+            for subject, path in sorted(set(last_truth) - present):
+                del last_truth[(subject, path)]
+                add("truth", {**base(), "time_min": snapshot["clock"], "event_index": counter["i"], "phase": phase,
+                              "subject": subject, "variable": path, "value_type": "deleted", "value_int": None,
+                              "value_num": None, "value_text": None})
 
     def observer(phase: str, info: Dict, snapshot: Dict):
         counter["i"] += 1
@@ -380,6 +390,7 @@ def export_world(world: Dict, engine, experiment_id: str, split: str, emit, allo
             "runs": world.get("runs"), "start_hash": core.digest(world["start"]), "final_hash": core.digest(state),
             "complete": bool(state["done"]), "steps": len(world["steps"]), "events": counter["i"],
             "unverified_initial_observations": unverified["n"], "oracle": oracle,
+            "source_histories": world.get("source_histories"),
             "record_fields_not_recorded": sorted(missing_fields)}
 
 
@@ -402,6 +413,16 @@ def coupling(engine, summaries: List[Dict], e7: Optional[Dict] = None) -> Dict:
     return {"status": "not established", "oracle_ran": len(ran), "oracle_failed": failed[:50],
             "worlds": len(summaries), "experiment_e7": e7_note,
             "note": "the oracle failed for some worlds or did not run (no configuration or agent given)"}
+
+
+def _sources_summary(summaries: List[Dict]) -> Dict:
+    runs = {rid: ok for s in summaries for rid, ok in (s.get("source_histories") or {}).items()}
+    if not runs:
+        return {"status": "not checked (worlds not read from Gleitzeit)"}
+    bad = sorted(r for r, ok in runs.items() if ok is not True)
+    return {"runs": len(runs), "verified": len(runs) - len(bad), "not_verified": bad[:50],
+            "status": "every source run's history verified by Gleitzeit against its seal" if not bad
+            else "NOT every source run verified"}
 
 
 def export(worlds: Iterable[Dict], engine, writer, experiment_id: str, splits: Dict[int, str],
@@ -445,6 +466,7 @@ def export(worlds: Iterable[Dict], engine, writer, experiment_id: str, splits: D
                          "not_compared": "proposed actions and invalid-action diagnostics (replay applies the "
                                          "applied actions by design)",
                          "fields_not_recorded": sorted({f for s in summaries for f in s["record_fields_not_recorded"]}),
+                         "source_histories": _sources_summary(summaries),
                          "result": "every step replayed to its record"},
     }
 
@@ -500,13 +522,22 @@ def worlds_of_experiment(out_dir: str) -> Tuple[List[Dict], List[Dict]]:
     return worlds, left
 
 
-def load_worlds(worlds: List[Dict]) -> Iterator[Dict]:
-    """Each world with its start and steps, read from Gleitzeit one world at a time."""
-    from .branch import task_results
+def load_worlds(worlds: List[Dict], verify_sources: bool = True) -> Iterator[Dict]:
+    """Each world with its start and steps, read from Gleitzeit one world at a
+    time - and every source run's history verified by Gleitzeit against its
+    seal (get_workflow_history(verify=True)): a run that does not verify fails
+    the export (verify_sources=False records it as unverified instead)."""
+    from .branch import history, task_results
     for w in worlds:
+        sources = {}
+        for rid in w["runs"]:
+            sources[rid] = (asyncio.run(history(rid)) or {}).get("verified")
+            if verify_sources and sources[rid] is not True:
+                raise ExportError(f"{w['world_id']}: source run {rid} - its history does not verify against its seal "
+                                  f"({sources[rid]})")
         results = [(rid, asyncio.run(task_results(rid))) for rid in w["runs"]]
         start, steps = steps_from_results(results)
-        yield {**w, "start": start, "steps": steps}
+        yield {**w, "start": start, "steps": steps, "source_histories": sources}
 
 
 def scenario_provenance(engine, recorded: Optional[Dict]) -> Dict:
@@ -536,28 +567,45 @@ def file_digest(path: str, chunk: int = 1 << 20) -> str:
 def export_to(folder: str, worlds: List[Dict], scenario: str, experiment_id: str,
               split: Optional[Dict[str, float]], fmt: str = "parquet", left_out: Optional[List[Dict]] = None,
               experiment_summary: Optional[Dict] = None, truth_mode: str = "full", split_mode: str = "stable",
-              split_salt: str = "planspiel") -> Dict:
+              split_salt: str = "planspiel", verify_sources: bool = True) -> Dict:
+    """The export, published atomically: everything is written to a private
+    staging folder inside `folder` and moved into place only when the tables,
+    their digests and the manifest are complete - a failure at any point
+    leaves no dataset files behind."""
+    import shutil
+    import tempfile
     engine = load(scenario)
     summary = experiment_summary or {}
     provenance = scenario_provenance(engine, summary.get("scenario_identity"))
     e7 = next((c for c in summary.get("checks", []) if c.get("check", "").startswith("E7")), None)
     splits = assign_splits([w["seed"] for w in worlds], split, split_salt, split_mode)
-    writer = ParquetWriter(folder) if fmt == "parquet" else JsonlWriter(folder)
+    staging = tempfile.mkdtemp(prefix=".export-", dir=folder)
     try:
-        manifest = export(load_worlds(worlds), engine, writer, experiment_id, splits, truth_mode=truth_mode, e7=e7)
-    except BaseException:
-        writer.abort()                    # no partial files left as if they were a dataset
-        raise
-    paths = writer.close()
-    manifest.update(format=fmt, left_out=left_out or [], split={"fractions": split, "mode": split_mode,
-                                                                "salt": split_salt})
-    manifest["scenario"]["provenance"] = provenance
-    manifest["files"] = {os.path.basename(p): file_digest(p) for _, p in sorted(paths.items())}
-    manifest["files_note"] = ("file digests identify these bytes; the logical digests (tables) identify the content - "
-                              "Parquet bytes may differ between pyarrow versions, the logical content does not")
-    with open(os.path.join(folder, "manifest.json"), "w") as f:
-        json.dump(manifest, f, indent=1, sort_keys=True)
-    return manifest
+        writer = ParquetWriter(staging) if fmt == "parquet" else JsonlWriter(staging)
+        try:
+            manifest = export(load_worlds(worlds, verify_sources), engine, writer, experiment_id, splits,
+                              truth_mode=truth_mode, e7=e7)
+        except BaseException:
+            writer.abort()
+            raise
+        paths = writer.close()
+        empty = [name for name in (split or {}) if name not in manifest["splits"]]
+        manifest.update(format=fmt, left_out=left_out or [], split={"fractions": split, "mode": split_mode,
+                                                                    "salt": split_salt})
+        manifest["warnings"] = [f"partition {name!r} was requested but received no seed - "
+                                f"{len(set(splits))} seeds" for name in empty]
+        manifest["scenario"]["provenance"] = provenance
+        manifest["files"] = {os.path.basename(p): file_digest(p) for _, p in sorted(paths.items())}
+        manifest["files_note"] = ("file digests identify these bytes; the logical digests (tables) identify the "
+                                  "content - Parquet bytes may differ between pyarrow versions, the logical content "
+                                  "does not")
+        with open(os.path.join(staging, "manifest.json"), "w") as f:
+            json.dump(manifest, f, indent=1, sort_keys=True)
+        for name in sorted(os.listdir(staging)):            # published only now, complete
+            os.replace(os.path.join(staging, name), os.path.join(folder, name))
+        return manifest
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 @gz.task(timeout=3600)          # Gleitzeit's maximum for one task - a larger export: several tasks (not built)
@@ -571,7 +619,7 @@ def export_worlds(worlds, scenario, experiment_id, split, fmt, left_out, experim
                   experiment_summary, truth_mode, split_mode, split_salt)
     return {"tables": m["tables"], "files": m["files"], "verification": m["verification"],
             "coupling": m["coupling"], "coverage": m["coverage"], "worlds": len(m["worlds"]),
-            "left_out": len(m["left_out"])}
+            "left_out": len(m["left_out"]), "warnings": m["warnings"]}
 
 
 @gz.workflow
