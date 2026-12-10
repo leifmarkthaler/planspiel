@@ -391,16 +391,21 @@ def export_dataset(worlds, scenario, experiment_id, split=None, fmt="parquet", l
 async def download(run_id: str, to: str) -> List[str]:
     """The files of an export run, checked against their recorded SHA-256."""
     import urllib.request
+    from gleitzeit.client import GleitzeitClient
     from .branch import API
+    async with GleitzeitClient(API) as c:                 # Gleitzeit's own client finds the API key
+        headers = {"X-API-Key": c.api_key} if c.api_key else {}
+
+    def get(url):
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers)) as r:
+            return r.read()
     os.makedirs(to, exist_ok=True)
-    with urllib.request.urlopen(f"{API}/workflows/{run_id}/files") as r:
-        listing = json.load(r)
+    listing = json.loads(get(f"{API}/workflows/{run_id}/files"))
     files = listing.get("files", listing) if isinstance(listing, dict) else listing
     out = []
     for f in files:
         sha, name = f["sha256"], os.path.basename(f["name"])
-        with urllib.request.urlopen(f"{API}/files/{sha}?download=true") as r:
-            data = r.read()
+        data = get(f"{API}/files/{sha}?download=true")
         if hashlib.sha256(data).hexdigest() != sha.split(":")[-1]:
             raise ExportError(f"{name}: content does not match its recorded digest")
         with open(os.path.join(to, name), "wb") as fh:

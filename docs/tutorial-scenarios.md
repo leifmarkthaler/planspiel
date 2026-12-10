@@ -730,10 +730,18 @@ by a later decision) carries a token and is ignored in `handle`.
 
 ## Limits today
 
-- **Exporting worlds as datasets** (observed data and the hidden truth,
-  separately, for training or testing a world model) is not built: worlds
-  are Gleitzeit runs; a dataset would be a small tool that replays recorded
-  worlds and writes the two views. Do not assume it exists.
+- **Datasets from recorded worlds** (for training and testing world models):
+  `python -m planspiel.dataset export experiments/out/<experiment> --split
+  0.7,0.15,0.15` runs a Gleitzeit workflow that replays every complete world
+  with a read-only observer, verifies each step against its records (failing
+  closed), and stores four tables (observations, truth, events, outcomes; Parquet
+  with `planspiel[dataset]`, else JSON lines) and a manifest as files of the
+  run; `python -m planspiel.dataset download <run> --to DIR` fetches them,
+  checked against their recorded digests. The hidden truth is the scenario's
+  `truth(state)`, else each patient's `hidden`. Splits are by seed: every
+  world of a seed - policies, branches, reruns - lies in one partition. One
+  task holds the whole export (Gleitzeit's limit: an hour); larger exports
+  would need several tasks (not built).
 - **Branching** starts within the original's first Gleitzeit run only, and
   switches a whole policy from decision k on (`A>B@k`) - replacing one
   action while the original policy continues is not built.
