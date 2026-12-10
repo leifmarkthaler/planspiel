@@ -102,3 +102,47 @@ for Gleitzeit): the risk difference treat_all - treat_none from 30 seeds x 10 pa
 times on the same seeds for both policies (matched) or on separate seeds (independent): both unbiased
 (-0.1494, -0.1493; true -0.15); empirical SD 0.0203 matched vs 0.0338 independent - a variance ratio
 of 2.77. Raw: `simpy-comparator.json`.
+
+## The ADEMP benchmark - final run, commit 9454736
+
+Protocol: [ademp.md](ademp.md) with amendment 1 (recorded before this run). 48 settings x
+{percentile, BCa, cluster-robust t} + 6 negative controls, 5,000 repetitions, 2,000 resamples,
+2,067 s on 6 cores, no failures. Full table: `ademp-final-9454736.md`; raw: `ademp-final-9454736.json`.
+Pilots (method development, not used for the decision): `ademp-pilot-c2e74ce.*` (unamended
+protocol), `ademp-pilot-9454736.*`. "Adequate": coverage >= 0.9308 (0.95 - 3 MCSE - 0.01).
+
+**Decision, by the rule fixed before the run: the percentile interval stays the default.** It is
+inadequate in 5 of the 16 settings at 30 seeds; BCa and the t interval are each adequate in only 2 of
+those 5, and each is more than 1 point of coverage worse than the percentile elsewhere (BCa in 9
+settings, t in 4) - neither qualifies.
+
+| Seeds | percentile adequate | BCa adequate | t adequate | lowest coverage (percentile / BCa / t) |
+|---|---|---|---|---|
+| 30 | 11 / 16 | 8 / 16 | 13 / 16 | 0.871 / 0.846 / 0.890 |
+| 100 | 16 / 16 | 14 / 16 | 16 / 16 | 0.939 / 0.929 / 0.932 |
+
+Findings (each with 5,000 repetitions; coverage MCSE about 0.003):
+
+- **30 seeds are not enough for rare outcomes with a mixed (benefit and harm) effect**: coverage
+  0.87-0.89 under every method, 5 % of intervals degenerate. At 100 seeds all methods are adequate.
+- **Unequal clusters at 30 seeds**: the percentile interval covers 0.920-0.928 (seed-weighted null,
+  both effect estimands) - below the threshold, by up to 1 point.
+- **BCa is the weakest here**: its acceleration from a seed jackknife does not help these
+  distributions; it never beats the percentile where it matters and is worse in 9 settings.
+- **The t interval** is adequate in more settings at 30 seeds (13 vs 11) but undercovers by more than
+  1 point relative to the percentile in four rare-event settings at 100 seeds (still adequate there:
+  >= 0.932) - so, by the rule, it does not replace the percentile. Recorded as an observation, not a
+  decision; a different rule would need a new protocol.
+- **Type I error** (null, percentile, interval excludes 0): 0.046-0.061 at 30 and 100 seeds except
+  the seed-weighted unequal null at 30 seeds (0.078); rare-event nulls are conservative at 30 seeds
+  (0.022-0.027).
+- **Bias**: within 4 MCSE everywhere except unequal clusters, patient-weighted, 10 seeds (-0.002 - the
+  small-sample bias of a ratio estimator, as expected).
+- **10 seeds**: inadequate for many settings under every method (rare events: 40 % degenerate
+  intervals) - the evidence behind the "few seeds" flag; reported, not decided on.
+- **Negative controls**: the patient-level bootstrap covers 0.877-0.884 (too narrow at every S);
+  wrong weighting is biased by -0.040 at every S, coverage falling to 0.503 at 100 seeds.
+
+Consequences for experiments: plan at least 30 seeds, 100 for rare outcomes or unequal world sizes;
+treat 30-seed intervals for rare mixed effects as optimistic. General statistical validity is not
+claimed - only for the paired, clustered, binary designs these mechanisms cover.
