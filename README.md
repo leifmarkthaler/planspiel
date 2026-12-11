@@ -32,22 +32,133 @@ the patient has an adverse outcome or not. Treatment halves the risk. Save as
 ```python
 from planspiel.model import Model, compile_into, fire, set_
 
-M = Model("treatment", version="0.1.0", horizon_min=24 * 60, subjects=20, arrival="(index - 1) * 60",
-          params={"p_high": 0.5, "risk_low": 0.2, "risk_high": 0.4, "treated_factor": 0.5})
-M.baseline("high_risk", "bernoulli(p_high)", observed=True)       # the agent sees the risk group
+M = Model(
+    "treatment",
+    version="0.1.0",
+    horizon_min=24 * 60,
+    subjects=20,
+    arrival="(index - 1) * 60",                       # one patient an hour
+    params={"p_high": 0.5, "risk_low": 0.2, "risk_high": 0.4, "treated_factor": 0.5},
+)
+
+M.baseline("high_risk", "bernoulli(p_high)", observed=True)   # the agent sees the risk group
 M.state("treated", init="False")
-M.state("adverse", init="False", on=["outcome"],                    # drawn when the outcome is due
-        update="uniform(0, 1) < (risk_high if high_risk else risk_low) * (treated_factor if treated else 1)")
+M.state(
+    "adverse",
+    init="False",
+    on=["outcome"],                                   # drawn when the outcome is due
+    update="uniform(0, 1) < (risk_high if high_risk else risk_low) * (treated_factor if treated else 1)",
+)
 M.event("outcome", terminal=True)
-M.action("decide", role="patient", fields={"treat": {"type": "bool"}}, on=["start"],
-         effects=[set_("treated", "treat"), fire("outcome", delay=30)])
+M.action(
+    "decide",
+    role="patient",
+    fields={"treat": {"type": "bool"}},
+    on=["start"],
+    effects=[set_("treated", "treat"), fire("outcome", delay=30)],
+)
 M.outcome("adverse", "adverse", kind="flag", better="lower", safety=True)
 
-compile_into(globals(), M, policies={"patient": {
-    "treat_none": lambda o: {"treat": False},
-    "treat_all": lambda o: {"treat": True},
-    "treat_high_risk": lambda o: {"treat": o["known"]["high_risk"]}}})
+compile_into(globals(), M, policies={
+    "patient": {
+        "treat_none": lambda o: {"treat": False},
+        "treat_all": lambda o: {"treat": True},
+        "treat_high_risk": lambda o: {"treat": o["known"]["high_risk"]},
+    },
+})
 ```
+
+<details>
+<summary><b>The same world, procedural</b> - the scenario's functions written by hand (80 lines)</summary>
+
+```python
+import sys
+
+from planspiel import core
+
+SCENARIO = {
+    "name": "treatment",
+    "version": "0.1.0",
+    "horizon_min": 24 * 60,
+    "params": {"p_high": 0.5, "risk_low": 0.2, "risk_high": 0.4, "treated_factor": 0.5},
+}
+ROLES = {"patient": {"doc": "the patient"}}
+ACTIONS = {"patient": {"treat": {"type": "bool", "optional": True, "doc": "treat"}}}
+WORLD = {"patients": {"type": "int", "default": 20, "min": 1, "max": 999, "short": "p", "doc": "subjects"}}
+METRICS = {"adverse": {"kind": "flag", "better": "lower", "safety": True, "doc": "adverse"}}
+HIDDEN_KEYS = ("treated", "adverse")
+
+
+def u(state, mechanism, pid, opportunity, at):
+    """A uniform number keyed by what it means - the same under every policy."""
+    return core.keyed(state, f"model:{mechanism}", [pid, mechanism, opportunity, 0], at=at)
+
+
+def initial_state(seed, patients=20):
+    s = core.new_state(seed, SCENARIO, SCENARIO["horizon_min"])
+    for i in range(1, patients + 1):
+        pid = f"p{i:02d}"
+        s["patients"][pid] = {"id": pid, "hidden": {}, "seen": {}, "done": False}
+        core.schedule(s, (i - 1) * 60, "arrive", 0, subject=pid)          # one patient an hour
+    return core.first_moment(s, sys.modules[__name__])
+
+
+def handle(s, e):
+    p, prm, now = s["patients"][e["subject"]], s["scenario"]["params"], s["clock"]
+    if e["kind"] == "arrive":
+        p["seen"]["high_risk"] = u(s, "high_risk", p["id"], "baseline", now) < prm["p_high"]
+        p["hidden"].update(treated=False, adverse=False)
+        return f"patient:patient/{p['id']}"                                # the patient decides now
+    risk = (prm["risk_high"] if p["seen"]["high_risk"] else prm["risk_low"])
+    risk *= prm["treated_factor"] if p["hidden"]["treated"] else 1
+    p["hidden"]["adverse"] = u(s, "adverse", p["id"], [now, 0], now) < risk
+    p["done"] = True
+    return None
+
+
+def validate(s, key, action):
+    return action, None
+
+
+def apply(s, actions):
+    for key in sorted(actions):
+        p = s["patients"][core.who(key)["subject"]]
+        treat = (actions[key] or {}).get("treat")
+        if treat is not None:
+            p["hidden"]["treated"] = treat
+            core.schedule(s, s["clock"] + 30, "outcome", 2, subject=p["id"])  # 30 minutes later
+
+
+def observe(s, key):
+    return {"known": dict(s["patients"][core.who(key)["subject"]]["seen"])}
+
+
+def observations(s):
+    return {k: observe(s, k) for k in s["pending"]}
+
+
+def finished(s):
+    return all(p["done"] for p in s["patients"].values())
+
+
+def outcome(s, pid):
+    return {"adverse": s["patients"][pid]["hidden"]["adverse"]}
+
+
+POLICIES = {
+    "patient": {
+        "treat_none": lambda o: {"treat": False},
+        "treat_all": lambda o: {"treat": True},
+        "treat_high_risk": lambda o: {"treat": o["known"]["high_risk"]},
+    },
+}
+```
+
+Both versions give the same worlds - a test takes them from this README and
+compares them. [Two ways to write a scenario](https://github.com/leifmarkthaler/planspiel/blob/v0.4.0/docs/scenarios.md)
+shows more examples both ways.
+
+</details>
 
 **2. Check it** - locally, before anything runs: determinism, exact playback,
 no hidden information in observations, bounded state, and what each policy's

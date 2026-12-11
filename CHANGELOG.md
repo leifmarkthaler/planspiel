@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 - unreleased
+
+- README: the quickstart model laid out for reading, and the same world written procedurally in a
+  collapsible block - a test takes both from the README and requires the same worlds.
+
 ## 0.4.0 - 2026-12-11
 
 Declarative scenarios (`planspiel.model`):
