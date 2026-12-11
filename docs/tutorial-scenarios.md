@@ -669,6 +669,26 @@ branching: {of_agents: [scan_first], depths: [0.5], alternatives: [mri_all]}
 $ python -m planspiel.experiment experiments/cauda-smoke.yaml
 ```
 
+**Replacing one decision.** `branching` switches the whole policy from
+decision k on (`A>B@k`). `interventions` replaces a single decision while the
+policy continues - after decision k, the next decision gets a given action,
+do(A_k+1 = a), and the agent goes on as before:
+
+```yaml
+interventions:
+  of_agents: [scan_first]
+  depths: [0.5]                    # where k lands - as for branches, within the first run
+  actions: [{action: "order_mri"}, {action: "refer_surgery"}]
+  decider: first                   # the first decider due at k+1 (default: all of them)
+```
+
+Each becomes a Gleitzeit replay of the original - decisions 1..k reused - and
+a fresh full run of the same agent spec (`scan_first!k|<decider>=<action>`),
+checked like branches (E2, E3; E7 where the scenario has an oracle). The
+summary lists per action how many subjects' outcomes changed against the
+original world and the mean difference - descriptive, without an interval:
+the estimand's inference is not validated yet.
+
 With two or more agents the summary also compares them, **paired**: the
 same seed and world give the same patients (common random numbers), so each
 patient yields a difference, agent minus reference, and the 95 % interval is
@@ -810,9 +830,10 @@ guarantees.
   a world: ~110 MB for 4 or 12 large worlds); one task holds the whole export
   (Gleitzeit's limit: an hour) - larger exports would need several tasks
   (not built).
-- **Branching** starts within the original's first Gleitzeit run only, and
-  switches a whole policy from decision k on (`A>B@k`) - replacing one
-  action while the original policy continues is not built.
+- **Branching and interventions** start within the original's first Gleitzeit
+  run only. Interventions continue a scripted policy (not a model agent yet);
+  their effects are reported descriptively - intervals for them need their own
+  validated estimand.
 
 - A comparison page across scenarios is not built yet (the old one was
   spondylodiscitis-only and is removed); until then: Gleitzeit's UI and

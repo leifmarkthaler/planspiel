@@ -19,6 +19,11 @@ An experiment (YAML, checked by the pydantic model `Experiment` below):
       of_agents: [mri_now]
       depths: [0.2, 0.5, 0.8]            # fraction of the original's decision moments
       alternatives: [no_mri]             # the original's own policy is added (convergence)
+    interventions:                       # optional: action-level - one decision replaced, the policy
+      of_agents: [mri_now]               # continuing (agent "A!k=<action>", do(A_k+1 = a))
+      depths: [0.5]
+      actions: [{action: "order_mri"}]   # each checked against the role's action form
+      decider: all                       # all deciders due at k+1, or the first only
     concurrency: 8                       # Gleitzeit runs at once
     max_moments: 90                      # decision moments per run (see workflow.MAX_MOMENTS)
 
@@ -134,6 +139,26 @@ class Branching(BaseModel):
         return self
 
 
+class Interventions(BaseModel):
+    """Action-level interventions (0.4.1): in an original world of `of_agents`,
+    after decision k (from `depths`) the next decision is replaced by each of
+    `actions` - do(A_k+1 = a) - and the agent's policy continues. Each is a
+    Gleitzeit replay of the original with decisions 1..k reused, and a fresh
+    full run of the same spec, checked like branches (E2, E3)."""
+    of_agents: List[str] = Field(min_length=1)
+    depths: List[float] = Field(default=[0.5], min_length=1)
+    actions: List[Dict[str, Any]] = Field(min_length=1)
+    decider: Literal["all", "first"] = "all"      # every decider due at k+1, or the first one only
+
+    @field_validator("depths")
+    @classmethod
+    def _fractions(cls, v):
+        if not all(0 < d < 1 for d in v):
+            raise ValueError("depths are fractions between 0 and 1")
+        _unique("depths", v)
+        return v
+
+
 class Analysis(BaseModel):
     """Fixed before the run (stats.py): the primary outcome, the reference
     agent (first of `compare`), the minimal difference that matters."""
@@ -157,6 +182,7 @@ class Experiment(BaseModel):
     agents: List[str] = Field(min_length=1)    # that role's agents - the experiment's alternatives
     cast: Dict[str, str] = {}                  # the other deciding roles: one fixed agent each
     branching: Optional[Branching] = None
+    interventions: Optional[Interventions] = None
     concurrency: int = Field(default=8, ge=1)
     max_moments: int = Field(default=90, ge=1)
     # what one Gleitzeit run holds: 100 loop iterations, 200 graph commits (two per moment) by default -
@@ -247,6 +273,21 @@ class Experiment(BaseModel):
                     problem = switch_problem(f"{a}>{alt}@1")
                     if problem:
                         raise ValueError(f"branching: {problem}")
+        iv = self.interventions
+        if iv:
+            others = [a for a in iv.of_agents if a not in self.agents]
+            if others:
+                raise ValueError(f"interventions.of_agents {others}: not among the experiment's agents {self.agents}")
+            form = (getattr(engine, "ACTIONS", None) or {}).get(self.role)
+            for a in iv.of_agents:
+                for action in iv.actions:
+                    problem = switch_problem(f"{a}!1={json.dumps(action)}")
+                    if problem:
+                        raise ValueError(f"interventions: {problem}")
+                    unknown = sorted(set(action) - set(form)) if form else []
+                    if unknown:
+                        raise ValueError(f"interventions.actions {action}: fields {unknown} - the form of "
+                                         f"{self.role!r} has {sorted(form)}")
         if self.max_moments > self.gleitzeit_max_moments:
             raise ValueError(f"max_moments {self.max_moments}: a Gleitzeit run holds {self.gleitzeit_max_moments} decision "
                              "moments with the server's default limits - a world longer than that continues in further "
@@ -379,13 +420,14 @@ class Runner:
         row["advance_tasks"] = {n: t.get("task_id") for n, t in runs[0].tasks.items() if n.startswith("advance#")}
         return row
 
-    async def branch(self, original: Dict, k: int, alt: str) -> Dict:
+    async def branch(self, original: Dict, k: int, alt: str, spec: Optional[str] = None) -> Dict:
         """The counterfactual "original's agent up to k, then `alt`" as a Gleitzeit
         replay of the original's first run with that agent: decisions 1..k are
-        reused (same input), from k+1 on it decides anew."""
+        reused (same input), from k+1 on it decides anew. `spec`: another
+        counterfactual of the same shape - an intervention "A!k=<action>"."""
         from .branch import reused, reused_calls
         e, cfg = self.exp, original["config"]
-        spec = f"{original['agent']}>{alt}@{k}"
+        spec = spec or f"{original['agent']}>{alt}@{k}"
         definition = self.encounter.to_dict(cfg["seed"], e.cast_of(spec), None, None, None, e.options,
                                             e.max_moments, e.scenario, world_of(cfg))
         async with self.gate:
@@ -402,12 +444,12 @@ class Runner:
         rec["executed_agent_calls"] = rec["agent_calls"] - reused_calls(run)
         return rec
 
-    async def full_rerun(self, original: Dict, k: int, alt: str) -> Dict:
+    async def full_rerun(self, original: Dict, k: int, alt: str, spec: Optional[str] = None) -> Dict:
         """The same counterfactual from the start: the original's policy up to k,
-        then `alt` - continued past the run's loop limit like the original and
-        the branch, so it is compared as a whole world."""
+        then `alt` (or `spec`) - continued past the run's loop limit like the
+        original and the branch, so it is compared as a whole world."""
         e, cfg = self.exp, original["config"]
-        spec = f"{original['agent']}>{alt}@{k}"
+        spec = spec or f"{original['agent']}>{alt}@{k}"
         run, wall = await self._submit(self.encounter, cfg["seed"], e.cast_of(spec), None, None, None, e.options,
                                        e.max_moments, e.scenario, world_of(cfg))
         start = (run.results.get("admit") or {}).get("state")
@@ -641,11 +683,47 @@ def branch_jobs(originals: List[Dict], b: Optional["Branching"]) -> List[Dict]:
     return jobs
 
 
+def intervention_jobs(originals: List[Dict], iv: Optional["Interventions"]) -> List[Dict]:
+    """The interventions to run: per complete original of `of_agents`, per k a
+    depth lands on (as for branches - within the first run, and decision k+1
+    must exist), per action. {"original", "k", "alt" (a label), "spec",
+    "action", "depths"}; with decider "first" the spec names the first decider
+    of decision k+1 in the original (the branch shares decisions 1..k, so the
+    same deciders are due)."""
+    jobs = []
+    if not iv:
+        return jobs
+    for o in originals:
+        if o["agent"] not in iv.of_agents or not o["ok"]:
+            continue
+        n = o["moments"]
+        top = min(n - 1, o.get("first_run_moments", n))
+        if top < 1:
+            continue
+        ks: Dict[int, List[float]] = {}
+        for d in iv.depths:
+            ks.setdefault(max(1, min(top, round(d * n))), []).append(d)
+        for k, depths in sorted(ks.items()):
+            decider = None
+            if iv.decider == "first":
+                decided = o["steps"][k]["record"]["decided"] if len(o["steps"]) > k else []
+                if not decided:
+                    continue
+                decider = decided[0]
+            for i, action in enumerate(iv.actions):
+                spec = f"{o['agent']}!{k}" + (f"|{decider}" if decider else "") + "=" + \
+                    json.dumps(action, sort_keys=True, separators=(",", ":"))
+                jobs.append({"original": o, "k": k, "alt": f"do{i + 1}", "spec": spec, "action": action,
+                             "decider": decider, "depths": depths, "intervention": True})
+    return jobs
+
+
 def deterministic(agent) -> bool:
     """Every agent of the spec (or cast) is a scripted policy - a fresh run
     must then repeat the world exactly. A model agent (ollama:...) is not
     assumed deterministic, whatever its settings."""
     specs = list(agent.values()) if isinstance(agent, dict) else [agent]
+    specs = [s.split("!", 1)[0] for s in specs]            # an intervention: its policy decides the rest
     return not any(part.startswith("ollama:") for spec in specs
                    for part in [spec.split(">", 1)[0]] + ([spec.split(">", 1)[1].rpartition("@")[0]]
                                                           if ">" in spec else []))
@@ -689,11 +767,13 @@ def evaluate(rows: List[Dict], pairs: List[Dict], engine: ModuleType, branching:
                 check("E2 replay branch = fresh full run (same final state; deterministic agents)",
                       [compared(p, lambda p: None if p["branch"]["final_hash"] == p["full"]["final_hash"] else
                                 f"{p['branch']['id']}: the replay and a fresh run differ") for p in exact]),
-                check("E2 same policy converges (branch = original; deterministic agents)",
-                      [compared(p, lambda p: None if p["branch"]["final_hash"] == p["original"]["final_hash"] else
-                                f"{p['branch']['id']}: differs from the original")
-                       for p in exact if p["alt"] == p["original"]["agent"]]),
             ]
+            if any(not p.get("intervention") for p in pairs):   # policy switches (interventions have no "same")
+                checks.append(
+                    check("E2 same policy converges (branch = original; deterministic agents)",
+                          [compared(p, lambda p: None if p["branch"]["final_hash"] == p["original"]["final_hash"]
+                                    else f"{p['branch']['id']}: differs from the original")
+                           for p in exact if p["alt"] == p["original"]["agent"]]))
         checks += [
             check("E2 the branch shares decisions 1..k with the original",
                   [None if len(p["branch"]["steps"]) >= p["k"] and
@@ -762,7 +842,7 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     originals = await asyncio.gather(*(runner.guarded(runner.world(c, a), world_id(c, a, engine.WORLD), c, a,
                                                       "original") for c in configs for a in exp.agents))
 
-    jobs = branch_jobs(originals, exp.branching)
+    jobs = branch_jobs(originals, exp.branching) + intervention_jobs(originals, exp.interventions)
     to_branch = {j["original"]["id"]: j["original"] for j in jobs}
     # E3 before: what the originals that will be branched look like now
     async def snapshot(wid):
@@ -775,16 +855,17 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
 
     def pair(j):
         o, k, alt = j["original"], j["k"], j["alt"]
-        spec = f"{o['agent']}>{alt}@{k}"
+        spec = j.get("spec") or f"{o['agent']}>{alt}@{k}"
         return asyncio.gather(
-            runner.guarded(runner.branch(o, k, alt), f"{o['id']}/k{k}-{alt}", o["config"], alt, "replay_branch"),
-            runner.guarded(runner.full_rerun(o, k, alt), f"{o['id']}/full-k{k}-{alt}", o["config"], spec,
-                           "full_rerun"))
+            runner.guarded(runner.branch(o, k, alt, j.get("spec")), f"{o['id']}/k{k}-{alt}", o["config"], alt,
+                           "replay_branch"),
+            runner.guarded(runner.full_rerun(o, k, alt, j.get("spec")), f"{o['id']}/full-k{k}-{alt}", o["config"],
+                           spec, "full_rerun"))
     results = await asyncio.gather(*(pair(j) for j in jobs))
     pairs = []
     for j, (br, full) in zip(jobs, results):
         br["requested_depths"] = full["requested_depths"] = j["depths"]
-        spec = exp.cast_of(f"{j['original']['agent']}>{j['alt']}@{j['k']}")
+        spec = exp.cast_of(j.get("spec") or f"{j['original']['agent']}>{j['alt']}@{j['k']}")
         pairs.append({**j, "branch": br, "full": full, "deterministic": deterministic(spec)})
     after = {i: await snapshot(o["runs"][0]) for i, o in to_branch.items()}
     isolation = {i: (f"{i}: could not be read - {after[i][0].get('error') or before[i][0].get('error')}"
@@ -804,7 +885,8 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
                 verified[wid] = (await history(wid)).get("verified")
             except Exception:  # noqa: BLE001 - not verified: E6 fails for it
                 verified[wid] = None
-    ev = evaluate(rows, pairs, engine, exp.branching is not None, isolation, verified)
+    ev = evaluate(rows, pairs, engine, exp.branching is not None or exp.interventions is not None, isolation,
+                  verified)
     environments = sorted({core.digest(s["record"]["engine"].get("environment")) for r in rows for s in r["steps"]
                            if s["record"].get("engine", {}).get("environment")})
 
@@ -820,6 +902,7 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
                "gleitzeit_runs": sum(len(r["runs"]) for r in rows), "wall_total_s": wall_total,
                "checks": ev["checks"], "contention_events": competed, "efficiency": ev["efficiency"],
                "model_agreement": ev["model_agreement"], "environments": environments,
+               "interventions": intervention_effects(pairs, engine, exp.analysis.primary if exp.analysis else None),
                "runs": sorted(verified), "unverified_runs": sorted(w for w, ok in verified.items() if not ok)}
     with open(os.path.join(out, "runs.jsonl"), "w") as f:
         for r in rows:
@@ -830,6 +913,39 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     with open(os.path.join(out, "summary.md"), "w") as f:
         f.write(markdown(summary))
     return summary
+
+
+def intervention_effects(pairs: List[Dict], engine: ModuleType, primary: Optional[str]) -> List[Dict]:
+    """Descriptive effects of the action-level interventions: per agent, k and
+    action, every subject's outcome in the replay branch against the original
+    (the same world up to decision k). No interval - the estimand and its
+    inference need their own validation (TODO 0.4.1, step 4)."""
+    metric = primary or next((k for k, m in engine.METRICS.items() if m.get("safety") and m["kind"] == "flag"),
+                             next(iter(engine.METRICS)))
+    groups: Dict[tuple, Dict] = {}
+    for p in pairs:
+        if not p.get("intervention") or not p["branch"].get("ok") or not p["original"].get("ok"):
+            continue
+        o, b = final_state(p["original"]), final_state(p["branch"])
+        key = (p["original"]["agent"], p["k"], json.dumps(p["action"], sort_keys=True), p.get("decider") or "all")
+        g = groups.setdefault(key, {"agent": key[0], "after_decision": key[1], "action": p["action"],
+                                    "decider": key[3], "metric": metric, "worlds": 0, "subjects": 0, "changed": 0,
+                                    "sum_difference": 0.0, "n_difference": 0, "invalid": 0})
+        g["worlds"] += 1
+        step = p["branch"]["steps"][p["k"]] if len(p["branch"]["steps"]) > p["k"] else None
+        g["invalid"] += bool(step and step["record"]["invalid_actions"])
+        for sid in subjects(engine, o):
+            x, y = engine.outcome(o, sid).get(metric), engine.outcome(b, sid).get(metric)
+            g["subjects"] += 1
+            g["changed"] += x != y
+            if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                g["sum_difference"] += float(y) - float(x)
+                g["n_difference"] += 1
+    out = []
+    for g in groups.values():
+        g["mean_difference"] = round(g.pop("sum_difference") / g["n_difference"], 4) if g["n_difference"] else None
+        out.append(g)
+    return out
 
 
 def analysis_spec(exp: Experiment) -> Optional[Dict]:
@@ -928,6 +1044,17 @@ def markdown(s: Dict, educational: bool = False, renderer: Optional[Dict] = None
         lines.append(f"| {e['depth']} | {e.get('after_decision', '')} | {e['n']} | {f['moments']} / {f['agent_calls']} / {f['wall_s']} | "
                      f"{b['moments']} / {b['agent_calls']} / {b['wall_s']} | "
                      f"{r['moments']}, {r['agent_calls']}, {r['wall_s']} | {p['wall_s']} |")
+    if s.get("interventions"):
+        lines += ["", "Action-level interventions - descriptive, no interval (the estimand's inference is not yet "
+                  "validated): after decision k, the next decision replaced by the action, the agent's policy "
+                  "continuing; every subject's outcome in the replay branch against the original world.", "",
+                  "| Agent | After decision | Decider | Action | Worlds | Subjects changed | Mean difference "
+                  "(branch - original) | Invalid |", "|---|---|---|---|---|---|---|---|"]
+        for g in s["interventions"]:
+            lines.append(f"| {g['agent']} | {g['after_decision']} | {g['decider']} | `{json.dumps(g['action'])}` | "
+                         f"{g['worlds']} | {g['changed']} of {g['subjects']} | "
+                         f"{g['metric']}: {g['mean_difference'] if g['mean_difference'] is not None else '-'} | "
+                         f"{g['invalid']} |")
     unverified = s.get("unverified_runs", [])
     if unverified:
         lines += ["", f"{len(s['runs'])} Gleitzeit runs - {len(unverified)} NOT verified by Gleitzeit "

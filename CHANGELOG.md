@@ -2,6 +2,18 @@
 
 ## 0.4.1 - unreleased
 
+Action-level interventions - one decision replaced while the policy continues, do(A_k+1 = a):
+
+- The agent spec `A!k=<action as JSON>` (all deciders due at decision k+1) or `A!k|<decider>=<action>`;
+  A decides everywhere else. Gleitzeit reuses decisions 1..k unchanged (their inputs are the same).
+  A model agent or a switch as A is refused before anything runs.
+- `interventions:` in an experiment (`of_agents`, `depths`, `actions`, `decider: all | first`): each
+  becomes a replay branch and a fresh full run, checked like policy switches (E2, E3) and by the
+  scenario's oracle (E7); actions are checked against the role's form. The summary reports per action
+  the subjects whose outcome changed and the mean difference - descriptive, no interval yet.
+- causal_reference's closed form covers interventions: replacing patient k+1's decision changes exactly
+  that patient's outcome, by Y(a) - Y(policy). CI runs `ci-interventions`.
+
 - `docs/README.md`: an index of the documentation.
 - README: the quickstart model laid out for reading, and the same world written procedurally in a
   collapsible block - a test takes both from the README and requires the same worlds.

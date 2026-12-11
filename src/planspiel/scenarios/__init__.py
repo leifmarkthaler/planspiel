@@ -58,6 +58,7 @@ For batch experiments (experiment.py) - the runner knows no clinic, only these:
     load("treatment")                          a top-level module (treatment.py on the path)
 """
 import importlib
+import json
 from types import ModuleType
 from typing import Callable, Dict, List, Optional
 
@@ -209,10 +210,45 @@ def cast(engine: ModuleType, agent) -> Dict[str, str]:
     return dict(agent)
 
 
-def effective(spec: str, decision: int) -> str:
-    """The agent that decides at decision moment `decision`: the spec itself, or
-    - a switching spec "A>B@k" - A for moments 1..k, B from k+1 on (a branch
-    after k)."""
+def intervention(spec: str) -> Optional[Dict]:
+    """An action-level intervention spec, or None:
+
+        A!k={"treat": true}             A decides at moments 1..k and after k+1; at moment k+1 every
+                                        decider due gets the given action (do(A_k+1 = a))
+        A!k|<decider>={"treat": true}   ... only that decider (its decision key); the others: A
+
+    The policy A continues afterwards - unlike the switch A>B@k. {"base", "k", "decider", "action"}."""
+    if "!" not in spec or spec.startswith(FORCED):
+        return None
+    base, rest = spec.split("!", 1)
+    head, eq, action = rest.partition("=")
+    at, _, decider = head.partition("|")
+    if not eq or not at.isdigit() or int(at) < 0:
+        raise ValueError(f"agent {spec!r}: an intervention is A!k=<action as JSON> or A!k|<decider>=<action>")
+    try:
+        parsed = json.loads(action)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"agent {spec!r}: the action is not JSON ({e.msg})") from None
+    if not isinstance(parsed, dict):
+        raise ValueError(f"agent {spec!r}: the action is a JSON object")
+    return {"base": base, "k": int(at), "decider": decider or None, "action": parsed}
+
+
+FORCED = "do:"                   # an agent that answers with a given action (an intervention's moment)
+
+
+def effective(spec: str, decision: int, actor: Optional[str] = None) -> str:
+    """The agent that decides at decision moment `decision` (for the decider
+    `actor`): the spec itself, or - a switching spec "A>B@k" - A for moments
+    1..k, B from k+1 on (a branch after k), or - an intervention "A!k=<action>"
+    - A everywhere but at moment k+1, where the decider gets "do:<action>"."""
+    if spec.startswith(FORCED):
+        return spec
+    iv = intervention(spec)
+    if iv is not None:
+        if decision == iv["k"] + 1 and (iv["decider"] is None or actor is None or actor == iv["decider"]):
+            return FORCED + json.dumps(iv["action"], sort_keys=True)
+        return iv["base"]
     if ">" not in spec:
         return spec
     first, rest = spec.split(">", 1)
@@ -225,6 +261,15 @@ def switch_problem(spec: str) -> Optional[str]:
     "A>B@k" may switch between two scripted policies, or keep one model; a
     switch between a scripted and a model agent, or between two models, is not
     supported yet (one map per moment decides with one kind of agent)."""
+    if "!" in spec and not spec.startswith(FORCED):
+        try:
+            iv = intervention(spec)
+        except ValueError as e:
+            return str(e)
+        if iv["base"].startswith("ollama:") or ">" in iv["base"]:
+            return (f"agent {spec!r}: an intervention continues a scripted policy (A!k=...) - not a model "
+                    "agent or a switch, yet")
+        return None
     if ">" not in spec:
         return None
     first, rest = spec.split(">", 1)
@@ -240,10 +285,15 @@ def switch_problem(spec: str) -> Optional[str]:
     return None
 
 
-def resolve(engine: ModuleType, spec: str, decision: int, role: Optional[str] = None) -> Callable[[Dict], Dict]:
-    """A scripted policy by name - or by a switching spec (see effective)."""
+def resolve(engine: ModuleType, spec: str, decision: int, role: Optional[str] = None,
+            actor: Optional[str] = None) -> Callable[[Dict], Dict]:
+    """A scripted policy by name - or by a switching or intervention spec (see
+    effective); at an intervention's moment, the given action."""
     known = policies(engine, role)
-    spec = effective(spec, decision)
+    spec = effective(spec, decision, actor)
+    if spec.startswith(FORCED):
+        action = json.loads(spec[len(FORCED):])
+        return lambda observation: dict(action)
     if spec not in known:
         raise KeyError(f"no policy {spec!r} - scripted: {sorted(known)}")
     return known[spec]

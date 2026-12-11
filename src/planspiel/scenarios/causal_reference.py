@@ -32,6 +32,7 @@ first k patients and B to the rest - the conditional policy switch.
         from the keyed values and the agent's rule - not by the simulation
 """
 import copy
+import json
 import sys
 from typing import Dict, List, Optional, Tuple
 
@@ -169,7 +170,8 @@ def invariants_always(state: Dict) -> List[str]:
 def expected(seed: int, world: Dict, agent: str, scenario: Optional[Dict] = None) -> Dict[str, Dict]:
     """Every patient's X, treatment and Y in closed form: keyed X and U, the
     agent's rule applied to the observed risk group at decision i (a switching
-    spec by decision moment) - no events, no queue, no simulation."""
+    spec by decision moment; an intervention's action at its moment) - no
+    events, no queue, no simulation."""
     from . import effective
     sc = scenario or SCENARIO
     ref = {"seed": seed}                               # core.keyed reads only the seed
@@ -177,7 +179,11 @@ def expected(seed: int, world: Dict, agent: str, scenario: Optional[Dict] = None
     for i in range(1, world.get("patients", 10) + 1):
         pid = _pid(i)
         x = core.keyed(ref, "baseline_x", pid) < sc["p_high"]
-        treat = bool(POLICIES[effective(agent, i)]({"patient": pid, "risk_group": "high" if x else "low"})["treat"])
+        spec = effective(agent, i)
+        if spec.startswith("do:"):                     # an intervention's moment: the given action
+            treat = bool(json.loads(spec[3:]).get("treat"))
+        else:
+            treat = bool(POLICIES[spec]({"patient": pid, "risk_group": "high" if x else "low"})["treat"])
         u = core.keyed(ref, "outcome_u", pid)
         out[pid] = {"high_risk": x, "treated": treat, "adverse": u < risk(sc, treat, x)}
     return out

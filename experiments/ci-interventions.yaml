@@ -1,0 +1,18 @@
+# CI: action-level interventions through Gleitzeit (0.4.1) - in each original world of
+# treat_none, after decision k the next patient's decision is replaced (treat / do not treat)
+# and treat_none continues; each a replay of the original with decisions 1..k reused and a
+# fresh full run, checked by E2/E3 and against causal_reference's closed form (E7).
+# A proof that the mechanism works, not a result.
+name: ci-interventions
+scenario: causal_reference
+seeds: {start: 0, stop: 4}
+worlds:
+  patients: [6]
+agents: [treat_none, treat_all]
+interventions:
+  of_agents: [treat_none]
+  depths: [0.5]
+  actions: [{treat: true}, {treat: false}]
+  decider: first
+concurrency: 8
+max_moments: 90
