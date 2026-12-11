@@ -353,7 +353,7 @@ def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[Li
                         failures["branching"].append(f"{where}: branch after decision {k} differs")
             # malformed actions at the first moment: recorded, never raised
             start = engine.initial_state(seed, **world)
-            for bad in BAD_ACTIONS:
+            for bad in (BAD_ACTIONS if not start["done"] else []):     # a world without decisions: nothing to probe
                 try:
                     _, _, record = core.step(start, {k: bad for k in start["pending"]}, engine)
                 except Exception as e:          # noqa: BLE001 - the point is that nothing raises

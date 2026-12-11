@@ -28,7 +28,7 @@ import json
 import os
 import sys
 
-from typing import Dict
+from typing import Dict, Optional
 
 import gleitzeit as gz
 from gleitzeit.client import GleitzeitClient
@@ -91,10 +91,135 @@ async def task_results(workflow_id, with_ids=False):
         return (out, ids) if with_ids else out
 
 
-async def history(workflow_id):
-    async with GleitzeitClient(API) as c:
-        h = await c.get_workflow_history(workflow_id, verify=True)
-        return {"verified": h.get("verified"), "versions": len(h.get("versions") or [])}
+EVIDENCE_STATUSES = ("verified", "mismatch", "pending", "unavailable")
+
+
+def classify(response: Dict, deep: bool) -> Dict:
+    """One run's verification from Gleitzeit's history endpoint (verify=true), with
+    its two parts kept apart (docs/validation/README.md, "What E6 verifies"):
+
+    graph     the history's commits re-hashed, the parent chain, the backed-up head
+              (response "verified" / "problems" / "backup")
+    evidence  the run's records against its seals (response "evidence",
+              gleitzeit.core.evidence.verify): status verified (records match the
+              latest seal), mismatch (they do not - `changed`, `problems`), pending
+              (not sealed yet - a run seals once it has settled), unavailable (no
+              evidence in the response); plus the seal count, the chain, whether the
+              seals are anchored in the archive, and the depth (shallow: the records'
+              digests; deep: every value and file behind them re-hashed)
+
+    `verified` is True only when both are: a graph that verifies says nothing about
+    the records, and a seal is not a signature - it detects inconsistencies against
+    a trusted copy, it does not prove who wrote the records or that nothing was
+    edited before sealing, nor resist replacing every record and hash together."""
+    graph = {"verified": bool(response.get("verified")), "problems": list(response.get("problems") or []),
+             "backup": (response.get("backup") or {}).get("state")}
+    e = response.get("evidence")
+    if not isinstance(e, dict):
+        evidence = {"status": "unavailable", "reason": "no evidence in Gleitzeit's answer (before 0.5.5?)"}
+    elif e.get("verified") is True:
+        evidence = {"status": "verified"}
+    elif e.get("verified") is False:
+        evidence = {"status": "mismatch", "changed": e.get("changed") or [], "problems": e.get("problems") or []}
+    else:
+        evidence = {"status": "pending", "reason": e.get("reason") or e.get("state") or "not sealed yet"}
+    if isinstance(e, dict):
+        evidence.update(seals=e.get("version"), state=e.get("state"), chain_verified=e.get("chain_verified"),
+                        anchored=e.get("anchored"), depth="deep" if e.get("deep") else "shallow")
+    if deep and evidence.get("depth") == "shallow" and evidence["status"] == "verified":
+        evidence["status"], evidence["reason"] = "unavailable", "deep verification asked for, shallow answered"
+    return {"graph": graph, "evidence": evidence, "versions": len(response.get("versions") or []),
+            "verified": graph["verified"] and evidence["status"] == "verified"}
+
+
+VERIFY_REQUEST_TIMEOUT_S = 300   # one history verification: Gleitzeit 0.5.7 re-reads every record - about
+                                 # 10 s for a 180-version history, longer with several at once
+
+
+async def history(workflow_id, deep: bool = False) -> Dict:
+    """A run's history and its verification (classify). `deep`: re-hash every value
+    and file behind the evidence's digests - needs a client that offers it
+    (GleitzeitClient.get_workflow_history(..., deep=...)); without, the evidence is
+    reported unavailable rather than silently checked shallow."""
+    import inspect
+    async with GleitzeitClient(API, timeout=VERIFY_REQUEST_TIMEOUT_S) as c:
+        supports_deep = "deep" in inspect.signature(c.get_workflow_history).parameters
+        if deep and not supports_deep:
+            out = classify(await c.get_workflow_history(workflow_id, verify=True), deep=False)
+            if out["evidence"]["status"] == "verified":        # a mismatch stays a mismatch
+                out["evidence"] = {**out["evidence"], "status": "unavailable",
+                                   "reason": "deep verification needs a Gleitzeit client with "
+                                             "get_workflow_history(deep=) - only shallow was possible"}
+                out["verified"] = False
+            return out
+        h = await (c.get_workflow_history(workflow_id, verify=True, deep=True) if deep
+                   else c.get_workflow_history(workflow_id, verify=True))
+        return classify(h, deep)
+
+
+async def verify_runs(workflow_ids, deep: bool = False, timeout_s: float = 150.0, every_s: float = 5.0,
+                      concurrency: int = 8) -> Dict[str, Dict]:
+    """Every run's verification (history), concurrently (at most `concurrency` at
+    once). A run whose evidence is pending - not sealed yet, Gleitzeit seals a
+    run once it has settled (up to about a minute) - is asked again every
+    `every_s` seconds, all of them together, until `timeout_s`; still pending
+    then: reported pending, with `timeout`. An error reading a run (a request
+    timeout under load) is asked again the same way; still failing then:
+    unavailable, with the error - never taken for verified."""
+    import time
+    gate = asyncio.Semaphore(concurrency)
+
+    async def one(wid):
+        async with gate:
+            try:
+                return await history(wid, deep)
+            except Exception as e:  # noqa: BLE001 - reported, never taken for verified
+                return {"graph": {"verified": False, "problems": []}, "versions": 0, "verified": False,
+                        "read_error": True,
+                        "evidence": {"status": "unavailable",
+                                     "reason": f"reading the history failed: {type(e).__name__}: {e}".rstrip(": ")}}
+
+    ids = list(dict.fromkeys(workflow_ids))
+    out = dict(zip(ids, await asyncio.gather(*(one(w) for w in ids))))
+    end = time.monotonic() + timeout_s
+    while True:
+        waiting = [w for w, r in out.items() if r["evidence"]["status"] == "pending" or r.get("read_error")]
+        if not waiting or time.monotonic() >= end:
+            break
+        await asyncio.sleep(min(every_s, max(0.0, end - time.monotonic())))
+        out.update(zip(waiting, await asyncio.gather(*(one(w) for w in waiting))))
+    for r in out.values():
+        if r["evidence"]["status"] == "pending":
+            r["evidence"]["timeout"] = timeout_s
+    return out
+
+
+def verification_problem(wid: str, r: Dict) -> Optional[str]:
+    """E6's verdict for one run: None if graph and evidence verified, else why."""
+    if r.get("verified"):
+        return None
+    if r.get("read_error"):
+        return f"{wid}: not verified - {r['evidence']['reason']}"
+    if not r["graph"]["verified"]:
+        return f"{wid}: history (graph) not verified - {'; '.join(r['graph']['problems']) or 'no detail'}"
+    e = r["evidence"]
+    if e["status"] == "mismatch":
+        what = ", ".join(e.get("changed") or []) or "; ".join(e.get("problems") or []) or "no detail"
+        return f"{wid}: evidence does not match its seal - {what}"
+    if e["status"] == "pending":
+        return f"{wid}: evidence pending - not sealed within {e.get('timeout', '?')} s"
+    return f"{wid}: evidence unavailable - {e.get('reason')}"
+
+
+def verification_counts(results: Dict[str, Dict]) -> Dict[str, int]:
+    """How many runs: verified, graph not verified, and per evidence status."""
+    counts = {"runs": len(results), "verified": 0, "graph_not_verified": 0,
+              **{f"evidence_{s}": 0 for s in EVIDENCE_STATUSES}}
+    for r in results.values():
+        counts["verified"] += bool(r.get("verified"))
+        counts["graph_not_verified"] += not r["graph"]["verified"]
+        counts[f"evidence_{r['evidence']['status']}"] += 1
+    return counts
 
 
 async def world_steps(workflow_ids):

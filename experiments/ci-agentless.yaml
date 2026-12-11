@@ -1,0 +1,16 @@
+# CI: an experiment without agents (0.5.0) - the agentless analytical reference
+# (tests/reference/exposure_reference.py - a TEST scenario, not packaged; its workers need
+# tests/reference on their import path, set in the CI job only). Nobody decides: each world
+# runs to its end in one Gleitzeit run; the conditions are compared by world axis, paired by
+# seed, one comparison per patients value; `same` is the no-effect control. E1, E5, E6, E7.
+name: ci-agentless
+scenario: exposure_reference
+seeds: {start: 0, stop: 4}
+worlds:
+  patients: [10, 20]
+  intervention: [none, low_exposure, same]
+analysis:
+  primary: revision
+  compare: {axis: intervention, reference: none}
+  bootstrap: 200
+concurrency: 8

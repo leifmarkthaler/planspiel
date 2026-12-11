@@ -285,3 +285,126 @@ primary family names S < 100 as outside the validated conditions (family-wise er
 at 30 seeds), with unequal world sizes the strongest case. A remedy in the method itself - a
 studentized or t-based interval for the family, or a max-statistic bootstrap over the contrasts
 instead of Bonferroni - would need its own protocol before it is used.
+
+## Interference - causal_reference_shared (0.4.1)
+
+A second analytical reference, with **interference**: patients in pairs share one treatment slot,
+so one patient's treatment can take it from the other. Specification, written before the code:
+[causal-reference-shared-spec.md](causal-reference-shared-spec.md). The closed form gives each
+patient's potential outcomes and, for an intervention on a pair's first patient, the direct effect on
+that patient and the spillover on the second (e.g. -0.10 and +0.20 with a low-risk first and a
+high-risk second patient - the intervention helps its recipient and harms the pair). Two slots per
+pair is the negative control: the spillover is 0.
+
+Verified by tests (`tests/test_causal_reference_shared.py`, 30 seeds): every world - policies, a policy
+switch, interventions, one and two slots - equals the closed form; the direct, spillover and total
+effects of do(A_first) are exact per pair; X and U are identical across counterfactuals; allocations
+follow the analytical rule; a replay from a checkpoint equals a fresh run; a no-op intervention
+reproduces the original world; an intervention in one pair changes no other pair. Through Gleitzeit
+(`experiments/ci-interference.yaml`, in CI): originals, replay branches and full reruns, every one
+against the closed form (E7), with E1-E3, E5 and E6.
+
+## What E6 verifies (0.4.1, after the independent audit)
+
+Gleitzeit's history endpoint (`get_workflow_history(verify=True)`) answers two separate questions, and
+Planspiel keeps them apart (`branch.classify`, `branch.verify_runs`):
+
+| Part | What Gleitzeit checks | Planspiel records |
+|---|---|---|
+| **graph** | the run's history re-hashed: every commit, the parent chain, the backed-up head | `verified` and its problems |
+| **evidence** | the run's records against its seals: the seal chain, the current records against the latest seal (which tasks changed), earlier seals against archived snapshots; `deep`: every value and file behind the digests re-hashed | status `verified`, `mismatch` (with the changed tasks), `pending` (not sealed yet), `unavailable`; seal count, chain, anchoring in the archive, depth |
+
+A run is **verified only when both are**. Before 0.4.1 Planspiel read only the graph - a run whose
+sealed records had been changed while its history stayed intact still passed E6. Now E6 and the dataset
+export's source check both require the evidence. Gleitzeit seals a run once it has settled (up to about
+a minute): runs not sealed yet are asked again, all together, until a bound (`evidence_timeout_s` in an
+experiment, 150 s by default); still pending then, they are reported pending - never verified. An
+unreachable API, or a Gleitzeit that returns no evidence, is reported unavailable. The verification is
+shallow (the records' digests) unless deep is asked for (`dataset export --deep`), and the summary and
+the manifest say which; a deep check that the client cannot perform is reported unavailable, never
+quietly done shallow. E3 (the original untouched by its branches) compares the graph only - the
+evidence's state may move on (pending to sealed) without any change.
+
+Tested: every combination - graph and evidence verified, evidence mismatch, graph failing alone,
+pending then sealed, pending at the bound, no evidence, an unreachable API, deep asked of a client
+without it (`tests/test_verification.py`); the export failing closed for each (`tests/test_dataset.py`).
+Live, in CI (`tests/live/check_evidence.py`, Gleitzeit 0.5.6): a sealed run verifies; one task's result
+is changed in Redis, the graph still verifies, the evidence does not - E6 rejects the run and names the
+changed task and the tasks whose input changed with it.
+
+**What a seal is not.** Gleitzeit's seals are unsigned digests. They detect a record that no longer
+matches the seal taken of it, relative to a trusted copy (the anchored seal in the archive). They do not
+prove who wrote the records, do not cover edits made before sealing, and do not resist someone who
+replaces every record and every hash together. Anchoring in the archive is a second copy, not immutable
+storage or an external authentication. Signing and independently protected archives would be separate
+design decisions.
+
+**The closed-form oracles are independent of the queue, not of all code.** `causal_reference` and
+`causal_reference_shared` compute every outcome without the event queue or the resource pool, but they
+share the keyed random numbers, the risk function and the policy resolution with the scenario. The SimPy
+implementation of `causal_reference` (above), written from its specification alone, is the separate
+check; there is none yet for `causal_reference_shared`.
+
+## Queueing reference - M/M/c against Erlang C and an independent SimPy model (0.4.1)
+
+Specification: [queueing-reference-spec.md](queueing-reference-spec.md). The scenario is a test scenario
+(`tests/reference/queue_mmc.py`, not part of the installed package); the SimPy model
+(`independent/queue_simpy.py`) is written from the specification alone. In CI: the Erlang-C function
+against hand values, hand-computed traces (FCFS, simultaneous arrivals, an arrival in the second a
+server frees, the lowest free server, a waiting line, a 0-second service, window clipping), pathwise
+agreement with SimPy, checkpoints that change nothing, and the live experiment `ci-queue` through
+Gleitzeit - worlds of 100 decision moments over two runs (a continuation), a branch and a full rerun,
+E1-E3, E5, E6 passed (workers import the test scenario through a path set in the CI job only).
+## Queueing reference - benchmark, commit 608ad98
+
+[Report](queue-benchmark-608ad98.md), [raw](queue-benchmark-608ad98.json); SimPy 4.1.2; 200 replications x 9
+settings (c 1-3, rho 0.5 / 0.8 / 0.9) plus the warm-up sensitivity, on the kernel directly. All three
+comparisons passed: continuous SimPy against Erlang C for all 36 primary targets (Bonferroni over the
+family plus 2 %); Planspiel against SimPy customer by customer - every start and end equal in every
+replication; Planspiel against the targets after the measured discretization bias (at most 0.4 % of
+P(wait), with its MCSE). Doubling the warm-up at rho = 0.9 changed no primary mean beyond its MCSE;
+Little's law holds to the third decimal. A first full run (from 8bf54f5) also passed but recorded its
+engine identity at the end, after the working tree had changed - it was discarded and the benchmark
+rerun from a clean commit with the identity read at the start. The run's processes were stopped by an
+outside signal for about an hour and resumed - a pause, no effect on the numbers; its wall time (5,477 s)
+reflects it.
+
+## ADEMP 3 - pilot, commit 608ad98
+
+[Report](ademp3-pilot-608ad98.md), [raw](ademp3-pilot-608ad98.json); 500 repetitions, namespace `pilot3`,
+32 s. Method development, not a finding: the generators agree with the truths (largest |bias| 2.2 MCSE
+over 186 estimates), structural zeros exact, the negative control as predicted (within-seed correlation
+0.11, variance inflation 1.9, branch bootstrap coverage 0.858 against 0.936 cluster-aware). No amendment.
+
+## ADEMP 3 - action-level intervention effects - final run, commit c330239
+
+Protocol: [ademp3.md](ademp3.md) (revision 3, frozen before the code; no amendment). 51 settings, 5,000
+repetitions, 2,000 resamples, namespace `final3`, 325 s on 6 cores, a clean commit. Results:
+[report](ademp3-final-c330239.md), [raw](ademp3-final-c330239.json). Pilot: [report](ademp3-pilot-608ad98.md).
+
+Decisions (fixed in advance):
+
+1. **Intervals adequate at 30 and 100 seeds** (decision 1): the percentile interval for the recipient and
+   total effects of I, N, S and Z, S's peer (spillover) effect, the patient-weighted system effects of I, S
+   and Z, and M's seed-weighted effect; the cluster t for the world-weighted system effects of S and Z. **No
+   method adequate**, so descriptive: every estimand of R (informative rejection - outcomes change in about 7 %
+   of interventions, coverage 0.88 at 30 seeds; R's world-weighted system effect with unequal worlds 0.67),
+   M's branch-weighted effect (0.92-0.93 at 30 seeds with unequal or informative branch counts), the
+   world-weighted system effects of I and N, and N's patient-weighted one (0.89-0.93 at 30 seeds).
+2. **Attempted is primary** whenever interventions can be refused; the applied interval covers the attempted
+   truth less often than its own - it must not be read as one.
+3. **Stochastic nulls**: rejection above the limit only for S's world-weighted system effect at 30 seeds
+   (percentile, 8.6 %) and Z's at 100 (7.0 %) - world-weighted with unequal worlds; the patient-weighted
+   nulls hold.
+4. **Negative control detected** in the prespecified setting (M, d = 0.8, 8 branches, 100 seeds): the branch
+   bootstrap covers 0.857 against 0.936 for the cluster-aware methods; within-seed correlation 0.115,
+   variance inflation 1.85 - as predicted (0.11, 1.8). Structural zeros exact in every repetition.
+
+Also found: the ratio estimators (branch-weighted with informative counts, patient-weighted with unequal
+worlds) are biased at 10 seeds - up to 0.0065 on -0.222, 7 MCSE - shrinking with the seed count (3.5 MCSE at
+30, none at 100): the small-sample bias of a ratio of sums, not an error in the truths.
+
+What follows (a proposal - not applied, for review): intervention reports attach intervals only to the
+estimands of decision 1 and only from 30 seeds, the method per estimand as chosen; everything else stays
+descriptive with the reason; refused interventions make the attempted effect the primary one; with fewer
+than 30 seeds no intervention interval at all (ratio bias, under-coverage).

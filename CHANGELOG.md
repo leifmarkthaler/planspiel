@@ -1,6 +1,102 @@
 # Changelog
 
-## 0.4.1 - unreleased
+## 0.5.0 - 2026-12-11 (the first feature-complete scientific release - decision 0022)
+
+Statistics reported within their empirically tested operating conditions:
+
+- `planspiel.conditions` derives the tested operating conditions from the archived ADEMP results
+  (ADEMP 1, 2A-D, 3 - never typed by hand) into a packaged table and `docs/validation/conditions.md`:
+  per comparison, outcome, declared rarity, world sizes, estimand and method, from how many seeds the
+  interval was adequate. A test requires the shipped table to equal a fresh derivation.
+- Every comparison now carries its state against that table - **within** tested conditions (the
+  recommended interval), **known inadequate** (the estimate only, by default), **outside** (the
+  estimate; an exploratory interval, marked, only with `analysis.exploratory_intervals: true`) - with
+  the reason and the evidence. "Favours" only within. Wording: "within empirically tested operating
+  conditions" - matching seeds and world sizes does not make a scenario a tested mechanism.
+- Continuous and count outcomes: the cluster t interval is primary (ADEMP 2B/2C), the percentile shown
+  as a sensitivity analysis. Binary outcomes: the percentile, as before.
+- Rare outcomes are DECLARED (`analysis.rare: [measure, ...]`), never read off the observed rates. A
+  primary family (Bonferroni) is looked up as a family, with missing data as its own condition.
+- Intervention effects stay descriptive: ADEMP 3 tested their intervals only under its own mechanisms.
+
+Experiments without agents:
+
+- A scenario in which nobody decides (`DECIDES = False`; a declarative model without actions is one)
+  runs without agents: `agents` may be empty; agents, cast, branching and interventions are refused.
+  Each world runs to its end in `initial_state` - one Gleitzeit task, no checkpoints between (documented
+  limits: a long world is one long task, lost whole on interruption).
+- `analysis.compare: {axis, reference}` compares the values of a world axis against a reference, paired
+  by seed, one comparison per combination of the other axes - never pooled. The outcomes table lists
+  each condition.
+- Seed pairing is reported apart from counterfactual coupling: "established" only where the scenario's
+  closed-form oracle (E7) passed for every world, "assumed" otherwise.
+- An analytical agentless reference (`tests/reference/exposure_reference.py`, declarative, a test
+  scenario): closed form, identical baselines across conditions, a no-effect control, stratified
+  comparisons, a missing paired world, a dataset without decisions; live in CI (`ci-agentless`).
+- `planspiel.checks` skips the malformed-action probe for worlds without decisions.
+
+Fixed:
+
+- **E6 failed on long runs with Gleitzeit 0.5.7** ("history (graph) not verified - no detail"):
+  0.5.7 re-reads every record when it verifies a history - about 10 s for a 180-version run - and
+  several at once exceeded the client's 30 s request timeout. Verification now has its own request
+  timeout (300 s), a read error is asked again until the evidence deadline (`evidence_timeout_s`),
+  and a run still unreadable then is reported with its error - never taken for verified.
+
+- **Changed behaviour:** a comparison outside or below the tested conditions (e.g. fewer than 30 seeds for
+  a binary outcome, fewer than 10 for any) no longer shows an interval by default.
+
+## 0.4.1 - 2026-12-11 (released as part of 0.5.0)
+
+Verification, after an independent audit:
+
+- **E6 now requires the evidence, not only the graph.** Gleitzeit's history endpoint answers two things -
+  the history's graph and the run's records against their seals - and Planspiel used to keep only the
+  first: a run whose sealed records were changed while its history stayed intact still passed E6. Now a
+  run is verified only when both are; E6 says which failed and why (graph, evidence mismatch with the
+  changed tasks, pending, unavailable). Works with Gleitzeit 0.5.6, which already returns the evidence.
+- Runs not sealed yet are polled together within a bound (`evidence_timeout_s`, default 150 s) and
+  reported pending if still unsealed - never verified. E3 compares the graph only.
+- The dataset export's source check uses the same verification and fails closed on any run not verified;
+  `--deep` asks for the deep check (every value and file re-hashed) and fails rather than checking shallow
+  when the client cannot. The manifest records the depth. Older manifests (a bare True/False) still read.
+- A live test in CI changes a sealed task record behind an intact graph - E6 must reject it.
+- docs/validation: what E6 verifies, and what an unsigned seal does not prove; the closed-form oracles
+  described as independent of the queue and the pool, not of all code.
+
+Action-level interventions - one decision replaced while the policy continues, do(A_k+1 = a):
+
+- The agent spec `A!k=<action as JSON>` (all deciders due at decision k+1) or `A!k|<decider>=<action>`;
+  A decides everywhere else. Gleitzeit reuses decisions 1..k unchanged (their inputs are the same).
+  A model agent or a switch as A is refused before anything runs.
+- `interventions:` in an experiment (`of_agents`, `depths`, `actions`, `decider: all | first`): each
+  becomes a replay branch and a fresh full run, checked like policy switches (E2, E3) and by the
+  scenario's oracle (E7); actions are checked against the role's form. The summary reports per action
+  and unit (all deciders due, or one - different interventions, kept apart) how many worlds were
+  eligible, rejected by the scenario in that state (with its reasons) and applied, and over the
+  applied worlds the subjects whose outcome changed and the mean difference - descriptive, no
+  interval yet.
+- causal_reference's closed form covers interventions: replacing patient k+1's decision changes exactly
+  that patient's outcome, by Y(a) - Y(policy). CI runs `ci-interventions`.
+- Intervention effects are reported per world configuration as well, and the report says that an
+  effect over applied worlds is conditional on application. Failed worlds (original or branch
+  incomplete) are counted, not dropped; the outcome difference is reported for the recipients, their
+  peers (interference) and the whole system.
+- The closed-form oracles resolve an intervention for the decider of each moment: one naming another
+  decider no longer applies to whoever decides then.
+
+A second analytical reference, with interference - `causal_reference_shared`
+([specification](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/causal-reference-shared-spec.md)):
+
+- Patients in pairs share one treatment slot (planspiel.resources): T_first = A_first,
+  T_second = A_second (1 - T_first). Replacing the first patient's decision changes two outcomes - the
+  direct effect on the recipient and the spillover on the other patient, both in closed form (e.g.
+  -0.10 direct, +0.20 spillover: the intervention helps its recipient and harms the pair). Two slots
+  (`slots: 2`) is the negative control: no interference.
+- Its oracle (E7) checks every original, branch and full rerun from the keyed X and U and the agent
+  spec, without the queue or the pool. Tests: exact potential outcomes, exact direct / spillover /
+  total effects, identical disturbances across counterfactuals, allocation by the analytical rule,
+  replay = fresh run, a no-op intervention, no interference between pairs. CI runs `ci-interference`.
 
 - `docs/README.md`: an index of the documentation.
 - README: the quickstart model laid out for reading, and the same world written procedurally in a

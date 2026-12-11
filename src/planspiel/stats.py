@@ -383,9 +383,32 @@ def denominators(rows: List[Dict], engine, agent: str, reference: str) -> Dict:
             "unmatched_subjects": unmatched}
 
 
+OUTCOME_KIND = {"flag": "binary", "truth": "binary", "count": "count"}     # everything else: continuous
+
+
+def tested_state(kind: str, seeds: int, clusters: str, estimand: str, rare: bool, comparison: str,
+                 missing: bool) -> Dict:
+    """The analysis's state against the empirically tested operating conditions
+    (planspiel.conditions, from the archived ADEMP results): the interval method the
+    tests recommend for this outcome kind and whether these conditions were tested -
+    within / inadequate / outside, with the reason. Fixed rules - never a method chosen
+    from the results."""
+    from . import conditions
+    outcome = OUTCOME_KIND.get(kind, "continuous")
+    method = "percentile" if outcome == "binary" else "t"       # cluster t primary for continuous / count (2B, 2C)
+    query = dict(comparison=comparison, outcome=outcome, rare=bool(rare), clusters=clusters, estimand=estimand)
+    if comparison == "family":
+        query.update(method="percentile-bonferroni", missing=bool(missing))
+    else:
+        query["method"] = method
+    state = conditions.lookup(conditions.load_table(), seeds, **query)
+    return {**state, "method": method, "outcome": outcome, "conditions": query}
+
+
 def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, alpha: float = 0.05,
            minimal_difference: Optional[float] = None, power: float = 0.8,
-           estimand: str = "patient_weighted", reps: int = BOOTSTRAP) -> Dict:
+           estimand: str = "patient_weighted", reps: int = BOOTSTRAP, rare: bool = False,
+           comparison: str = "agents", exploratory_intervals: bool = False) -> Dict:
     m = engine.METRICS[metric]
     got = pairs(rows, engine, agent, reference, metric)
     both = {k: v for k, v in got.items() if v[0] is not None and v[1] is not None}
@@ -418,17 +441,39 @@ def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, al
     if not 0 < alpha < 1:
         raise ValueError(f"alpha {alpha} - between 0 and 1")
     dist = bootstrap_distribution(diffs, estimand, reps)
-    ci = None if dist is None else [quantile(dist, alpha / 2), quantile(dist, 1 - alpha / 2)]
+    percentile_ci = None if dist is None else [quantile(dist, alpha / 2), quantile(dist, 1 - alpha / 2)]
+    sizes = {n for _, n in diffs}
+    missing = bool(out["only_agent"] or out["only_reference"] or out["neither"] or out["incomplete_worlds"])
+    tested = tested_state(m["kind"], len(diffs), "equal" if len(sizes) == 1 else "unequal", estimand, rare,
+                          comparison, missing)
+    if tested["method"] == "t":                                    # continuous / count: the cluster t primary,
+        t = t_interval(diffs, estimand, alpha)                     # the percentile a sensitivity analysis
+        ci = list(t[0]) if t else None
+        out["sensitivity_ci"] = percentile_ci
+        out["inference"] = {**out["inference"], "method": "cluster t over seeds (Student t, S - 1 df)",
+                            "sensitivity": "percentile bootstrap over seeds"}
+    else:
+        ci = percentile_ci
     degenerate = dist is not None and dist[0] == dist[-1]          # every resample equal
     zero_width = bool(ci) and ci[0] == ci[1]                       # equal bounds - resamples may still differ
     few = len(diffs) < FEW_SEEDS
+    # the three reporting states: within tested conditions - the interval; known inadequate - the
+    # estimate only; outside - the estimate, an exploratory interval only if asked for
+    out["tested"] = tested
+    if tested["state"] == "within":
+        reported = ci
+    elif tested["state"] == "outside" and exploratory_intervals:
+        reported, out["exploratory"] = ci, True
+    else:
+        reported = None
     better_side = None
     if diff and m.get("better"):
         better_side = agent if (diff < 0) == (m["better"] == "lower") else reference
     # an inferential conclusion needs an interval that excludes 0, is not of zero width, and
     # enough seeds; otherwise only the descriptive direction is reported
-    favours = better_side if (ci and not zero_width and not few and (ci[0] > 0 or ci[1] < 0)) else None
-    out.update(difference=diff, ci=ci, favours=favours, direction=better_side, seeds=len(diffs), few_seeds=few,
+    favours = better_side if (reported and tested["state"] == "within" and not zero_width and not few
+                              and (ci[0] > 0 or ci[1] < 0)) else None
+    out.update(difference=diff, ci=reported, interval_computed=ci, favours=favours, direction=better_side, seeds=len(diffs), few_seeds=few,
                degenerate=degenerate, zero_width=zero_width,
                agent_mean=estimate(clusters_of({s: [a for a, _ in v] for s, v in by_seed.items()}), estimand),
                reference_mean=estimate(clusters_of({s: [b for _, b in v] for s, v in by_seed.items()}), estimand))
@@ -437,40 +482,28 @@ def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, al
     return out
 
 
-VALIDATED = ("validated (docs/validation, ADEMP 9454736): paired, seed-clustered, binary (flag) outcomes; "
-             "percentile bootstrap adequate in every tested setting at 100 seeds, in 11 of 16 at 30")
+VALIDATED = ("empirically tested operating conditions: docs/validation/conditions.md (derived from the archived "
+             "ADEMP runs) - each comparison below says whether it lies within them")
 
 
 def operating_conditions(rows: List[Dict], engine, primary: Optional[str], agents: List[str],
-                         estimand: str = "patient_weighted") -> List[str]:
-    """Where this analysis lies outside what the statistics benchmark validated -
-    warnings, not errors; the numbers are the benchmark's."""
+                         estimand: str = "patient_weighted", rare: Optional[List[str]] = None) -> List[str]:
+    """General notes on the analysis's conditions (each comparison carries its own state):
+    fewer than 30 seeds, missing outcomes and the missingness mechanisms ADEMP 2A found
+    outside, the declared rare outcomes."""
+    from . import conditions
     ok = [r for r in rows if r["method"] == "original" and r["ok"] and r["agent"] in agents]
     seeds = {r["config"]["seed"] for r in ok}
     out = []
     if len(seeds) < 30:
-        out.append(f"{len(seeds)} seeds - below the validated range (30+); at 10 seeds coverage fell well below "
-                   "nominal in many settings")
-    if not primary:
-        return out
-    m = engine.METRICS[primary]
-    if m["kind"] != "flag":
-        out.append(f"the primary measure is a {m['kind']} - the benchmark validated binary (flag) outcomes only")
-        return out
-    values = []
-    for r in ok:
-        final = r["steps"][-1]["state"] if r["steps"] else r["start"]
-        values += [v for v in (engine.outcome(final, pid).get(primary) for pid in subjects(engine, final))
-                   if v is not None]
-    rate = sum(values) / len(values) if values else None
-    if rate is not None and (rate < 0.05 or rate > 0.95) and len(seeds) < 100:
-        out.append(f"rare outcome ({rate:.1%} overall) with {len(seeds)} seeds - rare mixed effects covered 0.87-0.89 "
-                   "at 30 seeds; plan 100")
-    sizes = {len(subjects(engine, r["steps"][-1]["state"] if r["steps"] else r["start"])) for r in ok}
-    if len(sizes) > 1 and len(seeds) < 100:
-        out.append(f"worlds of unequal size ({min(sizes)}-{max(sizes)} subjects) with {len(seeds)} seeds - "
-                   f"{'seed-weighted' if estimand == 'seed_weighted' else 'patient-weighted'} coverage was 0.920-0.928 "
-                   "at 30 seeds; plan 100")
+        out.append(f"{len(seeds)} seeds - no comparison was found adequate below 30 seeds in the tests")
+    lost = [r for r in rows if r["method"] == "original" and r["agent"] in agents and not r["ok"]]
+    if lost:
+        m = conditions.load_table()["missingness"]
+        out.append(f"{len(lost)} worlds incomplete - complete-case analysis; outcome-dependent loss "
+                   f"({', '.join(m['outside'])}) lies outside the tested conditions: read the bounds first")
+    if rare:
+        out.append(f"declared rare: {', '.join(rare)} - compared under the rare-outcome conditions")
     return out
 
 
@@ -491,17 +524,21 @@ def compare(rows: List[Dict], engine, analysis: Optional[Dict], agents: List[str
     family = analysis.get("primary_contrasts") or others
     method = analysis.get("multiplicity", "bonferroni")
     alpha_primary = alpha / len(family) if method == "bonferroni" and len(family) > 1 else alpha
+    rare = list(analysis.get("rare") or [])
+    explore = bool(analysis.get("exploratory_intervals"))
     out = {"reference": reference, "alpha": alpha, "estimand": estimand,
            "multiplicity": {"family": list(family), "method": method if len(family) > 1 else "none (one contrast)",
                             "alpha_per_contrast": alpha_primary},
            "primary": [], "exploratory": [], "primary_by_world": [],
-           "operating_conditions": operating_conditions(rows, engine, primary, names, estimand)}
+           "operating_conditions": operating_conditions(rows, engine, primary, names, estimand, rare)}
+    as_family = method == "bonferroni" and len(family) > 1
     for agent in others:
         for metric in metrics:
             is_primary = metric == primary and agent in family
             c = paired(rows, engine, agent, reference, metric, alpha_primary if is_primary else alpha,
                        analysis.get("minimal_difference") if is_primary else None, analysis.get("power", 0.8),
-                       estimand, reps)
+                       estimand, reps, rare=metric in rare,
+                       comparison="family" if is_primary and as_family else "agents", exploratory_intervals=explore)
             out["primary" if is_primary else "exploratory"].append(c)
         if primary:
             worlds = sorted({tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed")) for r in rows},
@@ -509,10 +546,37 @@ def compare(rows: List[Dict], engine, analysis: Optional[Dict], agents: List[str
             for w in worlds:
                 sub = [r for r in rows
                        if tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed")) == w]
-                out["primary_by_world"].append({"world": dict(w), **paired(sub, engine, agent, reference,
-                                                                           primary, alpha, None, 0.8, estimand,
-                                                                           reps)})
+                out["primary_by_world"].append({"world": dict(w), **paired(
+                    sub, engine, agent, reference, primary, alpha, None, 0.8, estimand, reps,
+                    rare=primary in rare, exploratory_intervals=explore)})
     out["exploratory"].sort(key=lambda c: not c["safety"])
+    return out
+
+
+def relabel(rows: List[Dict], axis: str) -> List[Dict]:
+    """Rows of a comparison by world axis: the axis value becomes the 'agent' (`axis=value`) and
+    leaves the configuration, so worlds pair by seed and the other axes."""
+    out = []
+    for r in rows:
+        cfg = {k: v for k, v in r["config"].items() if k != axis}
+        out.append({**r, "agent": f"{axis}={r['config'][axis]}", "config": cfg})
+    return out
+
+
+def compare_axis(rows: List[Dict], engine, analysis: Dict) -> Dict:
+    """Conditions compared instead of agents (an experiment without decisions): each value of
+    analysis.compare.axis against its reference, paired by seed - one comparison per combination
+    of the other world axes, never pooled across them."""
+    axis, reference = analysis["compare"]["axis"], analysis["compare"]["reference"]
+    labelled = relabel([r for r in rows if r["method"] == "original"], axis)
+    names = [f"{axis}={reference}"] + sorted({r["agent"] for r in labelled} - {f"{axis}={reference}"}, key=str)
+    strata = sorted({tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed")) for r in labelled}, key=str)
+    out = {"axis": axis, "reference": names[0], "strata": []}
+    for st in strata:
+        sub = [r for r in labelled if tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed")) == st]
+        res = compare(sub, engine, {**analysis, "compare": names}, names)
+        res["primary_by_world"] = []                      # the stratum is one world configuration
+        out["strata"].append({"stratum": dict(st), **res})
     return out
 
 
@@ -529,8 +593,21 @@ def lines(result: Dict, analysis: Optional[Dict]) -> List[str]:
             value, ci = "-", "-"
         else:
             value = f"{r4(c['difference']):+}{unit}"
-            ci = f"[{r4(c['ci'][0])}, {r4(c['ci'][1])}]" if c["ci"] else "(one seed)"
+            tested = c.get("tested") or {}
+            if c["ci"]:
+                ci = f"[{r4(c['ci'][0])}, {r4(c['ci'][1])}]" + (" (exploratory)" if c.get("exploratory") else "")
+            elif c.get("interval_computed") is None:
+                ci = "(one seed)"
+            else:
+                ci = "- (estimate only)"
         extra = []
+        tested = c.get("tested") or {}
+        if tested and c["difference"] is not None:
+            label = {"within": "within empirically tested conditions", "inadequate": "known inadequate here",
+                     "outside": "outside the tested conditions"}[tested["state"]]
+            extra.append(f"{label}: {tested['reason']}")
+        if c.get("sensitivity_ci"):
+            extra.append(f"sensitivity (percentile): [{r4(c['sensitivity_ci'][0])}, {r4(c['sensitivity_ci'][1])}]")
         if c.get("few_seeds") and c["difference"] is not None:
             extra.append(f"few seeds ({c['seeds']}) - weak evidence")
         if c.get("degenerate"):
@@ -568,9 +645,8 @@ def lines(result: Dict, analysis: Optional[Dict]) -> List[str]:
     out = []
     conditions = result.get("operating_conditions")
     if conditions is not None:
-        out += ["", f"Statistics {VALIDATED}."]
-        out += [f"- OUTSIDE the validated conditions: {c}" for c in conditions] or \
-               ["- this analysis lies within them."]
+        out += ["", f"Statistics - {VALIDATED}."]
+        out += [f"- {c}" for c in conditions]
     if result["primary"]:
         mult = result.get("multiplicity") or {}
         a_p = mult.get("alpha_per_contrast", alpha)

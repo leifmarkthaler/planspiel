@@ -179,6 +179,12 @@ def first_moment(state: Dict, engine) -> Dict:
         if state["pending"] and not (state["queue"] and state["queue"][0][0] == at):
             break
     state["pending"].sort()
+    if not state["pending"] and not state.get("done"):     # nobody decides: the world ran to its end here
+        ended = engine.finished(state)
+        if ended or not state["queue"]:
+            state["done"] = True
+            state["end"] = ended if isinstance(ended, str) else ("all patients discharged" if ended
+                                                                  else "no more events")
     return state
 
 

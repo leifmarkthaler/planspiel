@@ -117,6 +117,18 @@ They do not automatically account for uncertainty in the structural assumptions 
 
 The reliability of these intervals depends on the number of independent seeds, the distribution of outcomes and the statistical properties of the estimator. Rare events and small numbers of clusters require particular caution.
 
+### Reporting within empirically tested operating conditions
+
+Which interval is reported, and whether one is reported at all, follows fixed rules derived from Planspiel's own simulation studies (ADEMP 1-3), never from the results of the experiment at hand. The table of [tested operating conditions](validation/conditions.md) is generated from the archived study results. Each comparison is placed in one of three states:
+
+| State | Reported |
+|---|---|
+| Within empirically tested operating conditions | the estimate and the recommended interval |
+| Known inadequate (tested, coverage below the criterion) | the estimate only |
+| Outside the tested conditions | the estimate; an exploratory interval, marked, only on request |
+
+For binary outcomes the percentile cluster bootstrap is used. For continuous and count outcomes the cluster t interval is primary and the percentile interval is shown as a sensitivity analysis. Rare outcomes must be declared in advance; rarity is never inferred from the observed data. "Within tested conditions" is evidence from comparable settings, not a guarantee for a particular scenario: matching the number of seeds and world sizes does not make a scenario one of the tested data-generating mechanisms.
+
 ## 7. Outcome measures
 
 Planspiel scenarios define explicit outcome measures describing the consequences of agent decisions.
@@ -137,6 +149,8 @@ For time-to-event outcomes, a distinction must be made between the probability o
 More comprehensive time-to-event analysis requires explicit definitions of observation horizons, censoring and, where applicable, competing events.
 
 ## 8. Counterfactual experiments
+
+Worlds without decision-makers can be compared in the same way: the conditions of one world axis (for example an exposure level) are compared against a reference condition, paired by seed, separately for every combination of the other axes. Pairing by seed is not the same as counterfactual coupling. The same seed yields the same population and the same disturbances under every condition only where the scenario's keyed draws are aligned. Reports state coupling as established only where a closed-form oracle verified it for every world; otherwise it is reported as assumed.
 
 In addition to comparing complete policies from initialization, Planspiel supports branching from previously recorded simulation trajectories.
 

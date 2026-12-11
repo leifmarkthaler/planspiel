@@ -66,7 +66,8 @@ def decide(item, scenario="spondylodiscitis"):
     from planspiel.agents import scripted_provenance
     from planspiel.scenarios import load, resolve
     return {"actor": item["actor"],
-            "action": resolve(load(scenario), item["agent"], item["decision"], item.get("role"))(item["observation"]),
+            "action": resolve(load(scenario), item["agent"], item["decision"], item.get("role"),
+                              item.get("actor"))(item["observation"]),
             "provenance": scripted_provenance(item["agent"])}
 
 
@@ -106,7 +107,7 @@ def due(previous, role=None, agent=None):
     result, so the run records who decided, and by whom."""
     from planspiel.scenarios import effective
     n = previous["state"]["decisions"] + 1
-    return [{**item, "decision": n, **({"agent": effective(agent, n)} if agent is not None else {})}
+    return [{**item, "decision": n, **({"agent": effective(agent, n, item.get("actor"))} if agent is not None else {})}
             for item in previous["pending"] if role is None or item.get("role") == role]
 
 

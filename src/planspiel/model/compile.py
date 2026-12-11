@@ -450,7 +450,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                for k, o_ in spec["outcomes"].items()}
     return {
         "SCENARIO": SCENARIO, "MODEL": spec, "MODEL_DIGEST": model_digest, "ACTIONS": ACTIONS,
-        "ROLES": {r: {"doc": f"the {r}"} for r in roles}, "WORLD": WORLD, "METRICS": METRICS,
+        "ROLES": {r: {"doc": f"the {r}"} for r in roles}, "DECIDES": bool(roles), "WORLD": WORLD, "METRICS": METRICS,
         "HIDDEN_KEYS": tuple(hidden_keys),
         "REVEALING": {r: copy.deepcopy(spec.get("revealing", {})) for r in roles},
         "initial_state": initial_state, "handle": handle, "validate": validate, "apply": apply,

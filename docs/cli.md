@@ -71,6 +71,13 @@ A batch experiment: every world, branch and full rerun as Gleitzeit runs, the ch
 comparisons ([tutorial, batch experiments](tutorial-scenarios.md#batch-experiments)). Exits 1 when a
 check fails or was not executed.
 
+A scenario without decisions (`DECIDES = False`, or a declarative model without actions) runs without
+agents; its conditions are compared by world axis with `analysis.compare: {axis, reference}`, paired by
+seed, one comparison per combination of the other axes. Each comparison is reported within / known
+inadequate / outside the [empirically tested operating conditions](validation/conditions.md);
+`analysis.rare` declares rare outcomes, `analysis.exploratory_intervals: true` shows a marked interval
+outside them.
+
 | Option | |
 |---|---|
 | `experiment` | the experiment's YAML file |
@@ -93,6 +100,7 @@ by a Gleitzeit run, whose files they become ([tutorial, limits](tutorial-scenari
 | `--split-salt TEXT` | the hash's namespace (default `planspiel`) - keep it to extend a dataset |
 | `--truth full\|changes` | truth rows: every value after every input, action and event (default), or only what changed since the subject's last row |
 | `--format parquet\|jsonl` | Parquet (default; needs `planspiel[dataset]`) or JSON lines |
+| `--deep` | verify every source run's evidence deep - every value and file behind its digests re-hashed - not only the records' digests (needs a Gleitzeit client that offers it; otherwise the export fails rather than checking shallow) |
 
 ### `python -m planspiel.dataset download <run id>`
 
@@ -129,6 +137,33 @@ statistics. Exits 1 when a setting undercovers or a negative control is not dete
 
 The independent comparator of the causal reference: `python independent/causal_reference_simpy.py
 [--seeds N] [--replications N] [--json FILE]` (needs `simpy`; not part of the package).
+
+### `python -m planspiel.validation3`
+
+ADEMP 3 - action-level intervention effects ([ademp3.md](validation/ademp3.md)): recipient, peer and
+system effects, attempted against applied, the clustering negative control. Needs numpy (a development
+tool, not part of the package's runtime).
+
+| Option | |
+|---|---|
+| `--phase pilot\|final` | the data namespace (`pilot3`, `final3`) - pilot and final never share data |
+| `--reps N` | repetitions per setting (protocol: 500 pilot, 5,000 final) |
+| `--bootstrap N` | resamples (default 2,000) |
+| `--alpha A` | 0.05 |
+| `--workers N` | processes (default: all CPUs) |
+| `--json PATH` | the results |
+| `--markdown PATH` | the report |
+
+### `python -m planspiel.conditions`
+
+The empirically tested operating conditions, derived from the archived ADEMP results
+([conditions.md](validation/conditions.md)) - what the reports use to say whether an analysis is within
+them.
+
+| Option | |
+|---|---|
+| `--write` | write the packaged table (`tested_conditions.json`) and `docs/validation/conditions.md` |
+| `--folder PATH` | where the archived results are (default: the repository's `docs/validation`) |
 
 ## Reports - standard and educational
 

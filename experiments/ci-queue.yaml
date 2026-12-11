@@ -1,0 +1,20 @@
+# CI: the queueing reference (tests/reference/queue_mmc.py - a TEST scenario, not packaged)
+# through Gleitzeit. Its workers need tests/reference on their import path (set in the CI job
+# only). Non-interventional checkpoints every 60 s make the worlds longer than one Gleitzeit run
+# (continuations); a branch switches the staffing policy at a checkpoint, where a change is
+# refused - the queue's course stays the original's. E1-E3, E5, E6. A proof of the integration,
+# not a result (the distributional benchmark runs on the kernel directly).
+name: ci-queue
+scenario: queue_mmc
+seeds: {start: 0, stop: 2}
+worlds:
+  checkpoint_every_s: [60]
+  window_s: [5400]
+  warmup_s: [600]
+agents: [c1, c2]
+branching:
+  of_agents: [c2]
+  depths: [0.5]
+  alternatives: [c1]
+concurrency: 8
+max_moments: 90

@@ -39,7 +39,9 @@ jobs:
           done
           python -m planspiel.checks ckd_outpatient --temporal --world '{}' --world '{"patients": 3, "months": 24}'
           python -m planspiel.checks causal_reference --temporal --world '{}' --world '{"patients": 3}'
+          python -m planspiel.checks causal_reference_shared --temporal --world '{}' --world '{"slots": 2}'
           python -m planspiel.checks declarative_reference --temporal --strict --world '{}' --world '{"patients": 3}'
+          PYTHONPATH=tests/reference python -m planspiel.checks exposure_reference --temporal --world '{}' --world '{"intervention": "low_exposure"}'
 
   live:
     runs-on: ubuntu-latest
@@ -57,6 +59,8 @@ jobs:
           python-version: "3.12"
       - name: Install (editable - the engine identity records this commit)
         run: python -m pip install -e ".[test]"
+      - name: Test scenarios importable by the workers (tests/reference - not packaged; this job only)
+        run: echo "$PWD/tests/reference" > "$(python -c 'import site; print(site.getsitepackages()[0])')/planspiel-test-scenarios.pth"
       - name: Start gleitzeit serve
         run: |
           gleitzeit serve > "$RUNNER_TEMP/serve.log" 2>&1 &
@@ -67,7 +71,7 @@ jobs:
           curl -sfL -o /dev/null http://localhost:8000/health || { cat "$RUNNER_TEMP/serve.log"; exit 1; }
       - name: Batch experiments (both scenarios)
         run: |
-          for e in ci-smoke ci-cauda ci-triage ci-declarative; do
+          for e in ci-smoke ci-cauda ci-triage ci-declarative ci-interventions ci-interference ci-queue ci-agentless; do
             python -m planspiel.experiment "experiments/$e.yaml" --out "$RUNNER_TEMP/$e"
           done
       - name: A dataset from real runs - exported, downloaded, checked; a corrupted source refused
@@ -78,6 +82,7 @@ jobs:
           run=$(python -c "import json,sys; print(json.load(open(sys.argv[1]))['run'])" "$RUNNER_TEMP/export.json")
           python -m planspiel.dataset download "$run" --to "$RUNNER_TEMP/data"
           python tests/live/check_dataset.py "$RUNNER_TEMP/data"
+          python tests/live/check_evidence.py      # E6 rejects a sealed record changed behind an intact graph
           cp -r "$RUNNER_TEMP/ci-dataset" "$RUNNER_TEMP/corrupt"
           python - "$RUNNER_TEMP/corrupt/runs.jsonl" <<'PY'
           import json, sys

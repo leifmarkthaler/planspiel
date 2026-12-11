@@ -28,13 +28,14 @@ def rows():
 
 def test_an_agent_against_itself_differs_by_nothing(rows):
     c = stats.paired(rows, engine, "mri_now", "mri_now", "neuro_grade")
-    assert c["difference"] == 0 and c["ci"] == [0, 0] and c["favours"] is None
+    assert c["difference"] == 0 and c["interval_computed"] == [0, 0] and c["favours"] is None
+    assert c["tested"]["state"] == "outside" and c["ci"] is None       # 8 seeds: fewer than ever tested
     assert c["n"] == c["patients"] == 8 * 3                 # the same patients, paired
 
 
 def test_the_difference_and_who_it_favours(rows):
     c = stats.paired(rows, engine, "no_mri", "mri_now", "neuro_grade")
-    assert c["difference"] > 0 and c["ci"][0] > 0          # no MRI: worse grades
+    assert c["difference"] > 0 and c["interval_computed"][0] > 0      # no MRI: worse grades
     # 8 seeds: below FEW_SEEDS - the direction is reported, no inferential "favours"
     assert c["direction"] == "mri_now" and c["favours"] is None and c["few_seeds"]
     more = _rows(["mri_now", "no_mri"], seeds=range(12))
@@ -52,7 +53,7 @@ def test_the_bootstrap_resamples_seeds_and_is_reproducible(rows):
     a = stats.paired(rows, engine, "no_mri", "mri_now", "decisions")
     b = stats.paired(rows, engine, "no_mri", "mri_now", "decisions")
     assert a == b and a["seeds"] == 8
-    assert a["ci"][0] <= a["difference"] <= a["ci"][1]
+    assert a["interval_computed"][0] <= a["difference"] <= a["interval_computed"][1]
 
 
 def test_seeds_needed():
@@ -439,10 +440,10 @@ def test_a_primary_family_is_validated(bad):
 def test_zero_width_is_not_called_degenerate():
     """400 seeds, one of them with a difference: at alpha 0.9 the 45 % and 55 %
     quantiles coincide (zero width), but the resamples differ (not degenerate)."""
-    e = fake_engine()
-    a = {s: {"p1": {"y": 1.0 if s == 0 else 0.0}} for s in range(400)}
-    b = {s: {"p1": {"y": 0.0}} for s in range(400)}
-    c = stats.paired(fake_rows({"A": a, "B": b}), e, "A", "B", "y", alpha=0.9)
+    e = flag_engine()                       # binary: the percentile interval (zero width is its property)
+    a = {s: {"p1": {"f": 1.0 if s == 0 else 0.0}} for s in range(400)}
+    b = {s: {"p1": {"f": 0.0}} for s in range(400)}
+    c = stats.paired(fake_rows({"A": a, "B": b}), e, "A", "B", "f", alpha=0.9)
     assert c["zero_width"] and not c["degenerate"] and c["favours"] is None
     text = "\n".join(stats.lines({"primary": [], "exploratory": [c], "primary_by_world": [], "reference": "B",
                                   "alpha": 0.9}, None))
@@ -455,23 +456,29 @@ def test_reports_say_when_an_analysis_is_outside_the_validated_conditions():
     e = flag_engine()
     few = fake_rows({"A": {s: {"p1": {"f": 1.0}} for s in range(12)}, "B": {s: {"p1": {"f": 0.0}} for s in range(12)}})
     w = stats.operating_conditions(few, e, "f", ["A", "B"])
-    assert any("12 seeds - below the validated range" in x for x in w)
+    assert any("12 seeds - no comparison was found adequate below 30" in x for x in w)
+    # rarity is declared, never read off the outcomes; unequal sizes are the comparison's own condition
     rare = fake_rows({n: {s: {f"p{i}": {"f": 1.0 if (n == "A" and s == 0 and i == 0) else 0.0}
                               for i in range(1 + s % 3)} for s in range(40)} for n in ("A", "B")})
-    w = stats.operating_conditions(rare, e, "f", ["A", "B"])
-    assert any("rare outcome" in x for x in w) and any("unequal size (1-3 subjects)" in x for x in w)
-    assert not any("seeds - below" in x for x in w)
-    e2 = fake_engine()
-    assert any("a grade" in x for x in stats.operating_conditions(sizes_1_and_9(), e2, "y", ["A", "B"]))
+    assert stats.operating_conditions(rare, e, "f", ["A", "B"]) == []
+    assert any("declared rare: f" in x for x in stats.operating_conditions(rare, e, "f", ["A", "B"], rare=["f"]))
+    c = stats.paired(rare, e, "A", "B", "f", rare=True)
+    # rare with unequal worlds was never tested together: outside - the estimate, no interval by default
+    assert c["tested"]["conditions"]["clusters"] == "unequal" and c["tested"]["state"] == "outside"
+    assert c["ci"] is None and c["interval_computed"] is not None
+    assert stats.paired(rare, e, "A", "B", "f", rare=True, exploratory_intervals=True)["exploratory"]
+    shown = stats.paired(sizes_1_and_9(), fake_engine(), "A", "B", "y", exploratory_intervals=True)
+    assert shown["tested"]["state"] in ("outside", "inadequate")
     res = stats.compare(few, e, {"primary": "f", "compare": ["A", "B"]}, ["A", "B"])
     text = "\n".join(stats.lines(res, {"primary": "f", "_digest": "x"}))
-    assert "OUTSIDE the validated conditions: 12 seeds" in text and "validated (docs/validation" in text
+    assert "known inadequate here" in text and "- (estimate only)" in text and "conditions.md" in text
 
 
 def test_within_the_validated_conditions():
     e = flag_engine()
     ok = fake_rows({n: {s: {"p1": {"f": float((s + (n == "A")) % 2)}} for s in range(40)} for n in ("A", "B")})
     assert stats.operating_conditions(ok, e, "f", ["A", "B"]) == []
-    text = "\n".join(stats.lines(stats.compare(ok, e, {"primary": "f", "compare": ["A", "B"]}, ["A", "B"]),
-                                 {"primary": "f", "_digest": "x"}))
-    assert "this analysis lies within them" in text
+    res = stats.compare(ok, e, {"primary": "f", "compare": ["A", "B"]}, ["A", "B"])
+    assert res["primary"][0]["tested"]["state"] == "within" and res["primary"][0]["ci"]
+    text = "\n".join(stats.lines(res, {"primary": "f", "_digest": "x"}))
+    assert "within empirically tested conditions" in text

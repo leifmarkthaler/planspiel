@@ -19,8 +19,33 @@ An experiment (YAML, checked by the pydantic model `Experiment` below):
       of_agents: [mri_now]
       depths: [0.2, 0.5, 0.8]            # fraction of the original's decision moments
       alternatives: [no_mri]             # the original's own policy is added (convergence)
+    interventions:                       # optional: action-level - one decision replaced, the policy
+      of_agents: [mri_now]               # continuing (agent "A!k=<action>", do(A_k+1 = a))
+      depths: [0.5]
+      actions: [{action: "order_mri"}]   # each checked against the role's action form
+      decider: all                       # all deciders due at k+1, or the first only
+    analysis:                            # optional, fixed before the run (stats.py)
+      primary: neuro_grade
+      compare: [mri_now, no_mri]         # reference first - or {axis, reference} without agents
+      rare: [death]                      # declared rare in advance (never read off the results)
+      exploratory_intervals: false       # outside the tested conditions: no interval unless true
     concurrency: 8                       # Gleitzeit runs at once
     max_moments: 90                      # decision moments per run (see workflow.MAX_MOMENTS)
+
+A scenario in which nobody decides (DECIDES = False - a declarative model
+without actions) runs without agents: no agents, branching or interventions;
+its conditions are compared by world axis, paired by seed, one comparison per
+combination of the other axes (never pooled):
+
+    analysis:
+      primary: revision
+      compare: {axis: intervention, reference: none}
+
+Such a world runs as ONE Gleitzeit task from its start to its end - no
+checkpoints in between: a long world is one long task, lost whole if its worker
+is interrupted, and its intermediate states are not recorded by Gleitzeit
+(playback from the start state reproduces them). Keep such worlds short or
+split them into a decision-free scenario with checkpoint events if that matters.
 
 Every world runs as Gleitzeit runs (one per world, continued if its loop
 reaches max_moments). The experiments:
@@ -134,11 +159,42 @@ class Branching(BaseModel):
         return self
 
 
+class Interventions(BaseModel):
+    """Action-level interventions (0.4.1): in an original world of `of_agents`,
+    after decision k (from `depths`) the next decision is replaced by each of
+    `actions` - do(A_k+1 = a) - and the agent's policy continues. Each is a
+    Gleitzeit replay of the original with decisions 1..k reused, and a fresh
+    full run of the same spec, checked like branches (E2, E3)."""
+    of_agents: List[str] = Field(min_length=1)
+    depths: List[float] = Field(default=[0.5], min_length=1)
+    actions: List[Dict[str, Any]] = Field(min_length=1)
+    decider: Literal["all", "first"] = "all"      # every decider due at k+1, or the first one only
+
+    @field_validator("depths")
+    @classmethod
+    def _fractions(cls, v):
+        if not all(0 < d < 1 for d in v):
+            raise ValueError("depths are fractions between 0 and 1")
+        _unique("depths", v)
+        return v
+
+
+class CompareAxis(BaseModel):
+    """Conditions compared instead of agents: the values of one world axis against
+    `reference`, paired by seed, one comparison per combination of the other axes."""
+    axis: str
+    reference: Any
+
+
+NO_AGENT = "none"           # the agent label of worlds in which nobody decides
+
+
 class Analysis(BaseModel):
     """Fixed before the run (stats.py): the primary outcome, the reference
-    agent (first of `compare`), the minimal difference that matters."""
+    agent (first of `compare`) - or the compared world axis - the minimal
+    difference that matters."""
     primary: str
-    compare: List[str] = []                    # reference first; default: the experiment's agents
+    compare: Union[List[str], CompareAxis] = []   # agents (reference first; default: all), or {axis, reference}
     minimal_difference: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False)
     alpha: float = Field(default=0.05, gt=0, lt=1)
     power: float = Field(default=0.8, gt=0, lt=1)
@@ -146,6 +202,9 @@ class Analysis(BaseModel):
     primary_contrasts: List[str] = []          # agents compared with the reference as primary (default: all)
     multiplicity: Literal["bonferroni", "none"] = "bonferroni"   # for a primary family of more than one
     bootstrap: int = Field(default=2000, ge=200)   # resamples (e.g. 2,000 exploratory, 10,000 final)
+    rare: List[str] = []                       # measures DECLARED rare in advance (rare-outcome conditions) -
+                                               # never classified from the observed outcomes
+    exploratory_intervals: bool = False        # outside the tested conditions: show the interval, marked
 
 
 class Experiment(BaseModel):
@@ -154,9 +213,11 @@ class Experiment(BaseModel):
     seeds: Union[SeedRange, List[int]]
     worlds: Dict[str, List[Any]] = {}          # the scenario's WORLD axes -> values
     role: Optional[str] = None                 # the role whose agents are compared (default: the only one)
-    agents: List[str] = Field(min_length=1)    # that role's agents - the experiment's alternatives
+    agents: List[str] = []                     # that role's agents - the experiment's alternatives; none: a
+                                               # scenario without decisions (DECIDES = False), compared by world axis
     cast: Dict[str, str] = {}                  # the other deciding roles: one fixed agent each
     branching: Optional[Branching] = None
+    interventions: Optional[Interventions] = None
     concurrency: int = Field(default=8, ge=1)
     max_moments: int = Field(default=90, ge=1)
     # what one Gleitzeit run holds: 100 loop iterations, 200 graph commits (two per moment) by default -
@@ -165,6 +226,7 @@ class Experiment(BaseModel):
     max_runs: int = Field(default=20, ge=1)    # Gleitzeit runs per world (an original and its continuations)
     options: Optional[Dict] = None             # a model agent's sampling settings
     analysis: Optional[Analysis] = None
+    evidence_timeout_s: float = Field(default=150.0, ge=0)   # E6: how long to wait for runs to be sealed
 
     @field_validator("seeds")
     @classmethod
@@ -195,7 +257,30 @@ class Experiment(BaseModel):
             outside = [v for v in values if (lo is not None and v < lo) or (hi is not None and v > hi)]
             if outside:
                 raise ValueError(f"world axis {axis!r}: {outside} outside [{lo}, {hi}]")
-        if self.analysis:
+        need = deciding(engine)
+        if not need:                                    # nobody decides: no agents, no branches
+            if self.agents or self.cast or self.branching or self.interventions:
+                raise ValueError(f"scenario {self.scenario!r} has no decisions - no agents, cast, branching or "
+                                 "interventions; compare conditions with analysis.compare: {axis, reference}")
+            if self.analysis and not isinstance(self.analysis.compare, CompareAxis):
+                raise ValueError("without agents, analysis.compare names a world axis: {axis, reference}")
+        elif not self.agents:
+            raise ValueError(f"agents: at least one - {need} decide in {self.scenario!r}")
+        if self.analysis and isinstance(self.analysis.compare, CompareAxis):
+            a = self.analysis
+            m = engine.METRICS.get(a.primary)
+            if m is None or m["kind"] not in COMPARED:
+                raise ValueError(f"primary {a.primary!r}: one of {sorted(k for k, x in engine.METRICS.items() if x['kind'] in COMPARED)}")
+            ax = a.compare.axis
+            if ax not in engine.WORLD:
+                raise ValueError(f"analysis.compare.axis {ax!r} - scenario {self.scenario!r} has {sorted(engine.WORLD)}")
+            values = self.worlds.get(ax, [engine.WORLD[ax]["default"]])
+            if a.compare.reference not in values or len(values) < 2:
+                raise ValueError(f"analysis.compare: the reference {a.compare.reference!r} and at least one other "
+                                 f"value of {ax!r} among the experiment's {values}")
+            if len(self.agents) > 1:
+                raise ValueError("analysis.compare by world axis: at most one agent")
+        elif self.analysis:
             a = self.analysis
             m = engine.METRICS.get(a.primary)
             if m is None or m["kind"] not in COMPARED:
@@ -208,7 +293,8 @@ class Experiment(BaseModel):
             if a.multiplicity == "none" and len(a.primary_contrasts or others) > 1:
                 raise ValueError("analysis.multiplicity none needs one primary contrast - name it in "
                                  "primary_contrasts, or keep bonferroni for the family")
-        need = deciding(engine)
+        if not need:
+            return self._world_checks(engine)
         if self.role is None:
             if len(need) > 1:
                 raise ValueError(f"name the compared role - {need} decide in {self.scenario!r}")
@@ -228,7 +314,7 @@ class Experiment(BaseModel):
         _unique("agents", self.agents)
         for axis, values in self.worlds.items():
             _unique(f"world axis {axis!r}", values)
-        if self.analysis:
+        if self.analysis and not isinstance(self.analysis.compare, CompareAxis):
             _unique("analysis.compare", self.analysis.compare)
         check(self.role, self.agents + (self.branching.alternatives if self.branching else []))
         for role, agent in self.cast.items():
@@ -247,6 +333,24 @@ class Experiment(BaseModel):
                     problem = switch_problem(f"{a}>{alt}@1")
                     if problem:
                         raise ValueError(f"branching: {problem}")
+        iv = self.interventions
+        if iv:
+            others = [a for a in iv.of_agents if a not in self.agents]
+            if others:
+                raise ValueError(f"interventions.of_agents {others}: not among the experiment's agents {self.agents}")
+            form = (getattr(engine, "ACTIONS", None) or {}).get(self.role)
+            for a in iv.of_agents:
+                for action in iv.actions:
+                    problem = switch_problem(f"{a}!1={json.dumps(action)}")
+                    if problem:
+                        raise ValueError(f"interventions: {problem}")
+                    unknown = sorted(set(action) - set(form)) if form else []
+                    if unknown:
+                        raise ValueError(f"interventions.actions {action}: fields {unknown} - the form of "
+                                         f"{self.role!r} has {sorted(form)}")
+        return self._world_checks(engine)
+
+    def _world_checks(self, engine):
         if self.max_moments > self.gleitzeit_max_moments:
             raise ValueError(f"max_moments {self.max_moments}: a Gleitzeit run holds {self.gleitzeit_max_moments} decision "
                              "moments with the server's default limits - a world longer than that continues in further "
@@ -255,9 +359,18 @@ class Experiment(BaseModel):
         configs = self.world_configs()
         if not configs:
             raise ValueError("no world: every combination of the world axes is redundant for the scenario")
-        ids = [world_id(c, a, engine.WORLD) for c in configs for a in self.agents]
+        for axis, values in self.worlds.items():
+            _unique(f"world axis {axis!r}", values)
+        ids = [world_id(c, a, engine.WORLD) for c in configs for a in self.agents_or_none()]
         _unique("world ids (two worlds would share one name - an axis value or agent name collides)", ids)
         return self
+
+    def agents_or_none(self) -> List[str]:
+        """The agents worlds run with - NO_AGENT for a scenario without decisions."""
+        return self.agents or [NO_AGENT]
+
+    def axis_mode(self) -> bool:
+        return bool(self.analysis) and isinstance(self.analysis.compare, CompareAxis)
 
     def cast_of(self, agent: str):
         """What a world runs with: the agent alone (one deciding role), or the
@@ -379,13 +492,14 @@ class Runner:
         row["advance_tasks"] = {n: t.get("task_id") for n, t in runs[0].tasks.items() if n.startswith("advance#")}
         return row
 
-    async def branch(self, original: Dict, k: int, alt: str) -> Dict:
+    async def branch(self, original: Dict, k: int, alt: str, spec: Optional[str] = None) -> Dict:
         """The counterfactual "original's agent up to k, then `alt`" as a Gleitzeit
         replay of the original's first run with that agent: decisions 1..k are
-        reused (same input), from k+1 on it decides anew."""
+        reused (same input), from k+1 on it decides anew. `spec`: another
+        counterfactual of the same shape - an intervention "A!k=<action>"."""
         from .branch import reused, reused_calls
         e, cfg = self.exp, original["config"]
-        spec = f"{original['agent']}>{alt}@{k}"
+        spec = spec or f"{original['agent']}>{alt}@{k}"
         definition = self.encounter.to_dict(cfg["seed"], e.cast_of(spec), None, None, None, e.options,
                                             e.max_moments, e.scenario, world_of(cfg))
         async with self.gate:
@@ -402,12 +516,12 @@ class Runner:
         rec["executed_agent_calls"] = rec["agent_calls"] - reused_calls(run)
         return rec
 
-    async def full_rerun(self, original: Dict, k: int, alt: str) -> Dict:
+    async def full_rerun(self, original: Dict, k: int, alt: str, spec: Optional[str] = None) -> Dict:
         """The same counterfactual from the start: the original's policy up to k,
-        then `alt` - continued past the run's loop limit like the original and
-        the branch, so it is compared as a whole world."""
+        then `alt` (or `spec`) - continued past the run's loop limit like the
+        original and the branch, so it is compared as a whole world."""
         e, cfg = self.exp, original["config"]
-        spec = f"{original['agent']}>{alt}@{k}"
+        spec = spec or f"{original['agent']}>{alt}@{k}"
         run, wall = await self._submit(self.encounter, cfg["seed"], e.cast_of(spec), None, None, None, e.options,
                                        e.max_moments, e.scenario, world_of(cfg))
         start = (run.results.get("admit") or {}).get("state")
@@ -641,11 +755,47 @@ def branch_jobs(originals: List[Dict], b: Optional["Branching"]) -> List[Dict]:
     return jobs
 
 
+def intervention_jobs(originals: List[Dict], iv: Optional["Interventions"]) -> List[Dict]:
+    """The interventions to run: per complete original of `of_agents`, per k a
+    depth lands on (as for branches - within the first run, and decision k+1
+    must exist), per action. {"original", "k", "alt" (a label), "spec",
+    "action", "depths"}; with decider "first" the spec names the first decider
+    of decision k+1 in the original (the branch shares decisions 1..k, so the
+    same deciders are due)."""
+    jobs = []
+    if not iv:
+        return jobs
+    for o in originals:
+        if o["agent"] not in iv.of_agents or not o["ok"]:
+            continue
+        n = o["moments"]
+        top = min(n - 1, o.get("first_run_moments", n))
+        if top < 1:
+            continue
+        ks: Dict[int, List[float]] = {}
+        for d in iv.depths:
+            ks.setdefault(max(1, min(top, round(d * n))), []).append(d)
+        for k, depths in sorted(ks.items()):
+            decider = None
+            if iv.decider == "first":
+                decided = o["steps"][k]["record"]["decided"] if len(o["steps"]) > k else []
+                if not decided:
+                    continue
+                decider = decided[0]
+            for i, action in enumerate(iv.actions):
+                spec = f"{o['agent']}!{k}" + (f"|{decider}" if decider else "") + "=" + \
+                    json.dumps(action, sort_keys=True, separators=(",", ":"))
+                jobs.append({"original": o, "k": k, "alt": f"do{i + 1}", "spec": spec, "action": action,
+                             "decider": decider, "depths": depths, "intervention": True})
+    return jobs
+
+
 def deterministic(agent) -> bool:
     """Every agent of the spec (or cast) is a scripted policy - a fresh run
     must then repeat the world exactly. A model agent (ollama:...) is not
     assumed deterministic, whatever its settings."""
     specs = list(agent.values()) if isinstance(agent, dict) else [agent]
+    specs = [s.split("!", 1)[0] for s in specs]            # an intervention: its policy decides the rest
     return not any(part.startswith("ollama:") for spec in specs
                    for part in [spec.split(">", 1)[0]] + ([spec.split(">", 1)[1].rpartition("@")[0]]
                                                           if ">" in spec else []))
@@ -689,11 +839,13 @@ def evaluate(rows: List[Dict], pairs: List[Dict], engine: ModuleType, branching:
                 check("E2 replay branch = fresh full run (same final state; deterministic agents)",
                       [compared(p, lambda p: None if p["branch"]["final_hash"] == p["full"]["final_hash"] else
                                 f"{p['branch']['id']}: the replay and a fresh run differ") for p in exact]),
-                check("E2 same policy converges (branch = original; deterministic agents)",
-                      [compared(p, lambda p: None if p["branch"]["final_hash"] == p["original"]["final_hash"] else
-                                f"{p['branch']['id']}: differs from the original")
-                       for p in exact if p["alt"] == p["original"]["agent"]]),
             ]
+            if any(not p.get("intervention") for p in pairs):   # policy switches (interventions have no "same")
+                checks.append(
+                    check("E2 same policy converges (branch = original; deterministic agents)",
+                          [compared(p, lambda p: None if p["branch"]["final_hash"] == p["original"]["final_hash"]
+                                    else f"{p['branch']['id']}: differs from the original")
+                           for p in exact if p["alt"] == p["original"]["agent"]]))
         checks += [
             check("E2 the branch shares decisions 1..k with the original",
                   [None if len(p["branch"]["steps"]) >= p["k"] and
@@ -710,8 +862,9 @@ def evaluate(rows: List[Dict], pairs: List[Dict], engine: ModuleType, branching:
     if hasattr(engine, "oracle"):
         checks.append(check("E7 scenario oracle (every complete world against its closed form)",
                             [oracle_check(r, engine) for r in rows if r["ok"]]))
-    checks.append(check("E6 every run verified by Gleitzeit (history against its seal)",
-                        [None if ok else f"{wid}: not verified" for wid, ok in verified.items()]))
+    from .branch import verification_problem
+    checks.append(check("E6 every run verified by Gleitzeit (history and evidence against its seals)",
+                        [verification_problem(wid, v) for wid, v in verified.items()]))
 
     # E4 efficiency per requested depth - complete pairs only; ratios per pair, a
     # zero denominator (a wall time rounded to 0) gives no ratio
@@ -754,57 +907,57 @@ def evaluate(rows: List[Dict], pairs: List[Dict], engine: ModuleType, branching:
 # ---------------------------------------------------------------- an experiment
 
 async def run_experiment(exp: Experiment, out: str) -> Dict:
-    from .branch import history, task_results
+    from .branch import history, task_results, verification_counts, verify_runs
     runner = Runner(exp)
     engine = runner.engine
     t_start = time.perf_counter()
     configs = exp.world_configs()
     originals = await asyncio.gather(*(runner.guarded(runner.world(c, a), world_id(c, a, engine.WORLD), c, a,
-                                                      "original") for c in configs for a in exp.agents))
+                                                      "original") for c in configs for a in exp.agents_or_none()))
 
-    jobs = branch_jobs(originals, exp.branching)
+    jobs = branch_jobs(originals, exp.branching) + intervention_jobs(originals, exp.interventions)
     to_branch = {j["original"]["id"]: j["original"] for j in jobs}
     # E3 before: what the originals that will be branched look like now
     async def snapshot(wid):
+        # the graph only: the evidence's state may move on (pending -> sealed) without any change
         try:
-            return await history(wid), core.digest(await task_results(wid))
+            h = await history(wid)
+            return {"graph": h["graph"], "versions": h["versions"]}, core.digest(await task_results(wid))
         except Exception as e:  # noqa: BLE001 - E3 reports it
-            return {"verified": None, "error": f"{type(e).__name__}: {e}"}, None
+            return {"graph": {"verified": None}, "error": f"{type(e).__name__}: {e}"}, None
 
     before = {i: await snapshot(o["runs"][0]) for i, o in to_branch.items()}
 
     def pair(j):
         o, k, alt = j["original"], j["k"], j["alt"]
-        spec = f"{o['agent']}>{alt}@{k}"
+        spec = j.get("spec") or f"{o['agent']}>{alt}@{k}"
         return asyncio.gather(
-            runner.guarded(runner.branch(o, k, alt), f"{o['id']}/k{k}-{alt}", o["config"], alt, "replay_branch"),
-            runner.guarded(runner.full_rerun(o, k, alt), f"{o['id']}/full-k{k}-{alt}", o["config"], spec,
-                           "full_rerun"))
+            runner.guarded(runner.branch(o, k, alt, j.get("spec")), f"{o['id']}/k{k}-{alt}", o["config"], alt,
+                           "replay_branch"),
+            runner.guarded(runner.full_rerun(o, k, alt, j.get("spec")), f"{o['id']}/full-k{k}-{alt}", o["config"],
+                           spec, "full_rerun"))
     results = await asyncio.gather(*(pair(j) for j in jobs))
     pairs = []
     for j, (br, full) in zip(jobs, results):
         br["requested_depths"] = full["requested_depths"] = j["depths"]
-        spec = exp.cast_of(f"{j['original']['agent']}>{j['alt']}@{j['k']}")
+        spec = exp.cast_of(j.get("spec") or f"{j['original']['agent']}>{j['alt']}@{j['k']}")
         pairs.append({**j, "branch": br, "full": full, "deterministic": deterministic(spec)})
     after = {i: await snapshot(o["runs"][0]) for i, o in to_branch.items()}
     isolation = {i: (f"{i}: could not be read - {after[i][0].get('error') or before[i][0].get('error')}"
                      if after[i][1] is None or before[i][1] is None
-                     else None if before[i] == after[i] and after[i][0].get("verified") else f"{i}: changed")
+                     else None if before[i] == after[i] and after[i][0]["graph"].get("verified")
+                     else f"{i}: changed")
                  for i in before}
     wall_total = round(time.perf_counter() - t_start, 1)
 
     rows = runner.rows
     competed = sum(1 for r in rows for s in r["steps"] for a in s["record"].get("allocations", [])
                    if a.get("competing", 1) >= 2)
-    # E6: Gleitzeit's own verification of every run - its history against its seal
-    verified = {}
-    for r in rows:
-        for wid in r["runs"]:
-            try:
-                verified[wid] = (await history(wid)).get("verified")
-            except Exception:  # noqa: BLE001 - not verified: E6 fails for it
-                verified[wid] = None
-    ev = evaluate(rows, pairs, engine, exp.branching is not None, isolation, verified)
+    # E6: Gleitzeit's own verification of every run - its history (graph) AND its evidence
+    # against its seals; runs not sealed yet are asked again, together, up to a bound
+    verified = await verify_runs([wid for r in rows for wid in r["runs"]], timeout_s=exp.evidence_timeout_s)
+    ev = evaluate(rows, pairs, engine, exp.branching is not None or exp.interventions is not None, isolation,
+                  verified)
     environments = sorted({core.digest(s["record"]["engine"].get("environment")) for r in rows for s in r["steps"]
                            if s["record"].get("engine", {}).get("environment")})
 
@@ -812,15 +965,22 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     summary = {"experiment": exp.name, "engine": engine_identity(), "scenario_identity": scenario_identity(engine),
                "scenario": {"module": engine.__name__, "name": engine.SCENARIO.get("name"),
                             "version": engine.SCENARIO.get("version")},
-               "outcomes": outcomes(rows, engine), "worlds": len(originals),
+               "outcomes": outcomes(by_condition(rows) if exp.axis_mode() else rows, engine),
+               "worlds": len(originals),
                "complete_worlds": sum(1 for o in originals if o["ok"]),
                "analysis": analysis_spec(exp),
                "comparisons": stats.compare(rows, engine, exp.analysis.model_dump() if exp.analysis else None,
-                                            exp.agents) if len(exp.agents) >= 2 else None,
+                                            exp.agents) if len(exp.agents) >= 2 and not exp.axis_mode() else None,
+               "conditions": stats.compare_axis(rows, engine, exp.analysis.model_dump()) if exp.axis_mode() else None,
+               "coupling": coupling_statement(engine, ev["checks"]),
                "gleitzeit_runs": sum(len(r["runs"]) for r in rows), "wall_total_s": wall_total,
                "checks": ev["checks"], "contention_events": competed, "efficiency": ev["efficiency"],
                "model_agreement": ev["model_agreement"], "environments": environments,
-               "runs": sorted(verified), "unverified_runs": sorted(w for w, ok in verified.items() if not ok)}
+               "interventions": intervention_effects(pairs, engine, exp.analysis.primary if exp.analysis else None),
+               "runs": sorted(verified), "unverified_runs": sorted(w for w, v in verified.items() if not v["verified"]),
+               "verification": {"counts": verification_counts(verified),
+                                "runs": {w: {"graph": v["graph"]["verified"], **v["evidence"]}
+                                         for w, v in sorted(verified.items())}}}
     with open(os.path.join(out, "runs.jsonl"), "w") as f:
         for r in rows:
             f.write(json.dumps({k: v for k, v in r.items() if k not in ("start", "steps", "advance_tasks")},
@@ -830,6 +990,96 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     with open(os.path.join(out, "summary.md"), "w") as f:
         f.write(markdown(summary))
     return summary
+
+
+def intervention_effects(pairs: List[Dict], engine: ModuleType, primary: Optional[str]) -> List[Dict]:
+    """Descriptive effects of the action-level interventions: per agent, world
+    configuration, k, action and unit (every decider due at k+1, or one
+    decider - different interventions, kept apart), what happened in each
+    world - failed (the original or the branch did not complete), not eligible
+    (the targeted deciders were not due), rejected (the scenario refused the
+    action in that state - with the reasons), applied - and, over the applied
+    worlds, the outcome in the replay branch against the original for the
+    recipients (the subjects whose decision was replaced), their peers (every
+    other subject of the world - interference) and all subjects (the system).
+    No interval - the estimand and its inference need their own validation."""
+    # per world configuration too: a world with one slot and one with two are different conditions
+    metric = primary or next((k for k, m in engine.METRICS.items() if m.get("safety") and m["kind"] == "flag"),
+                             next(iter(engine.METRICS)))
+    groups: Dict[tuple, Dict] = {}
+
+    def part():
+        return {"subjects": 0, "changed": 0, "sum": 0.0, "n": 0}
+
+    for p in pairs:
+        if not p.get("intervention"):
+            continue
+        unit = p.get("decider") or "all"
+        world = {k: v for k, v in (p["original"].get("config") or {}).items() if k != "seed"}
+        key = (p["original"]["agent"], p["k"], json.dumps(p["action"], sort_keys=True), unit,
+               json.dumps(world, sort_keys=True))
+        g = groups.setdefault(key, {"agent": key[0], "after_decision": key[1], "action": p["action"],
+                                    "decider": unit, "world": world, "metric": metric, "worlds": 0, "failed": 0,
+                                    "not_eligible": 0, "rejected": 0, "applied": 0, "reasons": {},
+                                    "replaced_decisions": 0, "recipients": part(), "peers": part(),
+                                    "system": part()})
+        g["worlds"] += 1
+        if not p["branch"].get("ok") or not p["original"].get("ok"):
+            g["failed"] += 1
+            continue
+        record = p["branch"]["steps"][p["k"]]["record"] if len(p["branch"]["steps"]) > p["k"] else None
+        decided = record["decided"] if record else []
+        targeted = [p["decider"]] if p.get("decider") else list(decided)
+        if not targeted or any(t not in decided for t in targeted):
+            g["not_eligible"] += 1
+            continue
+        refused = {t: record["invalid_actions"][t] for t in targeted if t in record["invalid_actions"]}
+        if refused:
+            g["rejected"] += 1
+            for problem in refused.values():
+                reason = str(problem)[:100]
+                g["reasons"][reason] = g["reasons"].get(reason, 0) + 1
+            continue
+        g["applied"] += 1
+        g["replaced_decisions"] += len(targeted)
+        recipients = {core.who(t, engine)["subject"] for t in targeted}
+        o, b = final_state(p["original"]), final_state(p["branch"])
+        for sid in subjects(engine, o):
+            x, y = engine.outcome(o, sid).get(metric), engine.outcome(b, sid).get(metric)
+            for name in ("recipients" if sid in recipients else "peers", "system"):
+                c = g[name]
+                c["subjects"] += 1
+                c["changed"] += x != y
+                if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                    c["sum"] += float(y) - float(x)
+                    c["n"] += 1
+    out = []
+    for g in groups.values():
+        for name in ("recipients", "peers", "system"):
+            c = g[name]
+            c["mean_difference"] = round(c.pop("sum") / c["n"], 4) if c["n"] else None
+            c.pop("n")
+        out.append(g)
+    return out
+
+
+def by_condition(rows: List[Dict]) -> List[Dict]:
+    """Rows labelled by their whole world configuration (an experiment without agents): the outcomes
+    table then shows each condition, not one pooled 'none'."""
+    return [{**r, "agent": ", ".join(f"{k}={v}" for k, v in sorted(r["config"].items()) if k != "seed") or r["agent"]}
+            for r in rows]
+
+
+def coupling_statement(engine: ModuleType, checks: List[Dict]) -> str:
+    """Worlds paired by seed are not therefore counterfactually coupled: established only where the
+    scenario's closed-form oracle passed for every world (E7), otherwise assumed."""
+    e7 = next((c for c in checks if c["check"].startswith("E7")), None)
+    if e7 and e7["status"] == "passed":
+        return ("established: the scenario's closed-form oracle passed for every complete world (E7) - the "
+                "same seed is the same population under every condition")
+    return ("assumed, not established: worlds are paired by seed; whether the same seed gives the same population "
+            "and the same disturbances under every condition depends on the scenario's keyed draws (see "
+            "docs/random-streams.md) - no oracle checked it here")
 
 
 def analysis_spec(exp: Experiment) -> Optional[Dict]:
@@ -915,6 +1165,16 @@ def markdown(s: Dict, educational: bool = False, renderer: Optional[Dict] = None
     lines += outcome_lines(s["outcomes"])
     if s.get("comparisons"):
         lines += stats.lines(s["comparisons"], s.get("analysis"))
+    cond = s.get("conditions")
+    if cond:
+        lines += ["", f"Conditions compared: {cond['axis']} against {cond['reference']}, paired by seed - one "
+                  "comparison per combination of the other world axes, never pooled across them."]
+        for st in cond["strata"]:
+            label = ", ".join(f"{k}={v}" for k, v in st["stratum"].items()) or "(no other axis)"
+            lines += ["", f"### {label}"]
+            lines += stats.lines(st, s.get("analysis"))
+    if s.get("coupling"):
+        lines += ["", f"Counterfactual coupling: {s['coupling']}."]
     lines += ["",
               "Wall times are measured under load (runs share the workers) - the ratios of decision moments",
               "and agent calls are the robust measure. Complete pairs only; 'k': the decision moment a",
@@ -928,8 +1188,51 @@ def markdown(s: Dict, educational: bool = False, renderer: Optional[Dict] = None
         lines.append(f"| {e['depth']} | {e.get('after_decision', '')} | {e['n']} | {f['moments']} / {f['agent_calls']} / {f['wall_s']} | "
                      f"{b['moments']} / {b['agent_calls']} / {b['wall_s']} | "
                      f"{r['moments']}, {r['agent_calls']}, {r['wall_s']} | {p['wall_s']} |")
+    if s.get("interventions"):
+        lines += ["", "Action-level interventions - descriptive, no interval (the estimand's inference is not yet "
+                  "validated): after decision k, the next decision replaced by the action, the agent's policy "
+                  "continuing. Per world: failed (original or branch incomplete), not eligible (the targeted "
+                  "deciders were not due), rejected (the scenario refused the action in that state), applied. "
+                  "Over the applied worlds, the replay branch against the original: the recipients (whose "
+                  "decision was replaced), their peers (everyone else - interference) and the whole system. "
+                  "'all' and one decider are different interventions. An effect over the applied worlds is "
+                  "conditional on the intervention being applied - with rejections it can differ from the "
+                  "effect of attempting it; keep the denominators. No intervals: ADEMP 3 tested intervals for "
+                  "intervention effects only under its own data-generating mechanisms "
+                  "(docs/validation/conditions.md) - a scenario is not one of them.", "",
+                  "| Agent | World | After decision | Unit | Action | Worlds | Failed / not eligible / rejected / "
+                  "applied | Recipients: changed, mean diff. | Peers: changed, mean diff. | System: mean diff. |",
+                  "|---|---|---|---|---|---|---|---|---|---|"]
+
+        def cell(c):
+            md = c["mean_difference"]
+            return f"{c['changed']} of {c['subjects']}, {md if md is not None else '-'}"
+        for g in s["interventions"]:
+            world = ", ".join(f"{k}={v}" for k, v in sorted((g.get("world") or {}).items())) or "-"
+            md = g["system"]["mean_difference"]
+            lines.append(f"| {g['agent']} | {world} | {g['after_decision']} | {g['decider']} | "
+                         f"`{json.dumps(g['action'])}` | {g['worlds']} | {g['failed']} / {g['not_eligible']} / "
+                         f"{g['rejected']} / {g['applied']} | {cell(g['recipients'])} | {cell(g['peers'])} | "
+                         f"{g['metric']}: {md if md is not None else '-'} |")
+        reasons = [(g, r, n) for g in s["interventions"] for r, n in g["reasons"].items()]
+        if reasons:
+            lines += ["", "Rejected interventions - the scenario's reasons:"]
+            lines += [f"- {g['agent']} after {g['after_decision']}, `{json.dumps(g['action'])}`: {r} ({n})"
+                      for g, r, n in reasons]
     unverified = s.get("unverified_runs", [])
-    if unverified:
+    counts = (s.get("verification") or {}).get("counts")
+    if counts:
+        detail = (f"graph not verified {counts['graph_not_verified']}, evidence: mismatch "
+                  f"{counts['evidence_mismatch']}, pending {counts['evidence_pending']}, unavailable "
+                  f"{counts['evidence_unavailable']}")
+        if unverified:
+            lines += ["", f"{counts['runs']} Gleitzeit runs - {len(unverified)} NOT verified ({detail}); see E6. "
+                      "A run is verified only when both its history (graph) and its evidence match their seals."]
+        else:
+            lines += ["", f"{counts['runs']} Gleitzeit runs - each verified by Gleitzeit: its history (graph) and "
+                      "its evidence against its seals (shallow: the records' digests). Gleitzeit archives and "
+                      "exports them (PROV / RO-Crate)."]
+    elif unverified:
         lines += ["", f"{len(s['runs'])} Gleitzeit runs - {len(unverified)} NOT verified by Gleitzeit "
                   "(history against its seal); see E6."]
     else:

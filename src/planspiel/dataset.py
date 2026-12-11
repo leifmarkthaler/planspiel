@@ -416,13 +416,17 @@ def coupling(engine, summaries: List[Dict], e7: Optional[Dict] = None) -> Dict:
 
 
 def _sources_summary(summaries: List[Dict]) -> Dict:
-    runs = {rid: ok for s in summaries for rid, ok in (s.get("source_histories") or {}).items()}
+    runs = {rid: v for s in summaries for rid, v in (s.get("source_histories") or {}).items()}
     if not runs:
         return {"status": "not checked (worlds not read from Gleitzeit)"}
-    bad = sorted(r for r, ok in runs.items() if ok is not True)
-    return {"runs": len(runs), "verified": len(runs) - len(bad), "not_verified": bad[:50],
-            "status": "every source run's history verified by Gleitzeit against its seal" if not bad
-            else "NOT every source run verified"}
+
+    def ok(v):                                     # a record of before 0.4.1: a bare True / False
+        return v.get("verified") is True if isinstance(v, dict) else v is True
+    bad = sorted(r for r, v in runs.items() if not ok(v))
+    depths = sorted({v.get("depth") or "unknown" for v in runs.values() if isinstance(v, dict)})
+    return {"runs": len(runs), "verified": len(runs) - len(bad), "not_verified": bad[:50], "depth": depths,
+            "status": "every source run verified by Gleitzeit - its history (graph) and its evidence against its "
+                      "seals" if not bad else "NOT every source run verified"}
 
 
 def export(worlds: Iterable[Dict], engine, writer, experiment_id: str, splits: Dict[int, str],
@@ -525,19 +529,25 @@ def worlds_of_experiment(out_dir: str) -> Tuple[List[Dict], List[Dict]]:
     return worlds, left
 
 
-def load_worlds(worlds: List[Dict], verify_sources: bool = True) -> Iterator[Dict]:
+SOURCE_EVIDENCE_TIMEOUT_S = 150.0      # how long a source run's evidence may still be pending (not sealed)
+
+
+def load_worlds(worlds: List[Dict], verify_sources: bool = True, deep: bool = False) -> Iterator[Dict]:
     """Each world with its start and steps, read from Gleitzeit one world at a
-    time - and every source run's history verified by Gleitzeit against its
-    seal (get_workflow_history(verify=True)): a run that does not verify fails
-    the export (verify_sources=False records it as unverified instead)."""
-    from .branch import history, task_results
+    time - and every source run verified by Gleitzeit (branch.verify_runs): its
+    history (graph) AND its evidence against its seals, shallow (the records'
+    digests) or `deep` (every value and file behind them re-hashed). A run that
+    does not verify - a mismatch, still pending, unavailable - fails the export
+    (verify_sources=False records it as unverified instead)."""
+    from .branch import task_results, verification_problem, verify_runs
     for w in worlds:
-        sources = {}
-        for rid in w["runs"]:
-            sources[rid] = (asyncio.run(history(rid)) or {}).get("verified")
-            if verify_sources and sources[rid] is not True:
-                raise ExportError(f"{w['world_id']}: source run {rid} - its history does not verify against its seal "
-                                  f"({sources[rid]})")
+        checked = asyncio.run(verify_runs(w["runs"], deep=deep, timeout_s=SOURCE_EVIDENCE_TIMEOUT_S))
+        sources = {rid: {"verified": v["verified"], "graph": v["graph"]["verified"],
+                         "evidence": v["evidence"]["status"], "depth": v["evidence"].get("depth")}
+                   for rid, v in checked.items()}
+        for rid, v in checked.items():
+            if verify_sources and not v["verified"]:
+                raise ExportError(f"{w['world_id']}: source run {verification_problem(rid, v)}")
         results = [(rid, asyncio.run(task_results(rid))) for rid in w["runs"]]
         start, steps = steps_from_results(results)
         yield {**w, "start": start, "steps": steps, "source_histories": sources}
@@ -570,7 +580,7 @@ def file_digest(path: str, chunk: int = 1 << 20) -> str:
 def export_to(folder: str, worlds: List[Dict], scenario: str, experiment_id: str,
               split: Optional[Dict[str, float]], fmt: str = "parquet", left_out: Optional[List[Dict]] = None,
               experiment_summary: Optional[Dict] = None, truth_mode: str = "full", split_mode: str = "stable",
-              split_salt: str = "planspiel", verify_sources: bool = True) -> Dict:
+              split_salt: str = "planspiel", verify_sources: bool = True, deep: bool = False) -> Dict:
     """The export, published atomically: everything is written to a private
     staging folder inside `folder` and moved into place only when the tables,
     their digests and the manifest are complete - a failure at any point
@@ -586,7 +596,7 @@ def export_to(folder: str, worlds: List[Dict], scenario: str, experiment_id: str
     try:
         writer = ParquetWriter(staging) if fmt == "parquet" else JsonlWriter(staging)
         try:
-            manifest = export(load_worlds(worlds, verify_sources), engine, writer, experiment_id, splits,
+            manifest = export(load_worlds(worlds, verify_sources, deep), engine, writer, experiment_id, splits,
                               truth_mode=truth_mode, e7=e7)
         except BaseException:
             writer.abort()
@@ -613,13 +623,13 @@ def export_to(folder: str, worlds: List[Dict], scenario: str, experiment_id: str
 
 @gz.task(timeout=3600)          # Gleitzeit's maximum for one task - a larger export: several tasks (not built)
 def export_worlds(worlds, scenario, experiment_id, split, fmt, left_out, experiment_summary, truth_mode, split_mode,
-                  split_salt):
+                  split_salt, deep=False):
     """The export as a task: its files go to the task's output folder -
     Gleitzeit stores them by content and records them with the run (a failed
     attempt's files are not kept)."""
     from planspiel.dataset import export_to
     m = export_to(output_dir, worlds, scenario, experiment_id, split, fmt, left_out,  # noqa: F821 - Gleitzeit's
-                  experiment_summary, truth_mode, split_mode, split_salt)
+                  experiment_summary, truth_mode, split_mode, split_salt, deep=deep)
     return {"tables": m["tables"], "files": m["files"], "verification": m["verification"],
             "coupling": m["coupling"], "coverage": m["coverage"], "worlds": len(m["worlds"]),
             "left_out": len(m["left_out"]), "warnings": m["warnings"]}
@@ -627,9 +637,9 @@ def export_worlds(worlds, scenario, experiment_id, split, fmt, left_out, experim
 
 @gz.workflow
 def export_dataset(worlds, scenario, experiment_id, split=None, fmt="parquet", left_out=None, experiment_summary=None,
-                   truth_mode="full", split_mode="stable", split_salt="planspiel"):
+                   truth_mode="full", split_mode="stable", split_salt="planspiel", deep=False):
     return export_worlds(worlds, scenario, experiment_id, split, fmt, left_out or [], experiment_summary or {},
-                         truth_mode, split_mode, split_salt)
+                         truth_mode, split_mode, split_salt, deep)
 
 
 async def download(run_id: str, to: str, chunk: int = 1 << 20) -> List[str]:
@@ -681,6 +691,9 @@ if __name__ == "__main__":
     e.add_argument("--split-salt", default="planspiel")
     e.add_argument("--truth", default="full", choices=["full", "changes"], help="truth rows: every value, or changes")
     e.add_argument("--format", default="parquet", choices=["parquet", "jsonl"])
+    e.add_argument("--deep", action="store_true",
+                   help="verify every source run's evidence deep (every value and file re-hashed), not only the "
+                        "records' digests - needs a Gleitzeit client that offers it")
     d = sub.add_parser("download", help="the files of an export run, checked against their digests")
     d.add_argument("run_id")
     d.add_argument("--to", required=True)
@@ -694,7 +707,8 @@ if __name__ == "__main__":
     worlds, left, summary = read_experiment(args.experiment_out)
     keep = {k: summary.get(k) for k in ("checks", "scenario_identity", "engine")}
     run = export_dataset.run(worlds, exp.get("scenario", "spondylodiscitis"), exp["name"], parse_split(args.split),
-                             args.format, left, keep, args.truth, args.split_mode, args.split_salt, timeout=3600)
+                             args.format, left, keep, args.truth, args.split_mode, args.split_salt, args.deep,
+                             timeout=3600)
     out = {"run": run.workflow_id, "status": run.status}
     out.update({"result": run.result} if run.ok else {"errors": run.errors})
     print(json.dumps(out, indent=1, default=str))
