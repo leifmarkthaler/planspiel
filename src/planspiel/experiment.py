@@ -924,6 +924,7 @@ def intervention_effects(pairs: List[Dict], engine: ModuleType, primary: Optiona
     with the reasons), applied - and, over the worlds where it was applied,
     every subject's outcome in the replay branch against the original. No
     interval - the estimand and its inference need their own validation."""
+    # per world configuration too: a world with one slot and one with two are different conditions
     metric = primary or next((k for k, m in engine.METRICS.items() if m.get("safety") and m["kind"] == "flag"),
                              next(iter(engine.METRICS)))
     groups: Dict[tuple, Dict] = {}
@@ -931,9 +932,11 @@ def intervention_effects(pairs: List[Dict], engine: ModuleType, primary: Optiona
         if not p.get("intervention") or not p["branch"].get("ok") or not p["original"].get("ok"):
             continue
         unit = p.get("decider") or "all"
-        key = (p["original"]["agent"], p["k"], json.dumps(p["action"], sort_keys=True), unit)
+        world = {k: v for k, v in (p["original"].get("config") or {}).items() if k != "seed"}
+        key = (p["original"]["agent"], p["k"], json.dumps(p["action"], sort_keys=True), unit,
+               json.dumps(world, sort_keys=True))
         g = groups.setdefault(key, {"agent": key[0], "after_decision": key[1], "action": p["action"],
-                                    "decider": unit, "metric": metric, "worlds": 0, "not_eligible": 0,
+                                    "decider": unit, "world": world, "metric": metric, "worlds": 0, "not_eligible": 0,
                                     "rejected": 0, "applied": 0, "reasons": {}, "replaced_decisions": 0,
                                     "subjects": 0, "changed": 0, "sum_difference": 0.0, "n_difference": 0})
         g["worlds"] += 1
@@ -1069,11 +1072,15 @@ def markdown(s: Dict, educational: bool = False, renderer: Optional[Dict] = None
                   "continuing. Per world: eligible (the targeted deciders were due), rejected (the scenario "
                   "refused the action in that state), applied; outcomes compared over the applied worlds only, "
                   "every subject in the replay branch against the original. 'all' and one decider are different "
-                  "interventions.", "",
-                  "| Agent | After decision | Unit | Action | Worlds | Applied / rejected / not eligible | "
-                  "Subjects changed | Mean difference (branch - original) |", "|---|---|---|---|---|---|---|---|"]
+                  "interventions. An effect over the applied worlds is conditional on the intervention being "
+                  "applied - with rejections it can differ from the effect of attempting it; keep the "
+                  "denominators.", "",
+                  "| Agent | World | After decision | Unit | Action | Worlds | Applied / rejected / not eligible | "
+                  "Subjects changed | Mean difference (branch - original) |", "|---|---|---|---|---|---|---|---|---|"]
         for g in s["interventions"]:
-            lines.append(f"| {g['agent']} | {g['after_decision']} | {g['decider']} | `{json.dumps(g['action'])}` | "
+            world = ", ".join(f"{k}={v}" for k, v in sorted((g.get("world") or {}).items())) or "-"
+            lines.append(f"| {g['agent']} | {world} | {g['after_decision']} | {g['decider']} | "
+                         f"`{json.dumps(g['action'])}` | "
                          f"{g['worlds']} | {g['applied']} / {g['rejected']} / {g['not_eligible']} | "
                          f"{g['changed']} of {g['subjects']} | "
                          f"{g['metric']}: {g['mean_difference'] if g['mean_difference'] is not None else '-'} |")

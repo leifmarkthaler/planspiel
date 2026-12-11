@@ -1,0 +1,18 @@
+# CI: interference through a shared resource (causal_reference_shared) - interventions on a
+# pair's first patient change the second patient's outcome through the slot (one slot) or not
+# (two slots, the negative control). Every original, replay branch and full rerun is checked
+# against the closed form (E7). A proof that the mechanism works, not a result.
+name: ci-interference
+scenario: causal_reference_shared
+seeds: {start: 0, stop: 3}
+worlds:
+  pairs: [3]
+  slots: [1, 2]
+agents: [treat_all, treat_high]
+interventions:
+  of_agents: [treat_all]
+  depths: [0.4]
+  actions: [{treat: false}]
+  decider: first
+concurrency: 8
+max_moments: 90

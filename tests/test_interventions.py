@@ -134,3 +134,15 @@ def test_a_rejected_intervention_is_counted_with_its_reason_and_left_out_of_the_
     pairs[0]["decider"] = "p05"                               # not due at decision 4: not eligible
     (g,) = intervention_effects(pairs, cr, "adverse")
     assert g["not_eligible"] == 1 and g["decider"] == "p05"
+
+
+def test_effects_are_kept_apart_per_world_configuration():
+    o = original_row()
+    final, records = run_spec(cr, cr.initial_state(1, patients=6), 'treat_none!3={"treat":true}')
+    branch = {"ok": True, "steps": [{"record": r, "state": None} for r in records[:-1]]
+              + [{"record": records[-1], "state": final}]}
+    orig = {**o, "steps": o["steps"][:-1] + [{"record": o["steps"][-1]["record"], "state": o["final"]}]}
+    pairs = [{"intervention": True, "original": {**orig, "config": {"seed": 1, "patients": n}}, "branch": branch,
+              "k": 3, "action": {"treat": True}, "decider": None} for n in (6, 7)]
+    groups = intervention_effects(pairs, cr, "adverse")
+    assert sorted(g["world"]["patients"] for g in groups) == [6, 7] and all(g["worlds"] == 1 for g in groups)

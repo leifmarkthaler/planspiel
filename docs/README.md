@@ -26,6 +26,7 @@ then [Two ways to write a scenario](scenarios.md).
 | [Validation](validation/README.md) | The Monte Carlo benchmarks (ADEMP) of the statistics, the causal reference through Gleitzeit and its independent SimPy implementation - results, and the conditions they validate |
 | [ADEMP protocol](validation/ademp.md) and [ADEMP 2](validation/ademp2.md) | The benchmark protocols, fixed before their runs |
 | [Causal reference specification](validation/causal-reference-spec.md) | The analytical model the independent implementation is built from |
+| [Interference reference specification](validation/causal-reference-shared-spec.md) | Pairs sharing a treatment slot: direct and spillover effects in closed form |
 | [Report examples](validation/examples/) | A benchmark result rendered as a standard and an educational report |
 
 ## Images

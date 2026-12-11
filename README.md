@@ -261,8 +261,10 @@ command and option:
 - **Packaged scenarios** - spondylodiscitis with an epidural abscess (the
   reference), suspected cauda equina syndrome (the tutorial's), a triage desk
   (several roles), outpatient care over months (`ckd_outpatient`, an engine
-  test), and two analytical references with closed-form answers
-  (`causal_reference`, `declarative_reference`). None is a clinical model.
+  test), and three analytical references with closed-form answers:
+  `causal_reference`, `declarative_reference`, and `causal_reference_shared` -
+  patients in pairs sharing a treatment slot, so one patient's treatment can
+  harm another (direct and spillover effects). None is a clinical model.
 
 <img src="https://raw.githubusercontent.com/leifmarkthaler/planspiel/v0.4.0/docs/images/spondylodiscitis-timeline.svg" alt="One synthetic patient of the spondylodiscitis scenario under three policies: MRI at once - decompressed at 8.8 h; MRI after 12 h - decompressed at 16.8 h; no MRI - neurological deterioration at 63 and 66 h, not decompressed" width="100%">
 

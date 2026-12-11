@@ -285,3 +285,21 @@ primary family names S < 100 as outside the validated conditions (family-wise er
 at 30 seeds), with unequal world sizes the strongest case. A remedy in the method itself - a
 studentized or t-based interval for the family, or a max-statistic bootstrap over the contrasts
 instead of Bonferroni - would need its own protocol before it is used.
+
+## Interference - causal_reference_shared (0.4.1)
+
+A second analytical reference, with **interference**: patients in pairs share one treatment slot,
+so one patient's treatment can take it from the other. Specification, written before the code:
+[causal-reference-shared-spec.md](causal-reference-shared-spec.md). The closed form gives each
+patient's potential outcomes and, for an intervention on a pair's first patient, the direct effect on
+that patient and the spillover on the second (e.g. -0.10 and +0.20 with a low-risk first and a
+high-risk second patient - the intervention helps its recipient and harms the pair). Two slots per
+pair is the negative control: the spillover is 0.
+
+Verified by tests (`tests/test_causal_reference_shared.py`, 30 seeds): every world - policies, a policy
+switch, interventions, one and two slots - equals the closed form; the direct, spillover and total
+effects of do(A_first) are exact per pair; X and U are identical across counterfactuals; allocations
+follow the analytical rule; a replay from a checkpoint equals a fresh run; a no-op intervention
+reproduces the original world; an intervention in one pair changes no other pair. Through Gleitzeit
+(`experiments/ci-interference.yaml`, in CI): originals, replay branches and full reruns, every one
+against the closed form (E7), with E1-E3, E5 and E6.

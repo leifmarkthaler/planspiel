@@ -16,6 +16,21 @@ Action-level interventions - one decision replaced while the policy continues, d
   interval yet.
 - causal_reference's closed form covers interventions: replacing patient k+1's decision changes exactly
   that patient's outcome, by Y(a) - Y(policy). CI runs `ci-interventions`.
+- Intervention effects are reported per world configuration as well, and the report says that an
+  effect over applied worlds is conditional on application.
+
+A second analytical reference, with interference - `causal_reference_shared`
+([specification](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/causal-reference-shared-spec.md)):
+
+- Patients in pairs share one treatment slot (planspiel.resources): T_first = A_first,
+  T_second = A_second (1 - T_first). Replacing the first patient's decision changes two outcomes - the
+  direct effect on the recipient and the spillover on the other patient, both in closed form (e.g.
+  -0.10 direct, +0.20 spillover: the intervention helps its recipient and harms the pair). Two slots
+  (`slots: 2`) is the negative control: no interference.
+- Its oracle (E7) checks every original, branch and full rerun from the keyed X and U and the agent
+  spec, without the queue or the pool. Tests: exact potential outcomes, exact direct / spillover /
+  total effects, identical disturbances across counterfactuals, allocation by the analytical rule,
+  replay = fresh run, a no-op intervention, no interference between pairs. CI runs `ci-interference`.
 
 - `docs/README.md`: an index of the documentation.
 - README: the quickstart model laid out for reading, and the same world written procedurally in a
