@@ -403,7 +403,8 @@ parsed and interpreted, never passed to `eval`.
 An `intervention` replaces a node's equation - do(infected = False) for a
 whole world, a structural intervention compared across worlds with the same
 seeds. It is not the replacement of one recorded agent action while the
-original policy continues (action-level branching), which is not built;
+original policy continues - that is an action-level intervention of an
+experiment (`interventions:`, agent spec `A!k=<action>`, since 0.4.1);
 branches switch the whole policy from a decision on (`A>B@k`). Procedural
 `hook`s run arbitrary Python: the model alone then no longer states every
 dependency - their modules (and the policies') join the scenario's source

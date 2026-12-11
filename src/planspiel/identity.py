@@ -122,7 +122,10 @@ def _engine_identity() -> Dict:
     except Exception:
         pass
     deps = dependencies()
+    from . import __version__
     return {
+        "version": __version__,                    # the package's version - with no commit (an installed
+                                                   # release) the reports link its tag v<version>
         "source_digest": source_digest(ROOT),
         "environment": {"python": platform.python_version(), "platform": f"{platform.system()} {platform.machine()}",
                         "dependencies": deps, "gleitzeit_source_digest": gz.get("source_digest")},

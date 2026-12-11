@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.1 - 2026-12-11
+
+- **The published package is tested as installed** (`.github/workflows/installed.yml`,
+  `ci/installed-check.sh`): PyPI's release in a fresh environment, with the release's own tests (from its
+  tag), a live experiment with E6, a dataset round trip and the tamper test - weekly, on every published
+  release and by hand. Two modes: `pinned` reproduces the released environment
+  (`ci/constraints/<version>.txt`, recorded at release), `latest` takes the newest dependencies,
+  Gleitzeit included, to catch upstream regressions between releases. The check fails if Planspiel is
+  imported from anywhere but the installed package. It is optional and the only check that needs a
+  package index (a mirror via `PIP_INDEX_URL` works); the regular suite needs no network access -
+  checked in a container without one (docs/README.md, "Developing Planspiel").
+- **Reproducing the validation** (`docs/validation/reproduce.md`): every validation result with its
+  commit, command, expected outcome and cost, and how to check a checkout's source digest against a
+  result. Two results rerun from their commits reproduced every archived value exactly.
+- **API reference** (`docs/api.md`): the scenario contract, the declarative model, every field of the
+  experiment file and the analysis, agent specs, interventions, checks and dataset export.
+  `tests/test_api_reference.py` checks every listed signature against the code and that every field
+  is documented. Also corrected: `docs/scenarios.md` still called action-level interventions "not
+  built" (they are, since 0.4.1); the tutorial's limits now name the one-task limit of worlds
+  without decisions.
+- **Fixed: reports of an installed release said "revision of the calculation unknown"** and linked the
+  documentation on `main`. The engine identity now records Planspiel's version; without a checkout the
+  methodology references link the release's tag, stated as such.
+
 ## 0.5.0 - 2026-12-11 (the first feature-complete scientific release - decision 0022)
 
 Statistics reported within their empirically tested operating conditions:

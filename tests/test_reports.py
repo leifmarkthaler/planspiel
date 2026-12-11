@@ -146,6 +146,10 @@ def test_a_document_written_later_is_named_not_linked_as_if_it_applied():
 
 def test_unknown_revision_and_later_renderer_are_stated():
     assert "revision of the calculation unknown - no link" in explain.link(explain.FOUNDATIONS, None, {})
+    # an installed release (no checkout): its tag, said to be the tag
+    installed = explain.link(explain.FOUNDATIONS, None, {"version": "0.5.0", "source_digest": "sha256:1"})
+    assert f"blob/v0.5.0/{explain.FOUNDATIONS}" in installed and "release 0.5.0's tag" in installed
+    assert "installed, no commit" in explain.provenance({"version": "0.5.0"})[0]
     calc = {"commit": "a" * 40, "dirty": False, "source_digest": "sha256:1"}
     assert explain.renderer_note(calc, {"commit": "b" * 40, "dirty": False, "source_digest": "sha256:2"})
     assert explain.renderer_note(calc, dict(calc)) == []
