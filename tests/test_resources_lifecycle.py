@@ -266,3 +266,46 @@ def test_branch_equals_rerun_with_resource_operations():
 def test_wrong_lifecycle_use_is_an_error(call, match):
     with pytest.raises(ValueError, match=match):
         call()
+
+
+def test_a_random_workload_keeps_every_invariant_across_continuation_boundaries():
+    """Stress: many units, random allocations, joint bookings, overlapping breakdowns, early
+    releases and cancellations - the scenario resolves every conflict as it must; the runtime
+    invariants hold after every step and the history over all records (split into 'runs') holds."""
+    import random
+    rnd = random.Random(7)
+    s = world(amb=resources.pool(8, variable=True), doc=resources.pool(4, variable=True))
+    start = copy.deepcopy(s)
+    records = []
+    for t in range(0, 6000, 15):
+        s["clock"] = t
+        for _ in range(rnd.randint(0, 3)):
+            pool = rnd.choice(["amb", "doc"])
+            resources.allocate(s, pool, [f"p{t}_{rnd.random():.6f}"], "r", rnd.randint(10, 120))
+        if rnd.random() < 0.3:
+            resources.allocate_joint(s, [{"pool": "amb", "patient": f"j{t}", "duration": rnd.randint(20, 90)},
+                                         {"pool": "doc", "patient": f"j{t}", "duration": rnd.randint(20, 90),
+                                          "latest": t + rnd.randint(0, 200)}], "r", together=rnd.random() < 0.5)
+        if rnd.random() < 0.15:                                    # a breakdown: resolve every conflict
+            pool = rnd.choice(["amb", "doc"])
+            unit = rnd.randrange(len(s["resources"][pool]["next_free"]))
+            op = resources.block(s, pool, unit, t, t + rnd.randint(30, 300), reason="breakdown")
+            for c in op["conflicts"]:
+                if c["kind"] == "active":
+                    resources.release(s, pool, c["booking"], at=t, reason="breakdown")
+                else:
+                    resources.cancel(s, pool, c["booking"], reason="breakdown")
+        for pool in ("amb", "doc"):
+            for b in list(s["resources"][pool]["bookings"]):
+                if rnd.random() < 0.03:
+                    (resources.release if b["start"] <= t else resources.cancel)(s, pool, b["id"])
+        allocations, ops = resources.take_records(s)
+        resources.prune(s)
+        records.append({"allocations": allocations, "resource_ops": ops})
+        for name, p in s["resources"].items():
+            assert resources.problems(p) == [], (t, name)
+    assert sum(len(r["allocations"]) for r in records) > 500
+    assert resources.history_problems(start, records) == []
+    for cut in (100, 200, 300):                                    # the same history split into runs
+        assert resources.history_problems(start, records[:cut] + records[cut:]) == []
+    assert len(json.dumps(s["resources"])) < 6000                  # bounded

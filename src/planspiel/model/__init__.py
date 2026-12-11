@@ -359,6 +359,15 @@ def compile_into(namespace: Dict, model: Model, policies: Optional[Dict] = None)
     namespace.update(build(model, namespace["__name__"]))
     if policies is not None:
         namespace["POLICIES"] = policies
+    # procedural code the model runs (hooks) or is played by (policies) is part of the scenario's
+    # source identity: their modules go into SOURCE_MODULES (identity.scenario_identity), unless they
+    # are the scenario's own module or Planspiel's (covered by the engine's source digest)
+    fns = list(model._hook_fns.values()) + [f for role in (policies or {}).values() for f in role.values()]
+    extra = sorted({f.__module__ for f in fns if getattr(f, "__module__", None)
+                    and f.__module__ != namespace["__name__"] and not f.__module__.startswith("planspiel.")
+                    and f.__module__ != "planspiel" and f.__module__ != "__main__"})
+    if extra:
+        namespace["SOURCE_MODULES"] = sorted(set(namespace.get("SOURCE_MODULES", [])) | set(extra))
 
 
 def check_run_model(engine, model, scenario: str) -> None:

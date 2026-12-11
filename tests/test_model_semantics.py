@@ -277,3 +277,15 @@ def test_the_model_digest_is_in_every_record():
     _, records = core.run(m.initial_state(3), m.POLICIES["physician"]["treat"], m)
     assert {r["scenario_hash"] for r in records} == {core.digest(m.SCENARIO)}
     assert m.SCENARIO["model_digest"] == core.digest(m.MODEL)
+
+
+def test_hook_and_policy_modules_join_the_source_identity():
+    helper = types.ModuleType("_hook_helpers")
+    sys.modules["_hook_helpers"] = helper
+    exec("def book(state, subject):\n    state['patients'][subject]['hidden']['booked'] = True", helper.__dict__)
+    M = Model("hooked", "0.1", horizon_min=100, subjects=1)
+    M.state("booked", init="False")
+    M.hook("book", helper.book, on=["start"])
+    m = compiled(M, {"r": {}})
+    assert m.SOURCE_MODULES == ["_hook_helpers"]
+    assert m.initial_state(1)["patients"]["p01"]["hidden"]["booked"] is True

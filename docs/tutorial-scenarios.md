@@ -830,6 +830,18 @@ What the compiler guarantees:
   record), and every Gleitzeit run carries the model itself as an input; a run
   whose model differs from the module is refused.
 
+An `intervention` replaces a node's equation - do(infected = False) for a
+whole world, a structural intervention compared across worlds with the same
+seeds. It is not the replacement of one recorded agent action while the
+original policy continues (action-level branching), which is not built;
+branches switch the whole policy from a decision on (`A>B@k`). Procedural
+`hook`s run arbitrary Python: the model alone then no longer states every
+dependency - their modules (and the policies') join the scenario's source
+identity automatically (`SOURCE_MODULES`), but what they compute is theirs
+to document. Automatic opportunity numbers (`[minute, n]`) can shift when a
+policy adds or removes an order in the same minute; where a counterfactual
+depends on it, give the measure an explicit `opportunity=`.
+
 Limits of v1: one actor per role and subject (`role:role/subject`); scripted
 policies are Python functions; shared resources only through a `hook`;
 conflicting effects of two roles on one node in one minute follow the order of
