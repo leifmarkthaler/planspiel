@@ -122,7 +122,7 @@ def summarize(rows, factor=1.0):
 def report(summary, sensitivity, meta) -> str:
     lines = [f"# Queueing reference benchmark - commit {meta['commit']}", "",
              f"Specification: [queueing-reference-spec.md](queueing-reference-spec.md). {meta['reps']} replications "
-             f"per setting, {meta['runtime_s']:.0f} s on {meta['workers']} workers. Acceptance: every primary deviation "
+             f"per setting, {meta['runtime_s']:.0f} s on {meta['workers']} workers, SimPy {meta.get('simpy', '?')}. Acceptance: every primary deviation "
              f"within z = {Z:.2f} x MCSE (Bonferroni, 0.05 over {FAMILY} targets) + {TOLERANCE:.0%} of the target; "
              "Planspiel against target + the discretization bias, its MCSE added in quadrature.", ""]
     ok_c = all(m["continuous_ok"] for s in summary for m in s["measures"].values() if m["primary"])
@@ -182,7 +182,8 @@ def main() -> int:
     summary, sensitivity = summarize(rows, 1.0), summarize(rows, 2.0)
     ident = engine_identity()
     meta = {"commit": ident.get("commit") or ident.get("source_digest"), "dirty": ident.get("dirty"), "reps": args.reps,
-            "workers": args.workers, "runtime_s": runtime, "z": Z, "tolerance": TOLERANCE}
+            "workers": args.workers, "runtime_s": runtime, "z": Z, "tolerance": TOLERANCE,
+            "simpy": queue_simpy.simpy.__version__}
     with open(args.json, "w") as f:
         json.dump({"meta": meta, "engine": ident, "summary": summary, "sensitivity": sensitivity}, f, indent=1)
     with open(args.markdown, "w") as f:

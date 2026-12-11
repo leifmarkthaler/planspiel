@@ -424,13 +424,19 @@ The objective is to move beyond descriptive explanations toward experimentally t
 ## Acknowledgements
 
 Planspiel is an independent implementation; no code was taken from any of
-these works.
+these works. SimPy is used only to validate Planspiel - a test dependency,
+never part of the simulation kernel or needed at run time.
 
 - The **simulated clinical environment** in which agents are evaluated follows the
   Clinical Environment Simulator concept.
 - The **declarative modelling interface** draws on two R packages for simulating data
   from causal models, and extends their declarative approach to event-driven
   simulation, interactive agents and reproducible counterfactual experiments.
+- **SimPy** serves as an independent reference implementation for validating
+  Planspiel's discrete-event simulation, resource allocation and queueing
+  behaviour: models written in SimPy from written specifications alone, compared
+  with Planspiel's worlds (the exact SimPy version is recorded with each
+  validation result). We thank its developers and contributors.
 
 **References**
 
@@ -443,5 +449,7 @@ these works.
 - **simDAG** - Denz R, Timmesfeld N (2026). Simulating Complex Cross-Sectional and Longitudinal Data
   Using the simDAG R Package. *Journal of Statistical Software* 116(2), 1-40.
   [doi:10.18637/jss.v116.i02](https://doi.org/10.18637/jss.v116.i02)
+- **SimPy** - SimPy Development Team. SimPy: Process-based discrete-event simulation framework for
+  Python. [simpy.readthedocs.io](https://simpy.readthedocs.io/)
 
 Licensed under the Apache License 2.0 (see LICENSE).
