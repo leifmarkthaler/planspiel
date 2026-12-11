@@ -269,6 +269,11 @@ def _ademp_one(args) -> Dict:
         data = gen_unequal(rng, spec["seeds"], spec["effect"])
     clusters = ([(d, 1) for ds in data for d in ds] if spec.get("patients_as_clusters")
                 else [(sum(ds), len(ds)) for ds in data])
+    return _intervals(clusters, spec, alpha, boot, rep)
+
+
+def _intervals(clusters, spec: Dict, alpha: float, boot: int, rep: int) -> Dict:
+    """One repetition: the estimate and each method's interval (ADEMP 1 and 2B share it)."""
     est = stats.estimate(clusters, spec["estimand"])
     res = {"est": est, "ci": {}, "se": {}, "degenerate": {}}
     dist = stats.bootstrap_distribution(clusters, spec["estimand"], boot, rng_seed=rep)
@@ -297,36 +302,47 @@ def run_ademp(reps: int = 5000, alpha: float = 0.05, bootstrap: int = 2000, work
             res = pool.map(_ademp_one, jobs, chunksize=max(1, len(jobs) // (workers * 16)))
     else:
         res = [_ademp_one(j) for j in jobs]
-    nominal = 1 - alpha
-    threshold = nominal - 3 * math.sqrt(nominal * alpha / reps) - 0.01
+    threshold = _threshold(alpha, reps)
     rows = []
     for k, (name, spec) in enumerate(settings.items()):
-        part = res[k * reps:(k + 1) * reps]
-        ests = [r["est"] for r in part]
-        mean = sum(ests) / reps
-        emp_se = (sum((e - mean) ** 2 for e in ests) / (reps - 1)) ** 0.5 if reps > 1 else 0.0
-        truth = spec["truth"]
-        for m in spec["methods"]:
-            cis = [r["ci"][m] for r in part]
-            ok = [c for c in cis if c]
-            cover = sum(1 for lo, hi in ok if lo <= truth <= hi) / len(ok) if ok else None
-            ses = [r["se"][m] for r in part if r["se"].get(m) is not None]
-            rows.append({
-                "setting": name, "method": m, "negative_control": spec["negative"], "seeds": spec["seeds"],
-                "estimand": spec["estimand"], "truth": truth, "reps": reps,
-                "bias": mean - truth, "bias_mcse": emp_se / math.sqrt(reps), "empirical_se": emp_se,
-                "mean_model_se": sum(ses) / len(ses) if ses else None,
-                "rmse": math.sqrt(sum((e - truth) ** 2 for e in ests) / reps),
-                "coverage": cover, "coverage_mcse": math.sqrt(cover * (1 - cover) / len(ok)) if ok else None,
-                "coverage_unconditional": sum(1 for c in cis if c and c[0] <= truth <= c[1]) / len(cis),
-                "mean_width": sum(hi - lo for lo, hi in ok) / len(ok) if ok else None,
-                "rejection": sum(1 for lo, hi in ok if lo > 0 or hi < 0) / len(ok) if ok else None,
-                "degenerate": sum(1 for r in part if r["degenerate"].get(m)) / reps,
-                "zero_width": sum(1 for lo, hi in ok if lo == hi) / len(ok) if ok else None,
-                "failures": len(cis) - len(ok),
-                "adequate": cover is not None and cover >= threshold})
+        rows += _method_rows(name, spec, res[k * reps:(k + 1) * reps], reps, threshold)
     return {"phase": phase, "reps": reps, "bootstrap": bootstrap, "alpha": alpha, "threshold": threshold,
             "runtime_s": round(time.perf_counter() - t0, 1), "rows": rows, "decision": decide(rows)}
+
+
+def _threshold(alpha: float, reps: int) -> float:
+    nominal = 1 - alpha
+    return nominal - 3 * math.sqrt(nominal * alpha / reps) - 0.01
+
+
+def _method_rows(name: str, spec: Dict, part: List[Dict], reps: int, threshold: float,
+                 extra: Optional[Dict] = None) -> List[Dict]:
+    """The ADEMP measures of one setting, per method (ADEMP 1 and 2B share them)."""
+    rows = []
+    ests = [r["est"] for r in part]
+    mean = sum(ests) / reps
+    emp_se = (sum((e - mean) ** 2 for e in ests) / (reps - 1)) ** 0.5 if reps > 1 else 0.0
+    truth = spec["truth"]
+    for m in spec["methods"]:
+        cis = [r["ci"][m] for r in part]
+        ok = [c for c in cis if c]
+        cover = sum(1 for lo, hi in ok if lo <= truth <= hi) / len(ok) if ok else None
+        ses = [r["se"][m] for r in part if r["se"].get(m) is not None]
+        rows.append({
+            "setting": name, "method": m, "negative_control": spec["negative"], "seeds": spec["seeds"],
+            "estimand": spec["estimand"], "truth": truth, "reps": reps,
+            "bias": mean - truth, "bias_mcse": emp_se / math.sqrt(reps), "empirical_se": emp_se,
+            "mean_model_se": sum(ses) / len(ses) if ses else None,
+            "rmse": math.sqrt(sum((e - truth) ** 2 for e in ests) / reps),
+            "coverage": cover, "coverage_mcse": math.sqrt(cover * (1 - cover) / len(ok)) if ok else None,
+            "coverage_unconditional": sum(1 for c in cis if c and c[0] <= truth <= c[1]) / len(cis),
+            "mean_width": sum(hi - lo for lo, hi in ok) / len(ok) if ok else None,
+            "rejection": sum(1 for lo, hi in ok if lo > 0 or hi < 0) / len(ok) if ok else None,
+            "degenerate": sum(1 for r in part if r["degenerate"].get(m)) / reps,
+            "zero_width": sum(1 for lo, hi in ok if lo == hi) / len(ok) if ok else None,
+            "failures": len(cis) - len(ok),
+            "adequate": cover is not None and cover >= threshold, **(extra or {})})
+    return rows
 
 
 def decide(rows: List[Dict]) -> Dict:
@@ -706,15 +722,251 @@ def ademp2a_report(res: Dict, educational: bool = False, identity: Optional[Dict
     return "\n".join(lines)
 
 
+# ---------------------------------------------------------------- ADEMP 2, module B: continuous and count outcomes
+# docs/validation/ademp2.md, module B - the equations, truths and decisions are fixed there; this implements them.
+
+B_SEEDS = (10, 30, 100)
+B_SHAPES = ("normal", "skewed", "heavy", "heterogeneous")
+B_COUNTS = ("poisson", "overdispersed", "zero_inflated", "rare")
+_E = math.e
+_HET = (0.5 / math.sqrt(1.25), 1.5 / math.sqrt(1.25))
+
+
+def _shape(rng: random.Random, shape: str, m_s: float) -> float:
+    """The subject component's standardized shape: mean 0, variance 1."""
+    z = rng.gauss(0.0, 1.0)
+    if shape == "skewed":
+        return (math.exp(z) - math.exp(0.5)) / math.sqrt((_E - 1) * _E)
+    if shape == "heavy":
+        chi2 = sum(rng.gauss(0.0, 1.0) ** 2 for _ in range(3))
+        return z / math.sqrt(chi2 / 3) / math.sqrt(3)
+    if shape == "heterogeneous":
+        return z * m_s
+    return z
+
+
+def _cluster_size(rng: random.Random, clusters: str) -> int:
+    return 10 if clusters == "equal" else (2 if rng.random() < 0.5 else 18)
+
+
+def b_continuous(rng: random.Random, spec: Dict) -> List[List[float]]:
+    """Per seed, the paired differences D = delta + kappa_s + c_s + d_si."""
+    rho, var, shift = spec["rho"], spec["var"], spec["effect"] == "shift"
+    out = []
+    for _ in range(spec["seeds"]):
+        n = _cluster_size(rng, spec["clusters"])
+        c = rng.gauss(0.0, math.sqrt(rho * var))
+        m_s = _HET[0] if rng.random() < 0.5 else _HET[1]
+        kappa = (0.1 if n == 2 else -0.1) if (spec["clusters"] == "unequal" and shift) else 0.0
+        sd = math.sqrt((1 - rho) * var)
+        world = []
+        for _ in range(n):
+            if not shift:
+                delta = 0.0
+            elif spec["shape"] == "heterogeneous":
+                delta = 0.3 * (1 + 0.8 * (2 * (rng.random() < 0.5) - 1))
+            else:
+                delta = 0.3
+            world.append(delta + kappa + c + sd * _shape(rng, spec["shape"], m_s))
+        out.append(world)
+    return out
+
+
+def _poisson(rng: random.Random, lam: float) -> int:
+    """Poisson by inversion of its cumulative distribution (exact for any mean used here)."""
+    u, k, p = rng.random(), 0, math.exp(-lam)
+    c = p
+    while u > c:
+        k += 1
+        p *= lam / k
+        c += p
+        if p == 0.0 and k > lam:                       # numerical tail - u is above every representable c
+            break
+    return k
+
+
+def b_counts(rng: random.Random, spec: Dict) -> List[List[float]]:
+    """Per seed, the paired count differences Y1 - Y0 with seed and shared subject frailties."""
+    dist = spec["dist"]
+    alpha = math.log(0.2) if dist == "rare" else math.log(2.0)
+    rr = 0.7 if spec["effect"] == "shift" else 1.0
+    out = []
+    for _ in range(spec["seeds"]):
+        n = _cluster_size(rng, spec["clusters"])
+        u = rng.gauss(0.0, 0.5)
+        world = []
+        for _ in range(n):
+            lam0 = math.exp(alpha + u + rng.gauss(0.0, 0.5))
+            lam1 = lam0 * rr
+            if dist == "zero_inflated" and rng.random() < 0.4:
+                y0 = y1 = 0
+            elif dist == "overdispersed":
+                y0 = _poisson(rng, lam0 * rng.expovariate(1.0))
+                y1 = _poisson(rng, lam1 * rng.expovariate(1.0))
+            else:
+                y0, y1 = _poisson(rng, lam0), _poisson(rng, lam1)
+            world.append(float(y1 - y0))
+        out.append(world)
+    return out
+
+
+def b_truth(spec: Dict) -> float:
+    if spec["effect"] == "null":
+        return 0.0
+    if spec["kind"] == "continuous":
+        if spec["clusters"] == "unequal":
+            return 0.22 if spec["estimand"] == "patient_weighted" else 0.30
+        return 0.3
+    base = (0.2 if spec["dist"] == "rare" else 2.0) * math.exp(0.25) * (0.7 - 1.0)
+    return base * (0.6 if spec["dist"] == "zero_inflated" else 1.0)
+
+
+def b_settings(seed_counts=B_SEEDS) -> Dict[str, Dict]:
+    out = {}
+
+    def add(name, **spec):
+        spec.setdefault("methods", METHODS)
+        spec.setdefault("negative", False)
+        spec["truth"] = b_truth(spec)
+        out[name] = spec
+
+    for S in seed_counts:
+        for effect in ("null", "shift"):
+            for shape in B_SHAPES:
+                for clusters in ("equal", "unequal"):
+                    for est in (("patient_weighted",) if clusters == "equal" else ("patient_weighted", "seed_weighted")):
+                        add(f"B-cont-{shape}-{clusters}-{effect}-S{S}-{est[:4]}", kind="continuous", shape=shape,
+                            clusters=clusters, effect=effect, seeds=S, rho=0.30, var=1.6, estimand=est)
+            for rho, var, tag in ((0.05, 1.6, "rho0.05"), (0.70, 1.6, "rho0.70"), (0.30, 0.4, "var0.4")):
+                add(f"B-cont-normal-equal-{effect}-S{S}-{tag}", kind="continuous", shape="normal", clusters="equal",
+                    effect=effect, seeds=S, rho=rho, var=var, estimand="patient_weighted")
+            for dist in B_COUNTS:
+                for clusters in ("equal", "unequal"):
+                    for est in (("patient_weighted",) if clusters == "equal" else ("patient_weighted", "seed_weighted")):
+                        add(f"B-count-{dist}-{clusters}-{effect}-S{S}-{est[:4]}", kind="count", dist=dist,
+                            clusters=clusters, effect=effect, seeds=S, estimand=est)
+        add(f"B-NC-subject-bootstrap-S{S}", kind="continuous", shape="normal", clusters="equal", effect="shift",
+            seeds=S, rho=0.70, var=1.6, estimand="patient_weighted", methods=("percentile",), negative=True,
+            patients_as_clusters=True)
+    return out
+
+
+def _b_one(args) -> Dict:
+    name, spec, rep, alpha, boot, phase = args
+    rng = random.Random(f"{phase}|{name}|data|{rep}")
+    data = b_continuous(rng, spec) if spec["kind"] == "continuous" else b_counts(rng, spec)
+    clusters = ([(d, 1) for ds in data for d in ds] if spec.get("patients_as_clusters")
+                else [(sum(ds), len(ds)) for ds in data])
+    return _intervals(clusters, spec, alpha, boot, rep)
+
+
+def _b_regime(spec: Dict) -> Dict:
+    group = ("count_rare" if spec.get("dist") == "rare" else "count") if spec["kind"] == "count" else "continuous"
+    return {"outcome_kind": spec["kind"], "group": group, "shape": spec.get("shape") or spec.get("dist"),
+            "clusters": spec["clusters"], "effect": spec["effect"], "rho": spec.get("rho"), "var": spec.get("var")}
+
+
+def run_ademp2b(reps: int = 5000, alpha: float = 0.05, bootstrap: int = 2000, workers: int = 1,
+                phase: str = "final2b", only: Optional[List[str]] = None) -> Dict:
+    settings = {k: v for k, v in b_settings().items() if only is None or k in only}
+    jobs = [(name, spec, rep, alpha, bootstrap, phase) for name, spec in settings.items() for rep in range(reps)]
+    t0 = time.perf_counter()
+    if workers > 1:
+        from multiprocessing import Pool
+        with Pool(workers) as pool:
+            res = pool.map(_b_one, jobs, chunksize=max(1, len(jobs) // (workers * 16)))
+    else:
+        res = [_b_one(j) for j in jobs]
+    threshold = _threshold(alpha, reps)
+    rows = []
+    for k, (name, spec) in enumerate(settings.items()):
+        rows += _method_rows(name, spec, res[k * reps:(k + 1) * reps], reps, threshold, _b_regime(spec))
+    return {"phase": phase, "reps": reps, "bootstrap": bootstrap, "alpha": alpha, "threshold": threshold,
+            "runtime_s": round(time.perf_counter() - t0, 1), "rows": rows, "decision": decide_2b(rows, reps)}
+
+
+def decide_2b(rows: List[Dict], reps: int) -> Dict:
+    """The decisions fixed in ademp2.md, module B."""
+    real = [r for r in rows if not r["negative_control"]]
+    pct = [r for r in real if r["method"] == "percentile"]
+    validated = {}
+    for group in ("continuous", "count", "count_rare"):
+        g = [r for r in pct if r["group"] == group]
+        if not g:
+            continue
+        validated[group] = next((S for S in (30, 100) if all(r["adequate"] for r in g if r["seeds"] == S)
+                                 and any(r["seeds"] == S for r in g)), None)
+    inadequate = [{"setting": r["setting"], "seeds": r["seeds"], "coverage": r["coverage"],
+                   **{k: r[k] for k in ("group", "shape", "clusters", "estimand", "rho", "var", "effect")}}
+                  for r in pct if not r["adequate"]]
+    replacement = {}
+    for kind in ("continuous", "count"):
+        sub = [r for r in real if r["outcome_kind"] == kind]
+        if sub:
+            replacement[kind] = decide(sub)
+    nc = [r for r in rows if r["negative_control"]]
+    nc_ok = bool(nc) and all(r["coverage"] is not None and not r["adequate"] for r in nc)
+    band = 3 * math.sqrt(0.05 * 0.95 / reps) + 0.01
+    type1 = [{"setting": r["setting"], "method": r["method"], "rejection": r["rejection"]} for r in real
+             if r["effect"] == "null" and r["rejection"] is not None and abs(r["rejection"] - 0.05) > band]
+    return {"validated_seeds": validated, "percentile_inadequate": inadequate, "replacement": replacement,
+            "negative_control_detected": nc_ok, "type1_outside_band": type1, "type1_band": band,
+            "verdict": ("DEFECT: the negative control was not detected" if not nc_ok else
+                        "; ".join(f"{g}: validated from S = {S}" if S else f"{g}: not validated at S <= 100"
+                                  for g, S in validated.items()))}
+
+
+def ademp2b_report(res: Dict, educational: bool = False, identity: Optional[Dict] = None,
+                   renderer: Optional[Dict] = None) -> str:
+    f = lambda x, d=4: "-" if x is None else f"{x:.{d}f}"  # noqa: E731
+    lines = [f"ADEMP 2 module B - phase {res['phase']}, {res['reps']} repetitions, {res['bootstrap']} resamples, "
+             f"adequate: coverage >= {res['threshold']:.4f}", "",
+             "| Setting | method | truth | bias (MCSE) | emp. SE | RMSE | coverage (MCSE) | uncond. | width | "
+             "rejects 0 | degenerate | fail | adequate |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for r in res["rows"]:
+        lines.append(f"| {r['setting']}{' (negative control)' if r['negative_control'] else ''} | {r['method']} | "
+                     f"{r['truth']:+.4f} | {f(r['bias'])} ({f(r['bias_mcse'])}) | {f(r['empirical_se'])} | "
+                     f"{f(r['rmse'])} | {f(r['coverage'])} ({f(r['coverage_mcse'])}) | "
+                     f"{f(r['coverage_unconditional'])} | {f(r['mean_width'])} | {f(r['rejection'], 3)} | "
+                     f"{f(r['degenerate'], 3)} | {r['failures']} | {'yes' if r['adequate'] else 'NO'} |")
+    d = res["decision"]
+    lines += ["", f"Decision 1 (validated conditions, percentile adequate in every setting of the group): {d['verdict']}."]
+    lines += ["", "Decision 2 - settings where the percentile interval is not adequate:", ""]
+    lines += [f"- {x['setting']}: coverage {f(x['coverage'])}" for x in d["percentile_inadequate"]] or ["- none"]
+    lines += ["", "Decision 3 - the ADEMP 1 replacement rule per outcome kind (reported, no default changes):"]
+    lines += [f"- {k}: {v['verdict']}" for k, v in d["replacement"].items()]
+    lines += ["", f"Decision 4 - negative control (subject bootstrap) detected at every S: "
+                  f"{'yes' if d['negative_control_detected'] else 'NO - a defect'}.",
+              f"Decision 5 - type I error outside 0.05 +- {d['type1_band']:.4f}: "
+              + (", ".join(f"{x['setting']} {x['method']} {x['rejection']:.3f}" for x in d["type1_outside_band"])
+                 or "none") + "."]
+    identity = identity or res.get("engine")
+    lines += _footer(identity, renderer, [(explain.ADEMP2, "Module B - continuous and count outcomes",
+                                           "ADEMP 2 protocol, module B"),
+                                          (explain.VALIDATION_CODE, None, "Benchmark implementation")],
+                     phase_and_namespace=res.get("phase"), repetitions=res.get("reps"),
+                     bootstrap_resamples=res.get("bootstrap"), alpha=res.get("alpha"),
+                     independent_unit="the seed", estimands="patient-weighted and seed-weighted")
+    if educational:
+        lines += explain.interpretation(["ademp_measures", "pilot_final", "outcome_shapes", "paired_seeds",
+                                         "estimand_patient", "estimand_seed", "bootstrap_interval", "degenerate"],
+                                        identity)
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Monte Carlo validation of Planspiel's paired statistics.")
     parser.add_argument("--setting", action="append", default=None, choices=sorted(SETTINGS))
     parser.add_argument("--ademp", action="store_true", help="the extended benchmark (docs/validation/ademp.md)")
     parser.add_argument("--educational", action="store_true",
                         help="add 'How to interpret this report' to the markdown report (same numbers)")
+    parser.add_argument("--ademp2b", action="store_true",
+                        help="ADEMP 2 module B, continuous and count outcomes (docs/validation/ademp2.md)")
     parser.add_argument("--ademp2a", action="store_true",
                         help="ADEMP 2 module A, informative missingness (docs/validation/ademp2.md)")
-    parser.add_argument("--phase", default="final", choices=["pilot", "final", "pilot2a", "final2a"],
+    parser.add_argument("--phase", default="final", choices=["pilot", "final", "pilot2a", "final2a", "pilot2b",
+                                                             "final2b"],
                         help="ADEMP data namespace: pilot and final never share data")
     parser.add_argument("--reps", type=int, default=5000)
     parser.add_argument("--bootstrap", type=int, default=2000)
@@ -726,6 +978,18 @@ if __name__ == "__main__":
     import os
     workers = args.workers or os.cpu_count() or 1
     identity = __import__("planspiel.identity", fromlist=["x"]).engine_identity()
+    if args.ademp2b:
+        phase = {"pilot": "pilot2b", "final": "final2b"}.get(args.phase, args.phase)     # module B's own namespaces
+        res = run_ademp2b(args.reps, args.alpha, args.bootstrap, workers, phase)
+        text = ademp2b_report(res, educational=args.educational, identity=identity)
+        print(text)
+        if args.markdown:
+            with open(args.markdown, "w") as f:
+                f.write(text + "\n")
+        if args.json:
+            with open(args.json, "w") as f:
+                json.dump({"engine": identity, **res}, f, indent=1)
+        sys.exit(0 if res["decision"]["negative_control_detected"] else 1)
     if args.ademp2a:
         phase = {"pilot": "pilot2a", "final": "final2a"}.get(args.phase, args.phase)     # module A's own namespaces
         res = run_ademp2a(args.reps, args.alpha, args.bootstrap, workers, phase)

@@ -230,6 +230,13 @@ BLOCKS: Dict[str, tuple] = {
         "a logical requirement; a failure is a defect. Population containment: the bounds contain the model's "
         "population truth - not guaranteed, only measured.",
         [(ADEMP2, "Decisions fixed now")]),
+    "outcome_shapes": (
+        "Continuous and count outcomes",
+        "The intervals resample whole seeds; how well they work depends on the outcome's shape. Skewed or "
+        "heavy-tailed differences, strong clustering within worlds (high intracluster correlation), unequal "
+        "world sizes and rare counts make the resampled distribution a poorer guide with few seeds - the benchmark "
+        "measures at which number of seeds coverage is adequate for each.",
+        [(ADEMP2, "Module B - continuous and count outcomes")]),
     "seeds_vs_bias": (
         "Why more seeds do not help against selection",
         "More seeds narrow the interval around the complete-case estimate but do not move the estimate towards the "
