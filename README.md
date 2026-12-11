@@ -251,11 +251,6 @@ command and option:
   full reruns as recorded Gleitzeit runs, verified (playback, branch = rerun,
   invariants, Gleitzeit's own seal), compared with paired, seed-clustered
   statistics fixed before the run.
-- **Validated statistics** ([docs/validation](https://github.com/leifmarkthaler/planspiel/blob/v0.4.0/docs/validation/README.md)) -
-  Monte Carlo benchmarks (ADEMP) of the estimators and intervals - about 400
-  settings at 5,000 repetitions each, over binary, continuous and count
-  outcomes, informative missingness, alternative intervals and multiplicity:
-  which designs they hold for, and where they fail.
 - **Datasets** (`planspiel.dataset`) - recorded worlds exported as verified
   tables (observations, hidden truth, events, outcomes), split by seed.
 - **Packaged scenarios** - spondylodiscitis with an epidural abscess (the
@@ -270,6 +265,26 @@ command and option:
 
 *One synthetic patient (seed 7), three scripted policies - regenerate with
 `docs/images/make_spondylodiscitis_timeline.py`. Synthetic, no clinical evidence.*
+
+## How Planspiel is validated
+
+Five kinds of evidence, each checked independently of the code it tests
+([docs/validation](docs/validation/README.md)):
+
+| | What is checked | Against |
+|---|---|---|
+| 1. Simulation correctness | the event queue, shared resources, waiting times | M/M/c queueing theory (Erlang C, Little's law) and an independent SimPy model - customer by customer identical in every replication |
+| 2. Counterfactual correctness | branches, action-level interventions, interference through a shared resource | closed-form potential outcomes (`causal_reference`, `causal_reference_shared`, the agentless `exposure_reference`) - every world, exactly |
+| 3. Statistical validity | estimators and intervals: binary, continuous and count outcomes, missingness, multiplicity, intervention effects | Monte Carlo studies (ADEMP 1-3), about 450 settings at 5,000 repetitions each - which designs they hold for, and where they fail |
+| 4. Computational reproducibility | playback, branch = fresh rerun, isolation of the original | every run of every experiment (checks E1-E3) |
+| 5. Execution integrity | the recorded history and the sealed task results | Gleitzeit's graph and evidence verification (check E6) |
+
+Reports use the statistical results directly: each comparison says whether it
+lies within the [empirically tested operating conditions](docs/validation/conditions.md),
+which are generated from the archived study results. Outside them a report
+gives the estimate without an interval unless one is requested. Known
+inadequate conditions get the estimate only. None of this validates a
+scenario's clinical content.
 
 ## Documentation
 
