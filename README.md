@@ -21,7 +21,7 @@ Execution, persistence, replay and provenance are handled by [Gleitzeit](https:/
 ## Quickstart
 
 ```bash
-pip install planspiel                  # brings Gleitzeit along
+uv pip install planspiel               # brings Gleitzeit along
 ```
 
 **1. Describe a world.** Patients arrive one an hour, each in a high- or
@@ -67,10 +67,10 @@ calibration - every measure per scripted policy, pooled over the worlds (...):
 ```
 
 **3. Run an experiment in Gleitzeit.** Start Gleitzeit from the same folder -
-its workers import `treatment.py` from there (Redis needed; see Gleitzeit's
-[install](https://github.com/leifmarkthaler/gleitzeit#install)):
+its workers import `treatment.py` from there:
 
 ```bash
+docker run -d --name redis -p 6379:6379 redis:7-alpine   # optional: if no Redis is running yet
 gleitzeit serve
 ```
 
