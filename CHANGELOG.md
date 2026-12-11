@@ -2,6 +2,7 @@
 
 ## 0.4.1 - unreleased
 
+- `docs/README.md`: an index of the documentation.
 - README: the quickstart model laid out for reading, and the same world written procedurally in a
   collapsible block - a test takes both from the README and requires the same worlds.
 
