@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 - 2026-12-11
+
+Statistics validation - ADEMP 2, module A (informative missingness):
+
+- The protocol ([docs/validation/ademp2.md](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/ademp2.md))
+  committed before any code or run, with three amendments recorded before the final run; the benchmark
+  (`python -m planspiel.validation --ademp2a`): seven missingness mechanisms, complete case against
+  worst/best-case bounds, decisions fixed in advance; `stats.bounds_from_values` shared by production and
+  the benchmark. Pilot results archived; final results follow.
+
+Reports:
 
 - **Educational report mode (opt-in)**: `--educational` on `planspiel.experiment` and
   `planspiel.validation`, and `python -m planspiel.report <result.json> [--educational]`, which renders a
@@ -13,7 +23,7 @@
   not linked as if it applied; a later renderer is stated. A saved ADEMP 2 result shows decision 4 in the
   version it was decided under.
 
-## 0.2.2 - 2026-12-11
+README: a new opening - reproducible world simulation and counterfactual experiments.
 
 Dataset export, after a review of 0.2.1:
 
