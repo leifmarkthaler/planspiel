@@ -29,6 +29,8 @@ playback and the reference hashes show that the code computes what it
 computed before - not that what it computes is clinically right.
 """
 
+import contextlib
+import contextvars
 import copy
 import hashlib
 import heapq
@@ -52,40 +54,86 @@ def digest(value: Any) -> str:
     return "sha256:" + hashlib.sha256(canonical(value)).hexdigest()
 
 
-def draw(state: Dict, stream: str) -> float:
-    """A uniform number in [0, 1) from the keyed stream `stream` - advances its counter."""
+# Temporal integrity verification (checks.py "no future"): while a perturbation is
+# active, every draw whose effective time lies after its cut gets other numbers.
+# Off (always, outside the check) a draw's value never depends on `at`.
+_TEMPORAL: contextvars.ContextVar = contextvars.ContextVar("planspiel_temporal", default=None)
+
+
+@contextlib.contextmanager
+def perturb_future(after: float, salt: str = "future"):
+    """Within this block draws effective after minute `after` are replaced
+    (declared `at=` later than it, or undeclared and drawn at a clock later than
+    it). Yields the coverage: per stream, the draws perturbed, kept, and
+    undeclared (at setup - clock 0 before any decision - or later)."""
+    coverage: Dict[str, Dict[str, int]] = {}
+    token = _TEMPORAL.set({"after": after, "salt": salt, "coverage": coverage})
+    try:
+        yield coverage
+    finally:
+        _TEMPORAL.reset(token)
+
+
+def _temporal_salt(state: Dict, stream: str, at: Optional[float]) -> bytes:
+    t = _TEMPORAL.get()
+    if t is None:
+        return b""
+    c = t["coverage"].setdefault(stream, {"perturbed": 0, "kept": 0, "undeclared_setup": 0,
+                                         "undeclared_later": 0})
+    if at is None:
+        setup = state.get("clock", 0) == 0 and state.get("decisions", 0) == 0
+        c["undeclared_setup" if setup else "undeclared_later"] += 1
+        effective = state.get("clock", 0)
+    else:
+        effective = at
+    if effective > t["after"]:
+        c["perturbed"] += 1
+        return ("|" + t["salt"]).encode()
+    c["kept"] += 1
+    return b""
+
+
+def draw(state: Dict, stream: str, at: Optional[float] = None) -> float:
+    """A uniform number in [0, 1) from the keyed stream `stream` - advances its counter.
+    `at`: the minute the value takes effect, when it is drawn earlier (metadata -
+    the value is the same with or without it; temporal integrity verification
+    replaces it when `at` lies after the cut)."""
     counters = state["rng"]
     n = counters.get(stream, 0)
     counters[stream] = n + 1
-    h = hashlib.sha256(f"{state['seed']}|{stream}|{n}".encode()).digest()
+    h = hashlib.sha256(f"{state['seed']}|{stream}|{n}".encode() + _temporal_salt(state, stream, at)).digest()
     return int.from_bytes(h[:8], "big") / 2 ** 64
 
 
-def keyed(state: Dict, stream: str, key: Any) -> float:
+def keyed(state: Dict, stream: str, key: Any, at: Optional[float] = None) -> float:
     """A uniform number in [0, 1) that belongs to (seed, stream, key) - no
     counter, the state is not changed. For values that belong to a key, not
     to a sequence: the weather of hour 14, call number 37. The same key gives
     the same number however often, in whatever order, in any branch - and
     asking for it inside observe() is allowed. `key`: anything plain JSON
     (int, str, a list of them). Its own hash domain: never equal to, or
-    correlated with, the counter draws of a stream of the same name."""
-    h = hashlib.sha256(b"keyed|" + canonical([state["seed"], stream, key])).digest()
+    correlated with, the counter draws of a stream of the same name. `at`: the
+    minute the value takes effect (a deterioration at hour 30 drawn at setup) -
+    metadata, as for draw()."""
+    h = hashlib.sha256(b"keyed|" + canonical([state["seed"], stream, key])
+                       + _temporal_salt(state, stream, at)).digest()
     return int.from_bytes(h[:8], "big") / 2 ** 64
 
 
-def keyed_gauss(state: Dict, stream: str, key: Any, mu: float = 0.0, sigma: float = 1.0) -> float:
+def keyed_gauss(state: Dict, stream: str, key: Any, mu: float = 0.0, sigma: float = 1.0,
+                at: Optional[float] = None) -> float:
     """Normal via Box-Muller from the keyed numbers of (key, 0) and (key, 1)."""
     import math
-    u1 = max(keyed(state, stream, [key, 0]), 1e-12)
-    u2 = keyed(state, stream, [key, 1])
+    u1 = max(keyed(state, stream, [key, 0], at), 1e-12)
+    u2 = keyed(state, stream, [key, 1], at)
     return mu + sigma * math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
 
 
-def gauss(state: Dict, stream: str, mu: float = 0.0, sigma: float = 1.0) -> float:
+def gauss(state: Dict, stream: str, mu: float = 0.0, sigma: float = 1.0, at: Optional[float] = None) -> float:
     """Normal via Box-Muller from two draws of the same stream."""
     import math
-    u1 = max(draw(state, stream), 1e-12)
-    u2 = draw(state, stream)
+    u1 = max(draw(state, stream, at), 1e-12)
+    u2 = draw(state, stream, at)
     return mu + sigma * math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
 
 
@@ -230,9 +278,11 @@ def step(state: Dict, actions: Dict[str, Dict], engine,
     if s.get("done"):
         s["pending"] = []
     s["pending"].sort()
-    # this step's allocations go into its record, not the state - before the state is hashed
-    allocations = [a for name in sorted(s.get("resources", {}))
-                   for a in s["resources"][name].pop("last_allocations", [])]
+    # this step's allocations and resource operations go into its record, not the state -
+    # before the state is hashed; finished bookings and blocks leave the state (bounded state)
+    from .resources import prune, take_records
+    allocations, resource_ops = take_records(s)
+    prune(s)
     after = digest(s)
     observations = {pid: engine.observe(s, pid) for pid in s["pending"]}
     if digest(s) != after:
@@ -255,6 +305,7 @@ def step(state: Dict, actions: Dict[str, Dict], engine,
         "input_hash": digest(received),
         "invalid_inputs": input_problems,
         "allocations": allocations,
+        "resource_ops": resource_ops,
         "processed_events": processed,
         "clock": s["clock"],
         "engine": engine_identity(),

@@ -27,31 +27,32 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 from . import core
 
 
-def _u(state: Dict, stream: str, key: Any, i: Optional[int] = None) -> float:
+def _u(state: Dict, stream: str, key: Any, i: Optional[int] = None, at: Optional[float] = None) -> float:
     if key is None:
-        return core.draw(state, stream)
-    return core.keyed(state, stream, key if i is None else [key, i])
+        return core.draw(state, stream, at)
+    return core.keyed(state, stream, key if i is None else [key, i], at)
 
 
-def uniform(state: Dict, stream: str, lo: float, hi: float, key: Any = None) -> float:
+def uniform(state: Dict, stream: str, lo: float, hi: float, key: Any = None, at: Optional[float] = None) -> float:
     if hi < lo:
         raise ValueError(f"uniform: hi {hi} < lo {lo}")
-    return lo + (hi - lo) * _u(state, stream, key)
+    return lo + (hi - lo) * _u(state, stream, key, at=at)
 
 
-def bernoulli(state: Dict, stream: str, p: float, key: Any = None) -> bool:
+def bernoulli(state: Dict, stream: str, p: float, key: Any = None, at: Optional[float] = None) -> bool:
     if not 0 <= p <= 1:
         raise ValueError(f"bernoulli: p {p} not in [0, 1]")
-    return _u(state, stream, key) < p
+    return _u(state, stream, key, at=at) < p
 
 
-def categorical(state: Dict, stream: str, weights: Union[Dict[str, float], Sequence[float]], key: Any = None):
+def categorical(state: Dict, stream: str, weights: Union[Dict[str, float], Sequence[float]], key: Any = None,
+                at: Optional[float] = None):
     """A dict: one of its keys (in sorted order - the result does not depend on
     how the dict was built); a list: an index."""
     items = sorted(weights.items()) if isinstance(weights, dict) else list(enumerate(weights))
     if not items or any(w < 0 for _, w in items) or sum(w for _, w in items) <= 0:
         raise ValueError("categorical: non-negative weights with a positive sum")
-    target = _u(state, stream, key) * sum(w for _, w in items)
+    target = _u(state, stream, key, at=at) * sum(w for _, w in items)
     acc = 0.0
     for name, w in items:
         acc += w
@@ -60,24 +61,26 @@ def categorical(state: Dict, stream: str, weights: Union[Dict[str, float], Seque
     return items[-1][0]
 
 
-def normal(state: Dict, stream: str, mu: float = 0.0, sigma: float = 1.0, key: Any = None) -> float:
+def normal(state: Dict, stream: str, mu: float = 0.0, sigma: float = 1.0, key: Any = None,
+           at: Optional[float] = None) -> float:
     if sigma < 0:
         raise ValueError("normal: sigma >= 0")
     if key is None:
-        return core.gauss(state, stream, mu, sigma)
-    return core.keyed_gauss(state, stream, key, mu, sigma)
+        return core.gauss(state, stream, mu, sigma, at)
+    return core.keyed_gauss(state, stream, key, mu, sigma, at)
 
 
-def lognormal(state: Dict, stream: str, median: float, sigma: float, key: Any = None) -> float:
+def lognormal(state: Dict, stream: str, median: float, sigma: float, key: Any = None,
+              at: Optional[float] = None) -> float:
     if median <= 0:
         raise ValueError("lognormal: median > 0")
-    return median * math.exp(normal(state, stream, 0.0, sigma, key))
+    return median * math.exp(normal(state, stream, 0.0, sigma, key, at))
 
 
-def exponential(state: Dict, stream: str, mean: float, key: Any = None) -> float:
+def exponential(state: Dict, stream: str, mean: float, key: Any = None, at: Optional[float] = None) -> float:
     if mean <= 0:
         raise ValueError("exponential: mean > 0")
-    return -mean * math.log(1.0 - _u(state, stream, key))
+    return -mean * math.log(1.0 - _u(state, stream, key, at=at))
 
 
 def _rate_fn(rate_per_hour) -> Callable[[int], float]:
@@ -106,10 +109,10 @@ def arrivals(state: Dict, stream: str, rate_per_hour, start: int, end: int, cloc
         return []
     out, t, k = [], float(start), 0
     while True:
-        t += -60.0 / max_rate * math.log(1.0 - core.keyed(state, stream, ["gap", k]))
+        t += -60.0 / max_rate * math.log(1.0 - core.keyed(state, stream, ["gap", k], at=t))
         if t >= end:
             return out
         minute = int(t)
-        if core.keyed(state, stream, ["accept", k]) < rate((clock0 + minute) % 1440) / max_rate:
+        if core.keyed(state, stream, ["accept", k], at=minute) < rate((clock0 + minute) % 1440) / max_rate:
             out.append(minute)
         k += 1

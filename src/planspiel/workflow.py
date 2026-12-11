@@ -31,14 +31,25 @@ import gleitzeit as gz
 from planspiel.scenarios import DEFAULT
 
 
+def model_input(scenario):
+    """A declarative scenario's canonical model (planspiel.model), else None - a
+    declared input of the run's first task, so Gleitzeit records and archives the
+    model itself, not only its digest (the declared-inputs principle)."""
+    from planspiel.scenarios import load
+    return getattr(load(scenario), "MODEL", None)
+
+
 @gz.task(timeout=60)
-def admit(seed, scenario, world):
+def admit(seed, scenario, world, model=None):
     """The world's start: state 0 and who decides first. `scenario`: the
-    scenario module (scenarios.load); `world`: its initial_state's arguments.
+    scenario module (scenarios.load); `world`: its initial_state's arguments;
+    `model`: a declarative scenario's canonical model (checked against the module).
     The scenario's name travels next to the state (not in it) to every step."""
     from planspiel import core
+    from planspiel.model import check_run_model
     from planspiel.scenarios import load, pending_items
     engine = load(scenario)
+    check_run_model(engine, model, scenario)
     state = engine.initial_state(seed, **world)
     # a world may end before anyone decides (initial_state already done)
     return {"state": state, "scenario": scenario, "record": None, "done": state["done"],
@@ -179,7 +190,7 @@ def encounter(seed, policy, patients=1, spacing_min=30, mri_units=None, options=
               scenario=DEFAULT, world=None):
     """One world. scenario: a module name (scenarios.load); world: its
     initial_state's arguments (default: patients / spacing_min / mri_units)."""
-    start = admit(seed, scenario, world_args(patients, spacing_min, mri_units, world))
+    start = admit(seed, scenario, world_args(patients, spacing_min, mri_units, world), model_input(scenario))
     return gz.loop(lambda previous: course(previous, policy, options, scenario),
                    start=start, until="done == True", max_iterations=max_moments, name="course")
 

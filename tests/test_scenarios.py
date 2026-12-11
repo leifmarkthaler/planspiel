@@ -97,7 +97,10 @@ def test_spondylodiscitis_hashes_did_not_move():
     assert core.digest(copy.deepcopy(final)) == REFERENCE_7_TWO_TOGETHER_MRI_NOW
 
 
-REFERENCE_7_TWO_TOGETHER_MRI_NOW = "sha256:9ca3648dcc068ec57ba039079d83469957f731e2a22178a1109be8d4d8054988"   # recorded at f2a1685, before the refactoring
+REFERENCE_7_TWO_TOGETHER_MRI_NOW = "sha256:48f6dbe51e306b10b6078e3022d80a78277a28419534218993a8b14caf700d3a"
+# 0.3.0: booking ids, `until` on every booking, finished bookings pruned - the state changed, the course
+# did not (every reference world's steps, allocations and outcomes compared with 0.2.2: identical).
+# Before 0.3.0 (recorded at f2a1685): sha256:9ca3648dcc068ec57ba039079d83469957f731e2a22178a1109be8d4d8054988
 
 
 def _variant(name, **overrides):

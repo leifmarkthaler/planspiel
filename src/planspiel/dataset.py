@@ -91,7 +91,7 @@ TABLES = {
 }
 # replayed and compared with the record (fields an old record lacks are reported, not compared)
 REPLAYED_FIELDS = ("decision", "clock", "decided", "inputs", "input_hash", "processed_events", "allocations",
-                   "scenario_hash", "scenario_version", "schema_version", "resulting_state_hash", "action_hash",
+                   "resource_ops", "scenario_hash", "scenario_version", "schema_version", "resulting_state_hash", "action_hash",
                    "observation_hashes")
 
 
@@ -449,7 +449,10 @@ def export(worlds: Iterable[Dict], engine, writer, experiment_id: str, splits: D
     return {
         "schema_version": SCHEMA_VERSION, "experiment_id": experiment_id, "exporter": engine_identity(),
         "scenario": {"module": engine.__name__, "name": engine.SCENARIO.get("name"),
-                     "version": engine.SCENARIO.get("version"), "identity": scenario_identity(engine)},
+                     "version": engine.SCENARIO.get("version"), "identity": scenario_identity(engine),
+                     # a declarative scenario: the canonical model itself and its digest (planspiel.model)
+                     **({"model": engine.MODEL, "model_digest": engine.MODEL_DIGEST}
+                        if hasattr(engine, "MODEL") else {})},
         "worlds": summaries,
         "shared_initial_conditions": [ws for ws in shared.values() if len(ws) > 1],
         "coupling": coupling(engine, summaries, e7),

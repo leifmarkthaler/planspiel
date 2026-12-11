@@ -35,10 +35,11 @@ jobs:
       - name: Scenario checks
         run: |
           for s in spondylodiscitis cauda_equina triage_desk; do
-            python -m planspiel.checks "$s" --world '{}' --world '{"patients": 3, "spacing_min": 0}'
+            python -m planspiel.checks "$s" --temporal --world '{}' --world '{"patients": 3, "spacing_min": 0}'
           done
-          python -m planspiel.checks ckd_outpatient --world '{}' --world '{"patients": 3, "months": 24}'
-          python -m planspiel.checks causal_reference --world '{}' --world '{"patients": 3}'
+          python -m planspiel.checks ckd_outpatient --temporal --world '{}' --world '{"patients": 3, "months": 24}'
+          python -m planspiel.checks causal_reference --temporal --world '{}' --world '{"patients": 3}'
+          python -m planspiel.checks declarative_reference --temporal --strict --world '{}' --world '{"patients": 3}'
 
   live:
     runs-on: ubuntu-latest
@@ -66,7 +67,7 @@ jobs:
           curl -sfL -o /dev/null http://localhost:8000/health || { cat "$RUNNER_TEMP/serve.log"; exit 1; }
       - name: Batch experiments (both scenarios)
         run: |
-          for e in ci-smoke ci-cauda ci-triage; do
+          for e in ci-smoke ci-cauda ci-triage ci-declarative; do
             python -m planspiel.experiment "experiments/$e.yaml" --out "$RUNNER_TEMP/$e"
           done
       - name: A dataset from real runs - exported, downloaded, checked; a corrupted source refused

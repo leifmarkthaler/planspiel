@@ -34,7 +34,7 @@ import gleitzeit as gz
 from gleitzeit.client import GleitzeitClient
 
 from planspiel.scenarios import DEFAULT
-from planspiel.workflow import course, encounter
+from planspiel.workflow import course, encounter, model_input
 
 API = os.environ.get("GLEITZEIT_API_URL", "http://localhost:8000")
 
@@ -48,10 +48,12 @@ def lineage(branch_of, after_decision, checkpoint_hash, policy, kind="continuati
 
 
 @gz.task(timeout=60)
-def resume(checkpoint, origin, scenario="spondylodiscitis"):
-    """The checkpoint as this run's starting point (after the lineage is recorded)."""
+def resume(checkpoint, origin, scenario="spondylodiscitis", model=None):
+    """The checkpoint as this run's starting point (after the lineage is recorded);
+    `model`: a declarative scenario's canonical model, as in admit()."""
     from planspiel import core
     from planspiel.scenarios import load, pending_items
+    from planspiel.model import check_run_model
     # the run continues the state its lineage names - not another one
     if core.digest(checkpoint) != origin["checkpoint_hash"]:
         raise ValueError(f"the checkpoint's hash {core.digest(checkpoint)} is not the one its lineage records "
@@ -60,6 +62,7 @@ def resume(checkpoint, origin, scenario="spondylodiscitis"):
         raise ValueError(f"the checkpoint is after decision {checkpoint['decisions']}, its lineage says "
                          f"{origin['after_decision']}")
     engine = load(scenario)
+    check_run_model(engine, model, scenario)
     return {"state": checkpoint, "scenario": scenario, "record": None, "done": checkpoint["done"],
             "origin": origin["checkpoint_hash"],
             "pending": pending_items(engine, {k: engine.observe(checkpoint, k) for k in checkpoint["pending"]},
@@ -71,7 +74,7 @@ def resume(checkpoint, origin, scenario="spondylodiscitis"):
 def encounter_from(checkpoint, policy, branch_of, after_decision, checkpoint_hash, kind="continuation", options=None,
                    max_moments=90, scenario=DEFAULT):
     origin = lineage(branch_of, after_decision, checkpoint_hash, policy, kind)
-    start = resume(checkpoint, origin, scenario)
+    start = resume(checkpoint, origin, scenario, model_input(scenario))
     return gz.loop(lambda previous: course(previous, policy, options, scenario),
                    start=start, until="done == True", max_iterations=max_moments, name="course")
 

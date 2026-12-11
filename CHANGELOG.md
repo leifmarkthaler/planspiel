@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.4.0 - 2026-12-11
+
+Declarative scenarios (`planspiel.model`):
+
+- A scenario as a model - `baseline`, `state`, `measure`, `event`, `action`, `outcome`,
+  `intervention`, `hook`, `reveals` - with triggers (`"start"`, an event, `"released:<measure>"`,
+  `"decided:<action>"`, `every(...)`), compiled by `compile_into(globals(), M)` into the ordinary
+  scenario contract. Event-driven: nothing is evaluated without a trigger; no global tick; no kernel
+  change.
+- A restricted expression language (`planspiel.model.expr`): parsed with `ast`, allowlisted nodes and
+  functions, a dedicated interpreter (never `eval`), size bound, finite values.
+- Randomness keyed `[subject, mechanism, opportunity, slot]` with the minute each value takes effect -
+  the same disturbance for an opportunity under every policy; `--temporal --strict` passes for compiled
+  models.
+- Static checks before compiling: unknown names and triggers, effects on non-states, information (an
+  action's `available=` reads only what its role sees), same-minute cycles. An action is asked for only
+  while `available=` holds.
+- The canonical model's digest is in `SCENARIO` (every record); every Gleitzeit run carries the model
+  itself as a declared input of its first task (`admit`, `resume`), checked against the loaded module;
+  the dataset manifest includes it.
+- `declarative_reference`: the static binary treatment of `causal_reference`, checked against its
+  closed form, an exact individual counterfactual, and a hand-written procedural twin with the same keys.
+- `scenarios.load("treatment")` also finds a top-level module (a file `treatment.py` on the path) - a
+  scenario next to where `gleitzeit serve` was started needs no package. Compiled scenarios carry their
+  name in `SCENARIO`.
+- README reworked around a quickstart: a declarative world, its checks and a Gleitzeit experiment (the
+  quickstart model is tested as written in the README).
+- A page "Two ways to write a scenario" (`docs/scenarios.md`): two worlds written declaratively and procedurally, side by side - a test takes both versions from the page and requires the same worlds and every check passed.
+
+## 0.3.0 - 2026-12-11 (released as part of 0.4.0)
+
+Resource lifecycle, bounded state and temporal integrity
+([tutorial](https://github.com/leifmarkthaler/planspiel/blob/main/docs/tutorial-scenarios.md#a-bookings-life)):
+
+- **Bookings have ids and a lifecycle** (`planspiel.resources`): `release` (an active booking ends
+  early; later bookings keep their start), `cancel` (not yet started), `block` (breakdown,
+  maintenance - overlapping bookings returned as conflicts, never moved), `move` (a unit's location),
+  `available`, and `allocate_joint` (several pools, all booked or none; optionally one common
+  start). `allocate` never books into a block. Operations name the booking, so a stale event cannot
+  end the next mission.
+- **Every resource operation is recorded** (`resource_ops` in the step record: op, booking, unit,
+  minute, before, after, reason, result), like allocations; the dataset export verifies it on replay.
+- **Bounded state:** finished bookings and blocks leave the state after every step. The runtime
+  invariants check the state; `resources.history_problems` rebuilds each pool's timeline from the
+  records - in the scenario checks (new check `resources`) and the experiment's E5, across all
+  continuation runs and a branch's inherited prefix.
+- **Temporal integrity verification:** every draw (`core.draw`, `core.keyed`, the `dist`
+  functions) takes `at=`, the minute its value takes effect - metadata, values unchanged.
+  `python -m planspiel.checks <scenario> --temporal [--strict]` replaces every draw effective after
+  a cut and requires every earlier observation and decision to stay identical; it reports its
+  coverage, and a world where nothing was replaced is "not tested", never "passed". A planted leak
+  is found (the key check misses it); an honest forecast passes.
+
+**Breaking:** the state of every scenario with a resource pool changes (booking ids, `until` on
+every booking, pruning), so their state hashes change - the course of every reference world
+(steps, actions, events, allocations, outcomes) was compared with 0.2.2 and is identical. The 0.2.2
+reference hashes are kept (`tests/data/reference_hashes-0.2.2.json`). Runs recorded with 0.2.2 are
+replayed with 0.2.2 (the engine identity refuses others).
+
 ## 0.2.2 - 2026-12-11
 
 Statistics validation - ADEMP 2, modules A-D (informative missingness; continuous and count outcomes;
