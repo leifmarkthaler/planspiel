@@ -86,6 +86,7 @@ class Model:
         self.outcomes: Dict[str, Dict] = {}
         self.interventions: Dict[str, Dict] = {}
         self.hooks: Dict[str, Dict] = {}
+        self.revealing: Dict[str, Dict[str, str]] = {}
         self._hook_fns: Dict[str, Callable] = {}
 
     def _add(self, name: str, kind: str, **spec) -> None:
@@ -180,13 +181,20 @@ class Model:
         self._hook_fns[name] = fn
         return self
 
+    def reveals(self, node: str, field: str, reason: str) -> "Model":
+        """Declare that an observed field reveals a hidden node - intended (the information
+        check then reports it as declared). `field`: the observation's path, e.g.
+        "measurements.crp_lab.value", or "*" for every field."""
+        self.revealing.setdefault(node, {})[field] = reason
+        return self
+
     # ------------------------------------------------------------ the canonical model
 
     def spec(self) -> Dict:
         """The canonical model - plain JSON, everything that defines the scenario."""
         return {"name": self.name, "version": self.version, "doc": self.doc, "horizon_min": self.horizon_min,
                 "subjects": self.subjects, "arrival": self.arrival.text, "params": self.params,
-                "nodes": self.nodes, "outcomes": self.outcomes, "interventions": self.interventions, "hooks": self.hooks,
+                "nodes": self.nodes, "outcomes": self.outcomes, "revealing": self.revealing, "interventions": self.interventions, "hooks": self.hooks,
                 "priorities": PRIORITIES, "key_scheme": KEY_SCHEME, "compiler": COMPILER_VERSION,
                 "temporal_semantics": TEMPORAL_SEMANTICS}
 
@@ -269,6 +277,9 @@ def problems(spec: Dict) -> List[str]:
                 out.append(f"{k}: effect fires {target!r}, which is no event")
         if n["kind"] == "state" and n.get("update") is None and n.get("on"):
             out.append(f"state {k}: triggers without an update")
+    for name in spec.get("revealing", {}):
+        if name not in nodes:
+            out.append(f"reveals: {name!r} is no node")
     for name, iv in spec["interventions"].items():
         if iv["node"] not in nodes or nodes[iv["node"]]["kind"] not in ("state", "baseline"):
             out.append(f"intervention {name}: {iv['node']!r} is no state or baseline node")

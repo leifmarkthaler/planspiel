@@ -1,0 +1,21 @@
+# CI: a declarative scenario (planspiel.model, compiled) through the whole batch
+# pipeline - originals, a replay branch, a full rerun, E1-E5, archive, replay
+# verification - with its canonical model a recorded input of every run.
+# A proof that compiled models run in Gleitzeit like hand-written ones, not a result.
+name: ci-declarative
+scenario: declarative_reference
+seeds: {start: 0, stop: 4}
+worlds:
+  patients: [6]
+agents: [treat_none, treat_all, treat_high]
+branching:
+  of_agents: [treat_none]
+  depths: [0.5]
+  alternatives: [treat_all]
+concurrency: 8
+max_moments: 90
+analysis:
+  primary: adverse
+  compare: [treat_none, treat_all, treat_high]
+  estimand: patient_weighted
+  bootstrap: 500

@@ -38,6 +38,14 @@ Execution, persistence, replay and provenance are handled by [Gleitzeit](https:/
   closed-form oracle that every run, branch and rerun is checked against.
   **[Writing a scenario](https://github.com/leifmarkthaler/planspiel/blob/main/docs/tutorial-scenarios.md)** - build, check, run
   in Gleitzeit, inspect.
+- **Declarative scenarios** (`planspiel.model`): a scenario written as a
+  model of baselines, latent states, measurements, events, actions and
+  outcomes with triggers, compiled into the same contract - event-driven, no
+  global tick; a restricted expression language (never `eval`); every draw
+  keyed by subject, mechanism and opportunity, with its effective time; static
+  checks for names, triggers, information and same-minute cycles; the
+  canonical model recorded with every Gleitzeit run. `declarative_reference`
+  is checked against its closed form.
 - **Validation** ([docs/validation](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/README.md)): a Monte
   Carlo benchmark of the paired statistics (bias, coverage, negative
   controls - `python -m planspiel.validation`; the
@@ -90,7 +98,13 @@ Execution, persistence, replay and provenance are handled by [Gleitzeit](https:/
 
 Inspired by the Clinical Environment Simulator concept of Luo et al. (Nature
 Medicine 2026, doi:10.1038/s41591-026-04252-6); an independent
-implementation.
+implementation. The declarative modelling interface draws on the R packages
+simcausal (Sofrygin, van der Laan & Neugebauer, Journal of Statistical
+Software 81(2), 2017, doi:10.18637/jss.v081.i02) and simDAG (Denz &
+Timmesfeld, Journal of Statistical Software 116(2), 2026,
+doi:10.18637/jss.v116.i02), extending declarative causal modelling to
+event-driven simulation, interactive agents and reproducible counterfactual
+experiments; written independently, no code taken.
 
     pip install planspiel                 # or, for development: pip install -e ".[test]" and pytest
 

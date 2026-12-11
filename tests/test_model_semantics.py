@@ -171,7 +171,8 @@ def test_an_unavailable_action_is_not_offered_and_is_refused():
              available="lab > 0.5")
     m = compiled(M)
     s = m.initial_state(1)
-    key = s["pending"][0]
+    assert s["pending"] == []                          # not available: nobody is asked
+    key = "physician:physician/p01"
     assert m.observe(s, key)["decide"] == []
     assert "not available" in m.validate(s, key, {"rx": True})[1]
     assert m.validate(s, key, {"rx": None})[1] is None

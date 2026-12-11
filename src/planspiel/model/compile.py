@@ -334,8 +334,12 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                       specimen=specimen)
 
     def decide(state: Dict, p: Dict, k: str) -> Optional[str]:
+        """Due - unless `available=` says the action cannot be taken now: an agent is asked
+        only while its choice can change something."""
         n = nodes[k]
         role = n["role"]
+        if n.get("available") and not E[n["available"]].evaluate(env(state, p), None, node_fn(state, p)):
+            return None
         due = p["due"].setdefault(role, [])
         if k not in due:
             due.append(k)
@@ -447,7 +451,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
     return {
         "SCENARIO": SCENARIO, "MODEL": spec, "MODEL_DIGEST": model_digest, "ACTIONS": ACTIONS,
         "ROLES": {r: {"doc": f"the {r}"} for r in roles}, "WORLD": WORLD, "METRICS": METRICS,
-        "HIDDEN_KEYS": tuple(hidden_keys), "REVEALING": {},
+        "HIDDEN_KEYS": tuple(hidden_keys),
+        "REVEALING": {r: copy.deepcopy(spec.get("revealing", {})) for r in roles},
         "initial_state": initial_state, "handle": handle, "validate": validate, "apply": apply,
         "observe": observe, "observations": observations, "finished": finished, "outcome": outcome,
         "truth": truth, "available": available,

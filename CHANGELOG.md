@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.0 - unreleased
+
+Declarative scenarios (`planspiel.model`):
+
+- A scenario as a model - `baseline`, `state`, `measure`, `event`, `action`, `outcome`,
+  `intervention`, `hook`, `reveals` - with triggers (`"start"`, an event, `"released:<measure>"`,
+  `"decided:<action>"`, `every(...)`), compiled by `compile_into(globals(), M)` into the ordinary
+  scenario contract. Event-driven: nothing is evaluated without a trigger; no global tick; no kernel
+  change.
+- A restricted expression language (`planspiel.model.expr`): parsed with `ast`, allowlisted nodes and
+  functions, a dedicated interpreter (never `eval`), size bound, finite values.
+- Randomness keyed `[subject, mechanism, opportunity, slot]` with the minute each value takes effect -
+  the same disturbance for an opportunity under every policy; `--temporal --strict` passes for compiled
+  models.
+- Static checks before compiling: unknown names and triggers, effects on non-states, information (an
+  action's `available=` reads only what its role sees), same-minute cycles. An action is asked for only
+  while `available=` holds.
+- The canonical model's digest is in `SCENARIO` (every record); every Gleitzeit run carries the model
+  itself as a declared input of its first task (`admit`, `resume`), checked against the loaded module;
+  the dataset manifest includes it.
+- `declarative_reference`: the static binary treatment of `causal_reference`, checked against its
+  closed form, an exact individual counterfactual, and a hand-written procedural twin with the same keys.
+- Tutorial chapter "Declarative scenarios" with a worked example that a test keeps passing every check.
+
 ## 0.3.0 - unreleased
 
 Resource lifecycle, bounded state and temporal integrity
