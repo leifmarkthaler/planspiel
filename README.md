@@ -21,6 +21,12 @@ Execution, persistence, replay and provenance are handled by [Gleitzeit](https:/
 - **Engine** (`planspiel.core`): a serialisable world state, keyed
   random streams, a virtual clock and event queue, a pure `step(state,
   actions)` per decision moment, a transition record per step, exact playback.
+  Shared resources with a booking lifecycle (`planspiel.resources`: release,
+  cancel, breakdowns, relocation, joint bookings - all or none - every
+  operation recorded, finished bookings out of the state, the whole timeline
+  checked from the records), and temporal integrity verification (draws
+  declare when they take effect; everything after a cut is replaced and
+  nothing earlier may change - `python -m planspiel.checks <scenario> --temporal`).
 - **Scenarios** (`planspiel.scenarios`): plug-in modules - lumbar
   spondylodiscitis with an epidural abscess (the reference), suspected cauda
   equina syndrome (the tutorial's example); one or more patients, a shared

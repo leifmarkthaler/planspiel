@@ -121,6 +121,16 @@ unit-tested, not so that worlds run anywhere else.
   core.draw(...) < 0.1` draws only when the guard holds and leaves the stream
   untouched otherwise; but such a guarded stream shifts between policies
   (above) - for a disturbance that should be shared, key it instead.
+- **Declare when a value takes effect** if it is drawn before it happens:
+  `core.keyed(state, "deterioration", pid, at=minute)` (every draw and every
+  `dist` function takes `at=`). A deterioration at hour 30 drawn at
+  admission, tomorrow's weather drawn this morning - `at` says when it
+  becomes real. It changes no value; it lets temporal integrity verification
+  (section 4) replace everything after a cut and prove nothing earlier
+  depended on it. Undeclared, a draw counts as taking effect when it is drawn:
+  a setup draw without `at` is an initial condition - or a future the check
+  cannot see. A forecast is never a draw of its own: compute it from what is
+  already known.
 - **Time is virtual**: `state["clock"]`, in minutes. Things happen as events
   in the state's queue: `core.schedule(state, at, kind, priority, **payload)`.
 - **The agent sees an observation, never the state.** The hidden truth lives
@@ -321,9 +331,32 @@ truth. The scenario decides the **order** of the requests; the pool
 ambulance) - and books it, for a fixed slot or for a duration per booking
 (`resources.pool(units, variable=True)`, e.g. a mission that lasts by its
 travel time). Every allocation goes into the step's record (`allocations`:
-unit, requested, start, until, rank, competing, rule), not into the state.
-`resources.problems(pool, slot)` checks a pool's invariants for
-`invariants()`.
+booking, unit, requested, start, until, rank, competing, rule), not into the
+state.
+
+**A booking's life.** Every booking has an id (`mri:7`); operations name it,
+never just the unit, so a stale "ambulance back" event cannot end the unit's
+next mission:
+
+| Operation | What it does |
+|---|---|
+| `resources.release(state, pool, booking, at=None, reason)` | an active booking ends early; later bookings keep their start (nothing is pulled forward) |
+| `resources.cancel(state, pool, booking, reason)` | a booking that has not started leaves the pool |
+| `resources.block(state, pool, unit, start, until, reason)` | breakdown, maintenance, end of shift; returns the bookings it overlaps as `conflicts` |
+| `resources.move(state, pool, unit, location, reason)` | the unit's location from now (allowed during a mission) |
+| `resources.available(state, pool, at)` | the units free at a minute (read-only) |
+| `resources.allocate_joint(state, requests, rule, together=False)` | several pools at once (ambulance and emergency doctor): all booked or none |
+
+Nothing is rescheduled for you: a block over bookings leaves them, and the
+scenario releases or cancels each conflict in the same step - left as it is,
+the invariant fails. `allocate` never books into a block. Every operation
+goes into the record (`resource_ops`: op, booking, unit, minute, before,
+after, reason, result). Finished bookings leave the state after every step
+(the records keep them), so a pool stays small however long the world runs.
+`resources.problems(pool)` checks the state (for `invariants_always`); the
+scenario checks and the experiment's E5 also rebuild each pool's whole
+timeline from the records (`resources.history_problems`) - across
+continuation runs - and find a double booking the state no longer shows.
 
 ### The form of an action: `ACTIONS`
 
@@ -399,6 +432,7 @@ ok   branching
 | invalid | a malformed action raises, or is accepted as valid |
 | branching | a branch with the original's policy does not end in the original's state |
 | information | an observed field reveals hidden truth and the scenario does not declare it in `REVEALING` |
+| resources | a pool breaks its invariants in a recorded state, or its timeline rebuilt from the records shows a unit booked twice at once or during a block |
 
 **The information check** pairs every observation with the patient's hidden
 values at that moment, over all seeds, worlds and policies:
@@ -449,6 +483,20 @@ REVEALING = {
 - **Not analysed here:** time fields (`time_h`, `*.at`, `*_at`), since when
   things happen is the world's structure, and combinations of fields. Both
   are measured by the next check.
+
+### Temporal integrity: nothing from the future
+
+`python -m planspiel.checks <scenario> --temporal` runs each world again
+with every draw that takes effect after a cut replaced (cuts at 25, 50 and
+75 % of the world's end; `at=` declared later than the cut, or undeclared and
+drawn after it). Every observation and every decision up to the cut must
+stay byte-identical. The report says what it covered - per stream the draws
+replaced, kept, and drawn without `at` - and a world in which nothing was
+replaced is **not tested**, never passed. `--strict` fails on any stream
+drawn at setup without `at`. A planted leak (an outcome disturbance drawn
+early and shown as a "risk forecast") is what the test suite uses to show it
+finds one; the key check (`no leak`) cannot. Passing is evidence against a
+leak through the declared draws, not proof that none exists.
 
 ### What it costs, and whether it can tell policies apart
 
@@ -718,7 +766,8 @@ by a later decision) carries a token and is ignored in `handle`.
 - [ ] `HIDDEN_KEYS` lists the hidden keys.
 - [ ] Tests and scores overlap between diagnoses where they should; every intended revelation is in `REVEALING` with its reason.
 - [ ] Invalid actions categorised; nothing guessed.
-- [ ] Shared resources through `planspiel.resources`: the order by a stated rule on observable information, the unit by a stated choice.
+- [ ] Shared resources through `planspiel.resources`: the order by a stated rule on observable information, the unit by a stated choice; releases, cancellations and conflicts by booking id, each conflict resolved in its step.
+- [ ] A value drawn before it takes effect declares `at=`; `--temporal` passes (not "not tested") for the worlds you will run.
 - [ ] Obsolete events ignored (tokens).
 - [ ] `outcome` reports what an evaluation needs.
 - [ ] `python -m planspiel.checks <scenario> --calibrate` passes for every world shape you will run - its output attached.

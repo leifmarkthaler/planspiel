@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.3.0 - unreleased
+
+Resource lifecycle, bounded state and temporal integrity
+([tutorial](https://github.com/leifmarkthaler/planspiel/blob/main/docs/tutorial-scenarios.md#a-bookings-life)):
+
+- **Bookings have ids and a lifecycle** (`planspiel.resources`): `release` (an active booking ends
+  early; later bookings keep their start), `cancel` (not yet started), `block` (breakdown,
+  maintenance - overlapping bookings returned as conflicts, never moved), `move` (a unit's location),
+  `available`, and `allocate_joint` (several pools, all booked or none; optionally one common
+  start). `allocate` never books into a block. Operations name the booking, so a stale event cannot
+  end the next mission.
+- **Every resource operation is recorded** (`resource_ops` in the step record: op, booking, unit,
+  minute, before, after, reason, result), like allocations; the dataset export verifies it on replay.
+- **Bounded state:** finished bookings and blocks leave the state after every step. The runtime
+  invariants check the state; `resources.history_problems` rebuilds each pool's timeline from the
+  records - in the scenario checks (new check `resources`) and the experiment's E5, across all
+  continuation runs and a branch's inherited prefix.
+- **Temporal integrity verification:** every draw (`core.draw`, `core.keyed`, the `dist`
+  functions) takes `at=`, the minute its value takes effect - metadata, values unchanged.
+  `python -m planspiel.checks <scenario> --temporal [--strict]` replaces every draw effective after
+  a cut and requires every earlier observation and decision to stay identical; it reports its
+  coverage, and a world where nothing was replaced is "not tested", never "passed". A planted leak
+  is found (the key check misses it); an honest forecast passes.
+
+**Breaking:** the state of every scenario with a resource pool changes (booking ids, `until` on
+every booking, pruning), so their state hashes change - the course of every reference world
+(steps, actions, events, allocations, outcomes) was compared with 0.2.2 and is identical. The 0.2.2
+reference hashes are kept (`tests/data/reference_hashes-0.2.2.json`). Runs recorded with 0.2.2 are
+replayed with 0.2.2 (the engine identity refuses others).
+
 ## 0.2.2 - 2026-12-11
 
 Statistics validation - ADEMP 2, modules A-D (informative missingness; continuous and count outcomes;

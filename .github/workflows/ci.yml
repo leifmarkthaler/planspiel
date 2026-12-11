@@ -35,10 +35,10 @@ jobs:
       - name: Scenario checks
         run: |
           for s in spondylodiscitis cauda_equina triage_desk; do
-            python -m planspiel.checks "$s" --world '{}' --world '{"patients": 3, "spacing_min": 0}'
+            python -m planspiel.checks "$s" --temporal --world '{}' --world '{"patients": 3, "spacing_min": 0}'
           done
-          python -m planspiel.checks ckd_outpatient --world '{}' --world '{"patients": 3, "months": 24}'
-          python -m planspiel.checks causal_reference --world '{}' --world '{"patients": 3}'
+          python -m planspiel.checks ckd_outpatient --temporal --world '{}' --world '{"patients": 3, "months": 24}'
+          python -m planspiel.checks causal_reference --temporal --world '{}' --world '{"patients": 3}'
 
   live:
     runs-on: ubuntu-latest
