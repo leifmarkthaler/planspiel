@@ -375,3 +375,36 @@ reflects it.
 32 s. Method development, not a finding: the generators agree with the truths (largest |bias| 2.2 MCSE
 over 186 estimates), structural zeros exact, the negative control as predicted (within-seed correlation
 0.11, variance inflation 1.9, branch bootstrap coverage 0.858 against 0.936 cluster-aware). No amendment.
+
+## ADEMP 3 - action-level intervention effects - final run, commit c330239
+
+Protocol: [ademp3.md](ademp3.md) (revision 3, frozen before the code; no amendment). 51 settings, 5,000
+repetitions, 2,000 resamples, namespace `final3`, 325 s on 6 cores, a clean commit. Results:
+[report](ademp3-final-c330239.md), [raw](ademp3-final-c330239.json). Pilot: [report](ademp3-pilot-608ad98.md).
+
+Decisions (fixed in advance):
+
+1. **Intervals adequate at 30 and 100 seeds** (decision 1): the percentile interval for the recipient and
+   total effects of I, N, S and Z, S's peer (spillover) effect, the patient-weighted system effects of I, S
+   and Z, and M's seed-weighted effect; the cluster t for the world-weighted system effects of S and Z. **No
+   method adequate**, so descriptive: every estimand of R (informative rejection - outcomes change in about 7 %
+   of interventions, coverage 0.88 at 30 seeds; R's world-weighted system effect with unequal worlds 0.67),
+   M's branch-weighted effect (0.92-0.93 at 30 seeds with unequal or informative branch counts), the
+   world-weighted system effects of I and N, and N's patient-weighted one (0.89-0.93 at 30 seeds).
+2. **Attempted is primary** whenever interventions can be refused; the applied interval covers the attempted
+   truth less often than its own - it must not be read as one.
+3. **Stochastic nulls**: rejection above the limit only for S's world-weighted system effect at 30 seeds
+   (percentile, 8.6 %) and Z's at 100 (7.0 %) - world-weighted with unequal worlds; the patient-weighted
+   nulls hold.
+4. **Negative control detected** in the prespecified setting (M, d = 0.8, 8 branches, 100 seeds): the branch
+   bootstrap covers 0.857 against 0.936 for the cluster-aware methods; within-seed correlation 0.115,
+   variance inflation 1.85 - as predicted (0.11, 1.8). Structural zeros exact in every repetition.
+
+Also found: the ratio estimators (branch-weighted with informative counts, patient-weighted with unequal
+worlds) are biased at 10 seeds - up to 0.0065 on -0.222, 7 MCSE - shrinking with the seed count (3.5 MCSE at
+30, none at 100): the small-sample bias of a ratio of sums, not an error in the truths.
+
+What follows (a proposal - not applied, for review): intervention reports attach intervals only to the
+estimands of decision 1 and only from 30 seeds, the method per estimand as chosen; everything else stays
+descriptive with the reason; refused interventions make the attempted effect the primary one; with fewer
+than 30 seeds no intervention interval at all (ratio bias, under-coverage).
