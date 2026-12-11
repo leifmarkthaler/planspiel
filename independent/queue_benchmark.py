@@ -173,6 +173,7 @@ def main() -> int:
     p.add_argument("--markdown", required=True)
     args = p.parse_args()
     from planspiel.identity import engine_identity
+    ident = engine_identity()          # at the start: the code that runs, not the tree at the end
     jobs = [(c, rho, r, 1.0) for c, rho in SETTINGS for r in range(args.reps)]
     jobs += [(c, rho, r, 2.0) for c, rho in SETTINGS if rho == 0.9 for r in range(args.reps)]
     t0 = time.perf_counter()
@@ -180,7 +181,6 @@ def main() -> int:
         rows = list(ex.map(one, jobs, chunksize=4))
     runtime = time.perf_counter() - t0
     summary, sensitivity = summarize(rows, 1.0), summarize(rows, 2.0)
-    ident = engine_identity()
     meta = {"commit": ident.get("commit") or ident.get("source_digest"), "dirty": ident.get("dirty"), "reps": args.reps,
             "workers": args.workers, "runtime_s": runtime, "z": Z, "tolerance": TOLERANCE,
             "simpy": queue_simpy.simpy.__version__}
