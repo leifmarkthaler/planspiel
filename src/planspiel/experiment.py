@@ -916,24 +916,43 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
 
 
 def intervention_effects(pairs: List[Dict], engine: ModuleType, primary: Optional[str]) -> List[Dict]:
-    """Descriptive effects of the action-level interventions: per agent, k and
-    action, every subject's outcome in the replay branch against the original
-    (the same world up to decision k). No interval - the estimand and its
-    inference need their own validation (TODO 0.4.1, step 4)."""
+    """Descriptive effects of the action-level interventions: per agent, k,
+    action and unit (every decider due at k+1, or one decider - different
+    interventions, kept apart), what happened at the intervention's moment in
+    each world - eligible (the targeted deciders were due), rejected (the
+    scenario refused the action there: its form, or validate() in that state -
+    with the reasons), applied - and, over the worlds where it was applied,
+    every subject's outcome in the replay branch against the original. No
+    interval - the estimand and its inference need their own validation."""
     metric = primary or next((k for k, m in engine.METRICS.items() if m.get("safety") and m["kind"] == "flag"),
                              next(iter(engine.METRICS)))
     groups: Dict[tuple, Dict] = {}
     for p in pairs:
         if not p.get("intervention") or not p["branch"].get("ok") or not p["original"].get("ok"):
             continue
-        o, b = final_state(p["original"]), final_state(p["branch"])
-        key = (p["original"]["agent"], p["k"], json.dumps(p["action"], sort_keys=True), p.get("decider") or "all")
+        unit = p.get("decider") or "all"
+        key = (p["original"]["agent"], p["k"], json.dumps(p["action"], sort_keys=True), unit)
         g = groups.setdefault(key, {"agent": key[0], "after_decision": key[1], "action": p["action"],
-                                    "decider": key[3], "metric": metric, "worlds": 0, "subjects": 0, "changed": 0,
-                                    "sum_difference": 0.0, "n_difference": 0, "invalid": 0})
+                                    "decider": unit, "metric": metric, "worlds": 0, "not_eligible": 0,
+                                    "rejected": 0, "applied": 0, "reasons": {}, "replaced_decisions": 0,
+                                    "subjects": 0, "changed": 0, "sum_difference": 0.0, "n_difference": 0})
         g["worlds"] += 1
-        step = p["branch"]["steps"][p["k"]] if len(p["branch"]["steps"]) > p["k"] else None
-        g["invalid"] += bool(step and step["record"]["invalid_actions"])
+        record = p["branch"]["steps"][p["k"]]["record"] if len(p["branch"]["steps"]) > p["k"] else None
+        decided = record["decided"] if record else []
+        targeted = [p["decider"]] if p.get("decider") else list(decided)
+        if not targeted or any(t not in decided for t in targeted):
+            g["not_eligible"] += 1
+            continue
+        refused = {t: record["invalid_actions"][t] for t in targeted if t in record["invalid_actions"]}
+        if refused:
+            g["rejected"] += 1
+            for problem in refused.values():
+                reason = str(problem)[:100]
+                g["reasons"][reason] = g["reasons"].get(reason, 0) + 1
+            continue
+        g["applied"] += 1
+        g["replaced_decisions"] += len(targeted)
+        o, b = final_state(p["original"]), final_state(p["branch"])
         for sid in subjects(engine, o):
             x, y = engine.outcome(o, sid).get(metric), engine.outcome(b, sid).get(metric)
             g["subjects"] += 1
@@ -1047,14 +1066,22 @@ def markdown(s: Dict, educational: bool = False, renderer: Optional[Dict] = None
     if s.get("interventions"):
         lines += ["", "Action-level interventions - descriptive, no interval (the estimand's inference is not yet "
                   "validated): after decision k, the next decision replaced by the action, the agent's policy "
-                  "continuing; every subject's outcome in the replay branch against the original world.", "",
-                  "| Agent | After decision | Decider | Action | Worlds | Subjects changed | Mean difference "
-                  "(branch - original) | Invalid |", "|---|---|---|---|---|---|---|---|"]
+                  "continuing. Per world: eligible (the targeted deciders were due), rejected (the scenario "
+                  "refused the action in that state), applied; outcomes compared over the applied worlds only, "
+                  "every subject in the replay branch against the original. 'all' and one decider are different "
+                  "interventions.", "",
+                  "| Agent | After decision | Unit | Action | Worlds | Applied / rejected / not eligible | "
+                  "Subjects changed | Mean difference (branch - original) |", "|---|---|---|---|---|---|---|---|"]
         for g in s["interventions"]:
             lines.append(f"| {g['agent']} | {g['after_decision']} | {g['decider']} | `{json.dumps(g['action'])}` | "
-                         f"{g['worlds']} | {g['changed']} of {g['subjects']} | "
-                         f"{g['metric']}: {g['mean_difference'] if g['mean_difference'] is not None else '-'} | "
-                         f"{g['invalid']} |")
+                         f"{g['worlds']} | {g['applied']} / {g['rejected']} / {g['not_eligible']} | "
+                         f"{g['changed']} of {g['subjects']} | "
+                         f"{g['metric']}: {g['mean_difference'] if g['mean_difference'] is not None else '-'} |")
+        reasons = [(g, r, n) for g in s["interventions"] for r, n in g["reasons"].items()]
+        if reasons:
+            lines += ["", "Rejected interventions - the scenario's reasons:"]
+            lines += [f"- {g['agent']} after {g['after_decision']}, `{json.dumps(g['action'])}`: {r} ({n})"
+                      for g, r, n in reasons]
     unverified = s.get("unverified_runs", [])
     if unverified:
         lines += ["", f"{len(s['runs'])} Gleitzeit runs - {len(unverified)} NOT verified by Gleitzeit "

@@ -10,7 +10,10 @@ Action-level interventions - one decision replaced while the policy continues, d
 - `interventions:` in an experiment (`of_agents`, `depths`, `actions`, `decider: all | first`): each
   becomes a replay branch and a fresh full run, checked like policy switches (E2, E3) and by the
   scenario's oracle (E7); actions are checked against the role's form. The summary reports per action
-  the subjects whose outcome changed and the mean difference - descriptive, no interval yet.
+  and unit (all deciders due, or one - different interventions, kept apart) how many worlds were
+  eligible, rejected by the scenario in that state (with its reasons) and applied, and over the
+  applied worlds the subjects whose outcome changed and the mean difference - descriptive, no
+  interval yet.
 - causal_reference's closed form covers interventions: replacing patient k+1's decision changes exactly
   that patient's outcome, by Y(a) - Y(policy). CI runs `ci-interventions`.
 

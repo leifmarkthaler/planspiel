@@ -112,5 +112,25 @@ def test_descriptive_effects_count_changed_subjects():
     (g,) = intervention_effects(pairs, cr, "adverse")
     y0 = cr.outcome(o["final"], "p04")["adverse"]
     y1 = cr.outcome(final, "p04")["adverse"]
-    assert g["worlds"] == 1 and g["subjects"] == 6 and g["changed"] == int(y0 != y1)
-    assert g["mean_difference"] == round((int(y1) - int(y0)) / 6, 4) and g["invalid"] == 0
+    assert g["worlds"] == 1 and g["applied"] == 1 and g["rejected"] == 0 and g["not_eligible"] == 0
+    assert g["subjects"] == 6 and g["changed"] == int(y0 != y1) and g["replaced_decisions"] == 1
+    assert g["mean_difference"] == round((int(y1) - int(y0)) / 6, 4)
+
+
+def test_a_rejected_intervention_is_counted_with_its_reason_and_left_out_of_the_effect():
+    """An action the scenario refuses in that state is not an applied intervention."""
+    o = original_row()
+    spec = 'treat_none!3={"treat":"yes"}'                     # not a bool: the form refuses it
+    final, records = run_spec(cr, cr.initial_state(1, patients=6), spec)
+    assert records[3]["invalid_actions"]
+    branch = {"ok": True, "steps": [{"record": r, "state": None} for r in records[:-1]]
+              + [{"record": records[-1], "state": final}]}
+    orig = {**o, "steps": o["steps"][:-1] + [{"record": o["steps"][-1]["record"], "state": o["final"]}]}
+    pairs = [{"intervention": True, "original": orig, "branch": branch, "k": 3, "action": {"treat": "yes"},
+              "decider": "p04"}]
+    (g,) = intervention_effects(pairs, cr, "adverse")
+    assert (g["applied"], g["rejected"], g["not_eligible"]) == (0, 1, 0) and g["subjects"] == 0
+    assert g["mean_difference"] is None and sum(g["reasons"].values()) == 1
+    pairs[0]["decider"] = "p05"                               # not due at decision 4: not eligible
+    (g,) = intervention_effects(pairs, cr, "adverse")
+    assert g["not_eligible"] == 1 and g["decider"] == "p05"
