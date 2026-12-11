@@ -818,8 +818,7 @@ guarantees.
   spondylodiscitis-only and is removed); until then: Gleitzeit's UI and
   `diff_runs`.
 - Scenarios are code. `checks.py` catches mistakes; it is no sandbox for
-  scenario files from unknown authors. A declarative layer is planned (P1.1):
-  parameters and state as pydantic models with generated JSON Schema, rules
-  still in Python. It would generate the interface above, so everything in
-  this tutorial stays valid. Restricted expressions (CEL) are under
-  evaluation for scenarios from outside.
+  scenario files from unknown authors. A declarative model's expressions are
+  restricted (parsed and interpreted, never `eval`), but the module that
+  compiles it, its hooks and its policies are still Python - so a declarative
+  scenario from an unknown author is no sandbox either.

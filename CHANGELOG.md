@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 - unreleased
+## 0.4.0 - 2026-12-11
 
 Declarative scenarios (`planspiel.model`):
 
@@ -29,7 +29,7 @@ Declarative scenarios (`planspiel.model`):
   quickstart model is tested as written in the README).
 - A page "Two ways to write a scenario" (`docs/scenarios.md`): two worlds written declaratively and procedurally, side by side - a test takes both versions from the page and requires the same worlds and every check passed.
 
-## 0.3.0 - unreleased
+## 0.3.0 - 2026-12-11 (released as part of 0.4.0)
 
 Resource lifecycle, bounded state and temporal integrity
 ([tutorial](https://github.com/leifmarkthaler/planspiel/blob/main/docs/tutorial-scenarios.md#a-bookings-life)):

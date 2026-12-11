@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/leifmarkthaler/planspiel/main/docs/images/planspiel.svg" alt="planspiel" width="56">
+<img src="https://raw.githubusercontent.com/leifmarkthaler/planspiel/v0.4.0/docs/images/planspiel.svg" alt="planspiel" width="56">
 
 # Planspiel
 
@@ -113,7 +113,7 @@ From here: add `branching:` to switch a policy part-way through a world and
 compare the branch with a fresh rerun, or export the worlds as datasets with
 their hidden truth (`python -m planspiel.dataset export out/treatment`). Every
 command and option:
-[docs/cli.md](https://github.com/leifmarkthaler/planspiel/blob/main/docs/cli.md).
+[docs/cli.md](https://github.com/leifmarkthaler/planspiel/blob/v0.4.0/docs/cli.md).
 
 ## What is in it
 
@@ -121,7 +121,7 @@ command and option:
   latent states, measurements, events, actions and outcomes compiled by
   `planspiel.model` (as above), or procedurally, as Python functions. One
   engine, the same checks and experiments for both:
-  [Two ways to write a scenario](https://github.com/leifmarkthaler/planspiel/blob/main/docs/scenarios.md) shows worlds both ways,
+  [Two ways to write a scenario](https://github.com/leifmarkthaler/planspiel/blob/v0.4.0/docs/scenarios.md) shows worlds both ways,
   tested to give the same results.
 - **A deterministic kernel** (`planspiel.core`) - a serialisable state, a
   virtual clock and event queue, keyed random disturbances that stay aligned
@@ -140,7 +140,7 @@ command and option:
   full reruns as recorded Gleitzeit runs, verified (playback, branch = rerun,
   invariants, Gleitzeit's own seal), compared with paired, seed-clustered
   statistics fixed before the run.
-- **Validated statistics** ([docs/validation](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/README.md)) -
+- **Validated statistics** ([docs/validation](https://github.com/leifmarkthaler/planspiel/blob/v0.4.0/docs/validation/README.md)) -
   Monte Carlo benchmarks (ADEMP) of the estimators and intervals - about 400
   settings at 5,000 repetitions each, over binary, continuous and count
   outcomes, informative missingness, alternative intervals and multiplicity:
@@ -153,7 +153,7 @@ command and option:
   test), and two analytical references with closed-form answers
   (`causal_reference`, `declarative_reference`). None is a clinical model.
 
-<img src="https://raw.githubusercontent.com/leifmarkthaler/planspiel/main/docs/images/spondylodiscitis-timeline.svg" alt="One synthetic patient of the spondylodiscitis scenario under three policies: MRI at once - decompressed at 8.8 h; MRI after 12 h - decompressed at 16.8 h; no MRI - neurological deterioration at 63 and 66 h, not decompressed" width="100%">
+<img src="https://raw.githubusercontent.com/leifmarkthaler/planspiel/v0.4.0/docs/images/spondylodiscitis-timeline.svg" alt="One synthetic patient of the spondylodiscitis scenario under three policies: MRI at once - decompressed at 8.8 h; MRI after 12 h - decompressed at 16.8 h; no MRI - neurological deterioration at 63 and 66 h, not decompressed" width="100%">
 
 *One synthetic patient (seed 7), three scripted policies - regenerate with
 `docs/images/make_spondylodiscitis_timeline.py`. Synthetic, no clinical evidence.*
@@ -162,13 +162,13 @@ command and option:
 
 | | |
 |---|---|
-| [Two ways to write a scenario](https://github.com/leifmarkthaler/planspiel/blob/main/docs/scenarios.md) | declarative and procedural, side by side; the model reference |
-| [Writing a scenario](https://github.com/leifmarkthaler/planspiel/blob/main/docs/tutorial-scenarios.md) | the rules every scenario lives by, checks, calibration, experiments, inspection |
-| [Command line](https://github.com/leifmarkthaler/planspiel/blob/main/docs/cli.md) | every command and option |
-| [Statistical foundations](https://github.com/leifmarkthaler/planspiel/blob/main/docs/statistical-foundations.md) | estimands, inference, assumptions |
-| [Validation](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/README.md) | the ADEMP benchmarks and what they validate |
-| [Random streams](https://github.com/leifmarkthaler/planspiel/blob/main/docs/random-streams.md) | which disturbances each scenario keeps aligned across policies |
-| [Changelog](https://github.com/leifmarkthaler/planspiel/blob/main/CHANGELOG.md) | what changed, release by release |
+| [Two ways to write a scenario](https://github.com/leifmarkthaler/planspiel/blob/v0.4.0/docs/scenarios.md) | declarative and procedural, side by side; the model reference |
+| [Writing a scenario](https://github.com/leifmarkthaler/planspiel/blob/v0.4.0/docs/tutorial-scenarios.md) | the rules every scenario lives by, checks, calibration, experiments, inspection |
+| [Command line](https://github.com/leifmarkthaler/planspiel/blob/v0.4.0/docs/cli.md) | every command and option |
+| [Statistical foundations](https://github.com/leifmarkthaler/planspiel/blob/v0.4.0/docs/statistical-foundations.md) | estimands, inference, assumptions |
+| [Validation](https://github.com/leifmarkthaler/planspiel/blob/v0.4.0/docs/validation/README.md) | the ADEMP benchmarks and what they validate |
+| [Random streams](https://github.com/leifmarkthaler/planspiel/blob/v0.4.0/docs/random-streams.md) | which disturbances each scenario keeps aligned across policies |
+| [Changelog](https://github.com/leifmarkthaler/planspiel/blob/v0.4.0/CHANGELOG.md) | what changed, release by release |
 
 ## Planspiel and Gleitzeit
 
@@ -209,7 +209,7 @@ Execution, lineage and provenance are recorded through Gleitzeit, making experim
 
 Computational reproducibility, statistical validity and causal validity are distinct properties. Conclusions remain conditional on the structural assumptions and parameterization of the simulated environment. Clinical applicability requires independent validation.
 
-See [Statistical Foundations](https://github.com/leifmarkthaler/planspiel/blob/main/docs/statistical-foundations.md) for the underlying methodology, assumptions and limitations.
+See [Statistical Foundations](https://github.com/leifmarkthaler/planspiel/blob/v0.4.0/docs/statistical-foundations.md) for the underlying methodology, assumptions and limitations.
 
 ## Interpretability and decision attribution
 
