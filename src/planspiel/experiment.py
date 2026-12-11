@@ -87,6 +87,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from . import explain
 from . import core
 from .identity import engine_identity
 from . import stats
@@ -859,7 +860,34 @@ def outcome_lines(table: List[Dict]) -> List[str]:
     return lines
 
 
-def markdown(s: Dict) -> str:
+def educational_keys(s: Dict) -> List[str]:
+    """Which explanations this summary needs - from its content only."""
+    keys = ["paired_seeds", "estimand_patient"]
+    comp = s.get("comparisons") or {}
+    if comp.get("estimand") == "seed_weighted":
+        keys.append("estimand_seed")
+    keys += ["bootstrap_interval", "single_experiment"]
+    cs = (comp.get("primary") or []) + (comp.get("exploratory") or []) + (comp.get("primary_by_world") or [])
+    if cs:
+        keys.append("favours_rule")
+    if any(c.get("degenerate") or c.get("zero_width") for c in cs):
+        keys.append("degenerate")
+    if any(c.get("few_seeds") for c in cs) or any((t.get("seeds") or 0) < FEW_SEEDS for t in s.get("outcomes") or []):
+        keys.append("few_seeds")
+    if any(c.get("incomplete_worlds") or c.get("only_agent") or c.get("only_reference") or c.get("bounds")
+           for c in cs) or s.get("complete_worlds", s.get("worlds")) != s.get("worlds"):
+        keys.append("missing")
+    if any(c.get("bounds") for c in cs):
+        keys.append("bounds")
+    if len(((comp.get("multiplicity") or {}).get("family")) or []) > 1:
+        keys.append("multiplicity")
+    return keys + ["causal"]
+
+
+def markdown(s: Dict, educational: bool = False, renderer: Optional[Dict] = None) -> str:
+    """The summary report. educational: adds 'How to interpret this report' (opt-in);
+    renderer: the identity of a later Planspiel rendering a saved summary. The
+    numbers, warnings and decisions are the same in both modes."""
     lines = [f"# Experiment {s['experiment']}", "",
              f"Engine {s['engine'].get('source_digest') or '(no source digest)'} - commit "
              f"{s['engine']['commit'] or 'unknown (no git)'} (dirty: {s['engine']['dirty']}), Gleitzeit "
@@ -909,6 +937,13 @@ def markdown(s: Dict) -> str:
     for c in s["checks"]:
         for x in c["failures"]:
             lines.append(f"- FAIL {c['check']}: {x}")
+    lines += explain.references(s["engine"], [
+        (explain.FOUNDATIONS, None, "Statistical foundations"),
+        (explain.VALIDATION, None, "Validation results and validated conditions"),
+        (explain.STATS_CODE, None, "Statistical implementation")])
+    lines += [""] + explain.renderer_note(s["engine"], renderer)
+    if educational:
+        lines += explain.interpretation(educational_keys(s), s["engine"])
     return "\n".join(lines) + "\n"
 
 
@@ -916,6 +951,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run a Planspiel experiment.")
     parser.add_argument("experiment", help="the experiment's YAML file")
     parser.add_argument("--out", default=None)
+    parser.add_argument("--educational", action="store_true",
+                        help="also write summary-educational.md - the report with 'How to interpret this "
+                             "report' (same numbers; regenerate later with python -m planspiel.report)")
     parser.add_argument("--allow-dirty", action="store_true",
                         help="run with uncommitted changes - the runs then cannot be replayed later "
                              "(only their hash is recorded, not the changes): for trials, not results")
@@ -933,7 +971,10 @@ if __name__ == "__main__":
     with open(os.path.join(out, "experiment.yaml"), "w") as f:
         yaml.safe_dump({**raw, "_engine": engine_identity()}, f, sort_keys=False)
     summary = asyncio.run(run_experiment(exp, out))
-    print(markdown(summary))
+    if args.educational:
+        with open(os.path.join(out, "summary-educational.md"), "w") as f:
+            f.write(markdown(summary, educational=True))
+    print(markdown(summary, educational=args.educational))
     # a check not executed (no case) fails too: zero comparisons are no evidence
     failed = [c for c in summary["checks"] if c["status"] != "passed"]
     sys.exit(1 if failed else 0)

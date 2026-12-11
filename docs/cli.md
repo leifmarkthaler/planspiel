@@ -73,6 +73,7 @@ check fails or was not executed.
 |---|---|
 | `experiment` | the experiment's YAML file |
 | `--out DIR` | the output folder (default `experiments/out/<name>-<time>`): experiment.yaml, runs.jsonl, checks.json, summary.md |
+| `--educational` | also write summary-educational.md: the report plus "How to interpret this report" ([reports](#reports---standard-and-educational)) |
 | `--allow-dirty` | run with uncommitted changes - for trials, not results |
 
 ## Datasets
@@ -119,6 +120,32 @@ statistics. Exits 1 when a setting undercovers or a negative control is not dete
 | `--workers N` | processes (default: all CPUs) |
 | `--json FILE` | write the results, with the engine identity |
 | `--markdown FILE` | ADEMP: write the report |
+| `--educational` | add "How to interpret this report" to the report ([reports](#reports---standard-and-educational)) |
 
 The independent comparator of the causal reference: `python independent/causal_reference_simpy.py
 [--seeds N] [--replications N] [--json FILE]` (needs `simpy`; not part of the package).
+
+## Reports - standard and educational
+
+### `python -m planspiel.report <result.json>`
+
+Renders a saved result again - an experiment's `checks.json`, or a validation result (the benchmark,
+ADEMP, ADEMP 2 module A) - without running anything: no simulation, no Gleitzeit. Every report, in
+both modes, ends with the calculation's provenance and methodology references linked at the revision
+the result was calculated with (a document or section that did not exist then is named, not linked as
+if it applied). The educational mode adds "How to interpret this report": fixed explanations chosen by
+what the result contains (estimands, the paired seed design, intervals, missing values and bounds,
+multiplicity, the limits of causal and clinical claims; for ADEMP results the measures, pilot and final,
+and a worked example taken from the result itself). The numbers, warnings and decisions are the same in
+both modes; a later Planspiel rendering a saved result says so. Exits 2 for a file that is not a saved
+result.
+
+| Option | |
+|---|---|
+| `result` | `checks.json` of an experiment, or a validation result JSON |
+| `--educational` | add "How to interpret this report" |
+| `--out FILE` | write the report here instead of printing it |
+
+Examples, both from the same saved pilot result:
+[standard](validation/examples/ademp2a-pilot-7033050.standard.md),
+[educational](validation/examples/ademp2a-pilot-7033050.educational.md).

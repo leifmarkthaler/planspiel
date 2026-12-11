@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Educational report mode (opt-in)**: `--educational` on `planspiel.experiment` and
+  `planspiel.validation`, and `python -m planspiel.report <result.json> [--educational]`, which renders a
+  saved result again without running anything. Adds "How to interpret this report" - fixed, reviewed
+  explanations chosen by what the result contains, each linked to the documentation, and for ADEMP 2
+  module A a worked example taken from the result. Presentation only: numbers, warnings and decisions are
+  identical in both modes.
+- Every report (both modes) ends with the calculation's provenance and methodology references, linked at
+  the revision the result was calculated with; a document or section that did not exist then is named,
+  not linked as if it applied; a later renderer is stated. A saved ADEMP 2 result shows decision 4 in the
+  version it was decided under.
+
 ## 0.2.2 - 2026-12-11
 
 Dataset export, after a review of 0.2.1:

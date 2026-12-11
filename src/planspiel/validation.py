@@ -46,6 +46,7 @@ import sys
 import time
 from typing import Dict, List, Optional, Tuple
 
+from . import explain
 from . import stats
 
 Clusters = List[Tuple[float, int]]
@@ -162,7 +163,9 @@ def run_setting(name: str, reps: int = 5000, alpha: float = 0.05, bootstrap: int
             "runtime_s": round(time.perf_counter() - t0, 1)}
 
 
-def report(results: List[Dict]) -> str:
+def report(results: List[Dict], educational: bool = False, identity: Optional[Dict] = None,
+           renderer: Optional[Dict] = None) -> str:
+    """The Monte Carlo benchmark's table; educational adds the explanations (opt-in)."""
     lines = ["| Setting | estimand | truth | bias | emp. SD | width | coverage (MCSE) | excl. 0 | degenerate | verdict |",
              "|---|---|---|---|---|---|---|---|---|---|"]
     for r in results:
@@ -170,7 +173,18 @@ def report(results: List[Dict]) -> str:
                      f"{r['truth']:+.4f} | {r['bias']:+.4f} | {r['empirical_sd']:.4f} | {r['mean_width']:.4f} | "
                      f"{r['coverage']:.4f} ({r['coverage_mcse']:.4f}) | {r['excludes_zero']:.3f} | "
                      f"{r['degenerate']:.3f} | {r['verdict']} |")
+    lines += _footer(identity, renderer, [(explain.VALIDATION, None, "Validation results"),
+                                          (explain.FOUNDATIONS, None, "Statistical foundations")])
+    if educational:
+        lines += explain.interpretation(["ademp_measures", "paired_seeds", "estimand_patient", "estimand_seed",
+                                         "bootstrap_interval", "degenerate"], identity)
     return "\n".join(lines)
+
+
+def _footer(identity: Optional[Dict], renderer: Optional[Dict], refs: List[tuple], **facts) -> List[str]:
+    """Provenance and methodology references - in both modes."""
+    return ([""] + explain.provenance(identity, **facts) + explain.references(identity, refs)
+            + [""] + explain.renderer_note(identity, renderer))
 
 
 # ---------------------------------------------------------------- the ADEMP benchmark (docs/validation/ademp.md)
@@ -342,7 +356,8 @@ def decide(rows: List[Dict]) -> Dict:
     return out
 
 
-def ademp_report(res: Dict) -> str:
+def ademp_report(res: Dict, educational: bool = False, identity: Optional[Dict] = None,
+                 renderer: Optional[Dict] = None) -> str:
     lines = [f"ADEMP benchmark - phase {res['phase']}, {res['reps']} repetitions, {res['bootstrap']} resamples, "
              f"adequate: coverage >= {res['threshold']:.4f}", "",
              "| Setting | method | truth | bias (MCSE) | emp. SE | model SE | RMSE | coverage (MCSE) | uncond. | width | "
@@ -361,6 +376,16 @@ def ademp_report(res: Dict) -> str:
     for a, v in d["alternatives"].items():
         lines.append(f"- {a}: adequate in {v['adequate_where_percentile_is_not']} of {v['of']} of those; more than "
                      f"1 point worse than the percentile in {len(v['more_than_1_point_worse_in'])} settings")
+    identity = identity or res.get("engine")
+    lines += _footer(identity, renderer, [(explain.ADEMP, None, "ADEMP protocol"),
+                                          (explain.VALIDATION, None, "Validation results"),
+                                          (explain.VALIDATION_CODE, None, "Benchmark implementation")],
+                     phase_and_namespace=res.get("phase"), repetitions=res.get("reps"),
+                     bootstrap_resamples=res.get("bootstrap"), alpha=res.get("alpha"),
+                     independent_unit="the seed")
+    if educational:
+        lines += explain.interpretation(["ademp_measures", "pilot_final", "paired_seeds", "estimand_patient",
+                                         "estimand_seed", "bootstrap_interval", "degenerate"], identity)
     return "\n".join(lines)
 
 
@@ -591,7 +616,55 @@ def decide_2a(rows: List[Dict], fs_limit: Optional[float] = None) -> Dict:
                         "bounds contained the sample estimand wherever available")}
 
 
-def ademp2a_report(res: Dict) -> str:
+def _decision4(res: Dict) -> str:
+    """Decision 4 in the version the result was decided under - a saved result keeps its own rule."""
+    d, limit = res["decision"], res["false_superiority_limit"]
+    named = ", ".join(d["false_superiority_warning_mechanisms"]) or "none"
+    if "baseline_false_superiority" not in d:
+        rule = f"false superiority > {limit:.4f} under the null - the original rule, before amendments 2 and 3"
+    elif any("favours_by_rep" in r for r in res["rows"]):
+        rule = (f"false superiority > {limit:.4f} under the null and above the mechanism's own control, paired by "
+                "repetition - amendment 3")
+    else:
+        rule = (f"false superiority > {limit:.4f} under the null and above the mechanism's own control, unpaired - "
+                "amendment 2")
+    return f"Decision 4 ({rule}): {named}."
+
+
+def ademp2a_example(res: Dict) -> List[str]:
+    """The worked example, from the result itself: the null, patient-weighted
+    setting with the highest false superiority, against its own control."""
+    null = [r for r in res["rows"] if r["effect"] == "null" and r["estimand"] == "patient_weighted"
+            and r["mechanism"] != "none" and r.get("favours") is not None]
+    if not null:
+        return []
+    r = max(null, key=lambda x: x["favours"])
+    c = next((x for x in res["rows"] if x["mechanism"] == "none" and x["estimand"] == r["estimand"]
+              and (x["dgm"], x["effect"], x["seeds"]) == (r["dgm"], r["effect"], r["seeds"])), None)
+    f = lambda x, d=3: "-" if x is None else f"{x:.{d}f}"  # noqa: E731
+    status = ("pilot - method development, not a finding of the benchmark" if str(res["phase"]).startswith("pilot")
+              else "final run")
+    rate = (f"q = {r['q']:g} in the affected (agent's) arm - {f(r['missing_share'])} of all outcomes missing"
+            if r["mechanism"].endswith("_diff") else f"q = {r['q']:g} - {f(r['missing_share'])} of all outcomes missing")
+    lines = ["### Worked example from these results", "",
+             f"Setting {r['setting']} ({status}; {r['reps']} repetitions): no true difference (truth "
+             f"{r['truth']:+.3f}), {r['seeds']} seeds, mechanism {r['mechanism']}, {rate}.", "",
+             "| Measure | Result | Its control (no missing data) | Reading |", "|---|---|---|---|",
+             f"| Bias | {f(r['bias'], 4)} | {f(c and c['bias'], 4)} | "
+             + ("the complete-case estimate is pulled away from 0 - an apparent difference created by who goes "
+                "missing |" if r.get("bias_flag") else "no material bias by the protocol's rule |"),
+             f"| Coverage | {f(r['coverage'])} | {f(c and c['coverage'])} | how often the nominal 95 % interval contains "
+             "the truth here |",
+             f"| Interval excludes 0 | {f(r['excludes_zero'])} | {f(c and c['excludes_zero'])} | raw exclusion, before "
+             "the decision rule |",
+             f"| Production 'favours' | {f(r['favours'])} | {f(c and c['favours'])} | how often the report's rule "
+             "declares a winner although there is none |", "",
+             "These rates hold for this data-generating mechanism only; they are not general error rates.", ""]
+    return lines
+
+
+def ademp2a_report(res: Dict, educational: bool = False, identity: Optional[Dict] = None,
+                   renderer: Optional[Dict] = None) -> str:
     f = lambda x, d=4: "-" if x is None else f"{x:.{d}f}"  # noqa: E731
     lines = [f"ADEMP 2 module A - phase {res['phase']}, {res['reps']} repetitions, {res['bootstrap']} resamples, "
              f"{res['runtime_s']} s", "",
@@ -609,16 +682,27 @@ def ademp2a_report(res: Dict) -> str:
     lines += ["", f"Decision 1 (sample containment): {d['verdict']}.",
               f"Decision 3 (bias > 4 MCSE and > 0.01) - mechanism classes to name in the warnings: "
               f"{', '.join(d['bias_warning_mechanisms']) or 'none'}.",
-              f"Decision 4 (false superiority > {res['false_superiority_limit']:.4f} under the null and above the "
-              f"mechanism's own control): {', '.join(d['false_superiority_warning_mechanisms']) or 'none'}.",
-              "Controls (no missing data) above the limit - the baseline, not caused by missingness: " +
-              (", ".join(f"{s} {e} {p:.3f}" for s, e, p in d["baseline_false_superiority"]) or "none") + "."]
+              _decision4(res)]
+    if "baseline_false_superiority" in d:
+        lines.append("Controls (no missing data) above the limit - the baseline, not caused by missingness: " +
+                     (", ".join(f"{s} {e} {p:.3f}" for s, e, p in d["baseline_false_superiority"]) or "none") + ".")
     low = [r for r in res["rows"] if r["bounds_available"] is not None and r["bounds_available"] < 0.5]
     lines += ["", "Bounds availability (patient-weighted) - settings where bounds were available in fewer than "
               "half the repetitions (a world lost under both agents leaves them unidentified):", ""]
     lines += ([f"- {r['setting']}: {r['bounds_available']:.3f}" for r in low] or ["- none"])
     lines += ["", "Missingness rates: q is the rate per arm; for the differential mechanisms (`*_diff`) q is the "
               "rate in the affected (agent's) arm only - about q/2 over both arms (column 'missing' / 'lost')."]
+    identity = identity or res.get("engine")
+    lines += _footer(identity, renderer, [(explain.ADEMP2, "Module A - informative missingness", "ADEMP 2 protocol, module A"),
+                                          (explain.ADEMP2, "Amendments", "its amendments"),
+                                          (explain.VALIDATION_CODE, None, "Benchmark implementation")],
+                     phase_and_namespace=res.get("phase"), repetitions=res.get("reps"),
+                     bootstrap_resamples=res.get("bootstrap"), alpha=res.get("alpha"),
+                     independent_unit="the seed", estimands="patient-weighted and seed-weighted")
+    if educational:
+        lines += explain.interpretation(["pilot_final", "mechanisms", "missing", "seeds_vs_bias", "bounds",
+                                         "containment", "favours_rule", "ademp_measures", "estimand_patient",
+                                         "estimand_seed"], identity, ademp2a_example(res))
     return "\n".join(lines)
 
 
@@ -626,6 +710,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Monte Carlo validation of Planspiel's paired statistics.")
     parser.add_argument("--setting", action="append", default=None, choices=sorted(SETTINGS))
     parser.add_argument("--ademp", action="store_true", help="the extended benchmark (docs/validation/ademp.md)")
+    parser.add_argument("--educational", action="store_true",
+                        help="add 'How to interpret this report' to the markdown report (same numbers)")
     parser.add_argument("--ademp2a", action="store_true",
                         help="ADEMP 2 module A, informative missingness (docs/validation/ademp2.md)")
     parser.add_argument("--phase", default="final", choices=["pilot", "final", "pilot2a", "final2a"],
@@ -643,7 +729,7 @@ if __name__ == "__main__":
     if args.ademp2a:
         phase = {"pilot": "pilot2a", "final": "final2a"}.get(args.phase, args.phase)     # module A's own namespaces
         res = run_ademp2a(args.reps, args.alpha, args.bootstrap, workers, phase)
-        text = ademp2a_report(res)
+        text = ademp2a_report(res, educational=args.educational, identity=identity)
         print(text)
         if args.markdown:
             with open(args.markdown, "w") as f:
@@ -654,7 +740,7 @@ if __name__ == "__main__":
         sys.exit(1 if res["decision"]["sample_containment_defects"] else 0)
     if args.ademp:
         res = run_ademp(args.reps, args.alpha, args.bootstrap, workers, args.phase)
-        text = ademp_report(res)
+        text = ademp_report(res, educational=args.educational, identity=identity)
         print(text)
         if args.markdown:
             with open(args.markdown, "w") as f:
@@ -664,7 +750,7 @@ if __name__ == "__main__":
                 json.dump({"engine": identity, **res}, f, indent=1)
         sys.exit(0)
     results = [run_setting(s, args.reps, args.alpha, args.bootstrap, workers) for s in (args.setting or SETTINGS)]
-    print(report(results))
+    print(report(results, educational=args.educational, identity=identity))
     if args.json:
         with open(args.json, "w") as f:
             json.dump({"engine": identity, "results": results}, f, indent=1)
