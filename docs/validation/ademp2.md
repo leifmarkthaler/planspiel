@@ -1,14 +1,14 @@
 # ADEMP 2 - protocol
 
-Fixed before any run of the module it describes. Module A is specified in full and approved; modules
-B-D are proposed and need their own protocol gate (an exact specification committed here) before they
-are built. The percentile cluster bootstrap stays the production default within its ADEMP 1 operating
+Fixed before any run of the module it describes. Modules A and B are specified in full and approved;
+modules C-D are proposed and need their own protocol gate (an exact specification committed here)
+before they are built. The percentile cluster bootstrap stays the production default within its ADEMP 1 operating
 conditions; nothing here changes production inference unless a rule below says so.
 
 Gates for every module: (1) this protocol committed; (2) generators and deterministic tests; (3) a
-pilot (500 repetitions, RNG namespace `pilot2a|...`) reported with runtime, failures, bias, coverage,
+pilot (500 repetitions, RNG namespace `pilot2a|...` - module B: `pilot2b|...`) reported with runtime, failures, bias, coverage,
 widths, realized missingness and MC uncertainty; (4) any amendment recorded below, dated, before
-(5) the final run (5,000 repetitions, 2,000 resamples, namespace `final2a|...`, disjoint from the
+(5) the final run (5,000 repetitions, 2,000 resamples, namespace `final2a|...` / `final2b|...`, disjoint from the
 pilot's). Every setting reported, conditional and unconditional results; artifacts with the engine
 identity. Defaults are not tuned on final results outside the rules fixed here.
 
@@ -158,15 +158,119 @@ separate files - the same namespace `pilot2a` reproduces its data exactly - and 
 available protects little); (c) for the differential mechanisms q is the rate in the affected (agent's)
 arm - about q/2 over both arms - stated in the report. Decisions 1-3 and 5 unchanged.
 
-## Modules B-D - proposed, not approved
+## Module B - continuous and count outcomes
+
+Approved by the user on 2026-12-11 (02:07), to be built, tested and run unattended overnight; this
+specification is committed before any code. Amendments after the pilot are recorded here before the
+final run and listed for the user's review; an amendment that would change a decision rule (below) is
+not made unattended - the final run then waits.
+
+### Aims
+
+Do the paired, seed-clustered estimands and their intervals (percentile - the default -, BCa, cluster
+t) hold for continuous ("grade") and count outcomes - normal, skewed, heavy-tailed, heterogeneous;
+across intracluster correlation of the paired differences, potential-outcome correlation and unequal
+clusters; Poisson, overdispersed, zero-inflated and rare counts - and at how many seeds? Time-to-event
+outcomes and rates with exposure are not in scope.
+
+### Data-generating mechanisms
+
+Full data per repetition; seeds independent; each seed s has N_s subjects - equal clusters N_s = 10;
+unequal clusters N_s = 2 or 18 with probability 1/2 each. Every repetition's data come from
+`random.Random("<namespace>|<setting>|data|<rep>")`.
+
+**Continuous.** The paired difference of subject i in seed s,
+
+    D_si = delta_si + kappa_s + c_s + d_si
+
+- c_s ~ N(0, rho sigma_D^2): the seed component; rho is the intracluster correlation of the
+  differences.
+- d_si: the subject component, variance (1 - rho) sigma_D^2, its shape:
+  - `normal`: sqrt((1 - rho) sigma_D^2) Z, Z ~ N(0, 1);
+  - `skewed`: scaled (exp(Z) - e^(1/2)) / sqrt((e - 1) e) - a standardized lognormal(0, 1), mean 0,
+    variance 1, skewness about 6.2;
+  - `heavy`: scaled T / sqrt(3), T = Z / sqrt(chi2_3 / 3), chi2_3 the sum of three squared independent
+    N(0, 1) - Student t with 3 degrees of freedom, variance 1;
+  - `heterogeneous`: scaled Z m_s, m_s = 0.5 / sqrt(1.25) or 1.5 / sqrt(1.25) per seed with probability
+    1/2 (variance differing between seeds, mean variance 1), and the effect varying by a subject
+    covariate (below).
+- sigma_D^2 = 1.6 (weak potential-outcome correlation: unit marginal variances, correlation 0.2,
+  var(Y1 - Y0) = 2 (1 - 0.2)) or 0.4 (strong: correlation 0.8).
+- delta_si: `null` delta = 0; `shift` delta = 0.3; for `heterogeneous` under shift, delta_si =
+  0.3 (1 + 0.8 (2 X_si - 1)), X_si ~ Bernoulli(0.5) - mean 0.3.
+- kappa_s: 0, except unequal clusters under shift: +0.1 for N_s = 2, -0.1 for N_s = 18 (the effect
+  differs with world size, so the estimands differ).
+
+Truths: equal clusters - delta for both estimands (0 or 0.3). Unequal clusters, shift - patient-weighted
+E[sum D] / E[sum N] = (2 (0.4) + 18 (0.2)) / 20 = **0.22**; seed-weighted (0.4 + 0.2) / 2 = **0.30**;
+null - 0.
+
+**Counts.** Subject means lambda_a,si = exp(alpha + u_s + v_si + a log(rr)), u_s ~ N(0, 0.5^2) (seed),
+v_si ~ N(0, 0.5^2) (subject, shared by both arms - the pairing), a = 0 reference, 1 agent; Y_0, Y_1
+drawn independently given the means:
+
+- `poisson`: Y_a ~ Poisson(lambda_a);
+- `overdispersed`: Y_a ~ Poisson(lambda_a G_a), G_a ~ Gamma(shape 1, scale 1) independent per arm
+  (negative binomial, dispersion k = 1);
+- `zero_inflated`: with probability 0.4 the subject is a structural zero in both arms (Y_0 = Y_1 = 0),
+  else Poisson;
+- `rare`: Poisson with alpha = log(0.2).
+
+alpha = log(2) except `rare`; rr = 1 (`null`) or 0.7 (`shift`). Truth (both estimands - u_s does not
+depend on N_s): E[D] = (rr - 1) e^alpha e^0.25, times 0.6 for `zero_inflated`: shift - poisson and
+overdispersed **-0.770 4**, zero_inflated **-0.462 2**, rare **-0.077 04**; null - 0. (e^0.25 =
+1.284 025; 2 x 1.284 025 x 0.3 = 0.770 415.) The D_s, N_s per seed enter the estimators as for binary
+outcomes.
+
+### Settings
+
+- Continuous core: shape (4) x clusters (equal; unequal - both estimands) x effect (null, shift) x
+  S (10, 30, 100), rho = 0.30, sigma_D^2 = 1.6: 72 setting-estimand rows per method.
+- Continuous stress (normal, equal, patient-weighted): rho 0.05 and 0.70 (sigma_D^2 1.6), and
+  sigma_D^2 = 0.4 (rho 0.30), each x effect x S: 18.
+- Counts: distribution (4) x clusters (equal; unequal - both estimands) x effect x S: 72.
+- Negative control (percentile): continuous normal, equal, rho 0.70, shift, the bootstrap resampling
+  subjects instead of seeds, x S: 3.
+
+165 rows per method; 500 repetitions in the pilot, 5,000 final (coverage MCSE about 0.3 points),
+2,000 resamples, alpha 0.05; namespaces `pilot2b` and `final2b`.
+
+### Methods and measures
+
+Percentile (production), BCa and cluster t - exactly as in ADEMP 1 (`stats`). Measures as in ADEMP 1:
+bias with MCSE, empirical and model SE, RMSE, coverage (conditional, with MCSE; unconditional),
+width, rejection of 0 (type I error under null, power under shift), degenerate and zero-width
+intervals, failures. Adequate: coverage >= 0.95 - 3 MCSE - 0.01, as in ADEMP 1.
+
+### Decisions fixed now
+
+1. **Validated conditions per outcome kind.** For continuous outcomes, and separately for counts, the
+   smallest S in {30, 100} at which the percentile interval is adequate in every setting of that kind
+   (core and stress; for counts `rare` separately as its own regime) is reported as the validated
+   condition. The change to the reports' operating-condition warnings that follows is proposed in the
+   results and applied only after the user's review - not unattended.
+2. Every setting where the percentile interval is inadequate is listed, with its regime (shape, rho,
+   clusters, estimand) - these become named warnings in the same proposal.
+3. The ADEMP 1 replacement rule (an alternative adequate in >= 2/3 of the settings with S >= 30 where
+   the percentile is not, and nowhere more than 1 point worse) is evaluated per outcome kind and
+   reported; no default changes from this module.
+4. The negative control must be detected (coverage below the adequacy threshold at rho 0.70) at every
+   S; otherwise it is a defect of the benchmark, fixed before any conclusion.
+5. Type I error: under null, rejection outside 0.05 +- (3 MCSE + 0.01) is reported per setting.
+
+### Cost
+
+About 2 hours for the final run on 6 cores (ADEMP 1's measured rate, scaled to 165 rows), about 12
+minutes for the pilot.
+
+### Amendments
+
+(none yet)
+
+## Modules C-D - proposed, not approved
 
 Each needs its exact specification committed here first. Amendments already required by the review:
 
-- **B continuous and counts**: the joint potential-outcome generator and analytical means specified;
-  skewed and heavy-tailed differences centred; stress settings for intracluster correlation of the
-  paired differences (0.05, 0.30, 0.70), weak/strong potential-outcome correlation, heterogeneous
-  effects - not fully crossed; both estimands with unequal clusters; count differences only (rates with
-  exposure deferred); operating conditions extended only to tested regimes; computations shared with C.
 - **C studentized and wild cluster bootstrap**: algorithms fixed mathematically before coding
   (linearised SE and finite-sample correction, quantile convention, zero SE in the sample and in
   replicates, failure denominators and their place in unconditional coverage; for wild: the estimating
