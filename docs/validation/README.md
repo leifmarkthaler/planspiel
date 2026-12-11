@@ -146,3 +146,37 @@ Findings (each with 5,000 repetitions; coverage MCSE about 0.003):
 Consequences for experiments: plan at least 30 seeds, 100 for rare outcomes or unequal world sizes;
 treat 30-seed intervals for rare mixed effects as optimistic. General statistical validity is not
 claimed - only for the paired, clustered, binary designs these mechanisms cover.
+
+## ADEMP 2, module A - informative missingness - final run, commit 274137f
+
+Protocol: [ademp2.md](ademp2.md#module-a---informative-missingness) with amendments 1-3, all recorded
+before this run. 104 settings x 2 estimands, 5,000 repetitions, 2,000 resamples, namespace `final2a`,
+5,317 s on 6 cores. Results: [report](ademp2a-final-274137f.md), [raw](ademp2a-final-274137f.json).
+Pilot: [as generated](ademp2a-pilot-7033050.md) (original decision 4) and
+[re-analysed under amendment 3](ademp2a-pilot-reanalysis-274137f.md) - method development, not findings.
+
+Decisions (fixed in advance):
+
+1. **Bounds contained the realized full-data sample estimand in every repetition where they were
+   available** (sample containment 1.000 in all 103 settings with bounds) - the logical requirement
+   holds. Population containment is not guaranteed and is not: down to 0.644 where the bounds are narrow
+   (10 % differential whole-world loss, 30 seeds).
+2. Bounds availability: with whole-world loss under both agents they are unavailable - 0 % at 100 seeds
+   and 30 % world loss, 5-6 % at 30 seeds (12 settings below 50 %; listed in the report).
+3. **Bias** (> 4 MCSE and > 0.01) under MAR (an effect differing by the observed group: +0.021 at
+   q = 0.3), MNAR (+0.050 at q = 0.3 with a true -0.125), differential MNAR (-0.035 under the null) and
+   informative differential world loss (-0.010) - none under MCAR (|bias| <= 0.008).
+4. **False superiority** above the limit and above its own control (paired by repetition, amendment 3):
+   differential MNAR names a false winner in **80.6 %** of experiments at 100 seeds (q = 0.3; 35.8 % at
+   30 seeds; 12.7 % at q = 0.1), informative world loss 14.3 %. Also named: MCAR, MAR and whole-world
+   MCAR - all only in the setting with unequal worlds, the seed-weighted estimand and 30 seeds, where
+   the control without missing data is already at 8.6 % (ADEMP 1's known weakness); missingness adds
+   1.4-2.2 points there by thinning the small worlds, without bias. Controls above the limit (the
+   baseline): seed-weighted at 30 seeds (6.8 %, 8.6 %) and unequal at 100 (6.1 %).
+
+What follows (a proposal - not applied, for review): the reports' operating-condition warnings name
+outcome-dependent missingness (MAR on an effect modifier, MNAR, differential and informative world
+loss) as outside the validated conditions whenever values are missing or worlds lost, show the bounds
+first in that case, and keep the seed-weighted warning at 30 seeds with unequal worlds - stronger when
+values are missing. More seeds do not help: under differential MNAR coverage falls from 0.642 at 30
+seeds to 0.194 at 100.
