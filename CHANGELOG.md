@@ -22,7 +22,7 @@ Declarative scenarios (`planspiel.model`):
   the dataset manifest includes it.
 - `declarative_reference`: the static binary treatment of `causal_reference`, checked against its
   closed form, an exact individual counterfactual, and a hand-written procedural twin with the same keys.
-- Tutorial chapter "Declarative scenarios" with a worked example that a test keeps passing every check.
+- A page "Two ways to write a scenario" (`docs/scenarios.md`): two worlds written declaratively and procedurally, side by side - a test takes both versions from the page and requires the same worlds and every check passed.
 
 ## 0.3.0 - unreleased
 

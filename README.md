@@ -46,6 +46,8 @@ Execution, persistence, replay and provenance are handled by [Gleitzeit](https:/
   checks for names, triggers, information and same-minute cycles; the
   canonical model recorded with every Gleitzeit run. `declarative_reference`
   is checked against its closed form.
+  **[Two ways to write a scenario](https://github.com/leifmarkthaler/planspiel/blob/main/docs/scenarios.md)** -
+  examples declarative and procedural side by side, tested to give the same worlds.
 - **Validation** ([docs/validation](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/README.md)): a Monte
   Carlo benchmark of the paired statistics (bias, coverage, negative
   controls - `python -m planspiel.validation`; the

@@ -758,97 +758,11 @@ by a later decision) carries a token and is ignored in `handle`.
 ## Declarative scenarios (`planspiel.model`)
 
 A scenario can also be written as a model of nodes and triggers and compiled
-into the same contract - one engine, two ways to write a scenario. The
-compiled module schedules events, draws with keyed randomness and returns
-deciders like a hand-written one; every check, experiment, branch and dataset
-export works unchanged. It is event-driven: nothing is evaluated without a
-trigger, and there is no global tick.
-
-```python
-# mylab/infection.py
-from planspiel.model import Model, compile_into, every, fire, set_
-
-M = Model("infection", version="0.1.0", horizon_min=7 * 1440, subjects=10, arrival="(index - 1) * 60",
-          params={"p_inf": 0.3, "growth": 20, "threshold": 40})
-M.baseline("age", "uniform(1, 16)", observed=True)
-M.state("infected", init="bernoulli(p_inf)")
-M.state("crp", init="5", update="max(0, crp + (growth if infected else -5) + normal(0, 2))", on=[every(360)])
-M.measure("crp_lab", of="crp + normal(0, 3)", on=["start", every(720)], delay=60)
-M.event("sepsis", when="crp > 150", terminal=True)
-M.event("cured", terminal=True)
-M.event("discharged", at="3 * 1440", terminal=True)   # every subject leaves by day 3
-M.action("treat", role="physician", fields={"antibiotics": {"type": "bool"}}, on=["released:crp_lab"],
-         available="not antibiotics",                 # asked at each result until treated
-         effects=[set_("infected", "False", delay=720, when="antibiotics"),
-                  fire("cured", delay=2880, when="antibiotics")])
-M.reveals("infected", "measurements.crp_lab.value", "the lab measures the inflammation an infection causes")
-for field in ("minute", "since_start", "measurements.crp_lab.collected", "measurements.crp_lab.released"):
-    M.reveals("infected", field, "late in a stay only survivors are still observed")
-M.outcome("sepsis", "occurred('sepsis')", kind="flag", better="lower", safety=True)
-M.outcome("treated", "antibiotics == True", kind="flag", better="lower")
-
-compile_into(globals(), M, policies={"physician": {
-    "never": lambda o: {"antibiotics": False},
-    "always": lambda o: {"antibiotics": True},
-    "threshold": lambda o: {"antibiotics": o["measurements"]["crp_lab"]["value"] > 40}}})
-```
-
-| Element | What it is | The agent sees it |
-|---|---|---|
-| `baseline` | drawn once at the subject's start | if `observed` (and `visible_to` its role) |
-| `state` | latent; changes only when a trigger fires (`update`) | never |
-| `measure` | collected at a trigger from the state at that moment, released `delay` minutes later | from release, with collection and release times |
-| `event` | at a minute (`at`), at a drawn time (`after`), on a condition's rising edge (`when`, `mode`, `refractory`), on a trigger (`on`), or fired by an action's effect | if `observed` |
-| `action` | a role's decision at a trigger; `fields` is its form; `available=` when it may be taken; `effects` | its own past actions; `decide` lists what is available now |
-| `outcome` | what the METRICS report, on the finished world | never during the run |
-| `intervention` | do(node = value) in a window - a WORLD axis `intervention` | - |
-| `hook` | procedural code at a trigger (e.g. `planspiel.resources`) | - |
-
-Triggers: `"start"`, an event's name, `"released:<measure>"`,
-`"decided:<action>"`, `every(minutes, origin, until)`. Expressions are a
-restricted language (numbers, names, arithmetic, comparisons, `a if c else
-b`, `min max abs exp log sqrt floor ceil round clip`, the random
-`normal lognormal uniform bernoulli exponential`, and `occurred when previous
-elapsed` of a node) - parsed and interpreted, never `eval`.
-
-What the compiler guarantees:
-
-- **Same-minute order:** updates, then events, collections, releases,
-  conditions and hooks, then decisions - among the operations waiting at that
-  minute (a cascade may add more); every event of a minute before any decision.
-- **Randomness:** every draw is keyed `[subject, mechanism, opportunity,
-  slot]` - an opportunity that exists under two policies gets the same
-  disturbance; an extra measurement changes no other draw. Two specimens at
-  one minute differ (`[minute, n]`); `opportunity=` (e.g. `"via"`, the
-  trigger that caused it) makes one independent of concurrent orders.
-- **Time:** every draw declares when it takes effect, so `--temporal
-  --strict` passes with nothing undeclared.
-- **Information:** an action's `available=` may read only what its role
-  sees - checked before compiling, like unknown names, wrong triggers and
-  same-minute cycles.
-- **Identity:** the canonical model's digest is in `SCENARIO` (so in every
-  record), and every Gleitzeit run carries the model itself as an input; a run
-  whose model differs from the module is refused.
-
-An `intervention` replaces a node's equation - do(infected = False) for a
-whole world, a structural intervention compared across worlds with the same
-seeds. It is not the replacement of one recorded agent action while the
-original policy continues (action-level branching), which is not built;
-branches switch the whole policy from a decision on (`A>B@k`). Procedural
-`hook`s run arbitrary Python: the model alone then no longer states every
-dependency - their modules (and the policies') join the scenario's source
-identity automatically (`SOURCE_MODULES`), but what they compute is theirs
-to document. Automatic opportunity numbers (`[minute, n]`) can shift when a
-policy adds or removes an order in the same minute; where a counterfactual
-depends on it, give the measure an explicit `opportunity=`.
-
-Limits of v1: one actor per role and subject (`role:role/subject`); scripted
-policies are Python functions; shared resources only through a `hook`;
-conflicting effects of two roles on one node in one minute follow the order of
-the decision keys (no declared resolution yet). Inspired by the R packages
-simcausal and simDAG (references in the README); written independently.
-`declarative_reference` is the packaged example - the static binary treatment
-of `causal_reference`, checked against its closed form.
+into this same contract - one engine, two ways to write a scenario. The page
+**[Two ways to write a scenario](scenarios.md)** shows two worlds both ways,
+declarative and procedural side by side (tested to give the same worlds), and
+is the reference for the model's elements, triggers, expressions and
+guarantees.
 
 ## 8. Checklist
 
