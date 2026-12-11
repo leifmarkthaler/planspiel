@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.1 - unreleased
+
+- **The published package is tested as installed** (`.github/workflows/installed.yml`,
+  `ci/installed-check.sh`): PyPI's release in a fresh environment, with the release's own tests (from its
+  tag), a live experiment with E6, a dataset round trip and the tamper test - weekly, on every published
+  release and by hand. Two modes: `pinned` reproduces the released environment
+  (`ci/constraints/<version>.txt`, recorded at release), `latest` takes the newest dependencies,
+  Gleitzeit included, to catch upstream regressions between releases. The check fails if Planspiel is
+  imported from anywhere but the installed package.
+- **Fixed: reports of an installed release said "revision of the calculation unknown"** and linked the
+  documentation on `main`. The engine identity now records Planspiel's version; without a checkout the
+  methodology references link the release's tag, stated as such.
+
 ## 0.5.0 - 2026-12-11 (the first feature-complete scientific release - decision 0022)
 
 Statistics reported within their empirically tested operating conditions:

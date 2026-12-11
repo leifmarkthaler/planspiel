@@ -82,6 +82,10 @@ def link(path: str, heading: Optional[str], identity: Optional[Dict], label: Opt
     anchor = f"#{slug(heading)}" if heading else ""
     text = label or (f"{path} - {heading}" if heading else path)
     if not commit:
+        version = (identity or {}).get("version")
+        if version and not (identity or {}).get("dirty"):        # an installed release: no checkout, its tag
+            return (f"[{text}]({REPO}/blob/v{version}/{path}{anchor}) (release {version}'s tag - the calculation "
+                    "ran an installed package, identified by its source digest)")
         return f"{text} (revision of the calculation unknown - no link; current version: {REPO}/blob/main/{path}{anchor})"
     state = existed(commit, path)
     if state is False:
@@ -98,7 +102,8 @@ def link(path: str, heading: Optional[str], identity: Optional[Dict], label: Opt
 def provenance(identity: Optional[Dict], **facts) -> List[str]:
     """The calculation's identity and settings, as recorded in the result."""
     identity = identity or {}
-    out = ["Calculation: Planspiel " + (identity.get("commit") or "commit unknown")[:12]
+    out = ["Calculation: Planspiel " + (identity.get("commit") or (f"{identity['version']} (installed, no commit)"
+                                                                   if identity.get("version") else "commit unknown"))[:40]
            + (" (uncommitted changes)" if identity.get("dirty") else "")
            + (f", source {identity['source_digest'].split(':')[-1][:12]}" if identity.get("source_digest") else "")
            + "."]
