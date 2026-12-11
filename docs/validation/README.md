@@ -344,3 +344,14 @@ design decisions.
 share the keyed random numbers, the risk function and the policy resolution with the scenario. The SimPy
 implementation of `causal_reference` (above), written from its specification alone, is the separate
 check; there is none yet for `causal_reference_shared`.
+
+## Queueing reference - M/M/c against Erlang C and an independent SimPy model (0.4.1)
+
+Specification: [queueing-reference-spec.md](queueing-reference-spec.md). The scenario is a test scenario
+(`tests/reference/queue_mmc.py`, not part of the installed package); the SimPy model
+(`independent/queue_simpy.py`) is written from the specification alone. In CI: the Erlang-C function
+against hand values, hand-computed traces (FCFS, simultaneous arrivals, an arrival in the second a
+server frees, the lowest free server, a waiting line, a 0-second service, window clipping), pathwise
+agreement with SimPy, checkpoints that change nothing, and the live experiment `ci-queue` through
+Gleitzeit - worlds of 100 decision moments over two runs (a continuation), a branch and a full rerun,
+E1-E3, E5, E6 passed (workers import the test scenario through a path set in the CI job only).
