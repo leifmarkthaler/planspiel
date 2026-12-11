@@ -98,13 +98,14 @@ every run verified against its seal), the outcomes per agent and the paired
 comparisons against the reference - the same seeds, so the same patients,
 under each policy:
 
-| Comparison | Measure | n | Difference | 97.5 % CI (seeds) | Favours |
-|---|---|---|---|---|---|
-| treat_all - treat_none | adverse | 150/150 | -0.127 | [-0.187, -0.073] | treat_all |
-| treat_high_risk - treat_none | adverse | 150/150 | -0.073 | [-0.113, -0.033] | treat_high_risk |
+| Comparison | Measure | Seeds | Patients (paired) | Difference | 97.5 % CI (over seeds) | Favours |
+|---|---|---|---|---|---|---|
+| treat_all - treat_none | adverse | 30 | 150 | -0.127 | [-0.187, -0.073] | treat_all |
+| treat_high_risk - treat_none | adverse | 30 | 150 | -0.073 | [-0.113, -0.033] | treat_high_risk |
 
-(The true differences are -0.15 and -0.10; 30 seeds of 5 patients. Synthetic
-numbers, no clinical evidence.)
+The true differences are -0.15 and -0.10. The seeds are the independent units
+(the patients of one seed share a world); the intervals are simultaneous over
+the two comparisons. Synthetic numbers, no clinical evidence.
 
 From here: add `branching:` to switch a policy part-way through a world and
 compare the branch with a fresh rerun, or export the worlds as datasets with
@@ -121,8 +122,9 @@ command and option:
   [Two ways to write a scenario](https://github.com/leifmarkthaler/planspiel/blob/main/docs/scenarios.md) shows worlds both ways,
   tested to give the same results.
 - **A deterministic kernel** (`planspiel.core`) - a serialisable state, a
-  virtual clock and event queue, keyed random disturbances that stay the same
-  across policies, a transition record per decision, exact playback.
+  virtual clock and event queue, keyed random disturbances that stay aligned
+  across policies wherever the scenario defines corresponding opportunities, a
+  transition record per decision, exact playback.
 - **Shared resources** (`planspiel.resources`) - scanners, ambulances, beds:
   bookings with a lifecycle (release, cancel, breakdowns, relocation, joint
   bookings that succeed in every pool or none), every operation recorded,
@@ -130,14 +132,17 @@ command and option:
 - **Checks before running** (`planspiel.checks`) - determinism, playback,
   information leaks, bounded state, calibration of the scripted policies, and
   temporal integrity: everything after a cut is replaced and nothing earlier
-  may change.
+  may change - evidence against information from the future, not a proof that
+  none can exist.
 - **Experiments in Gleitzeit** (`planspiel.experiment`) - worlds, branches and
   full reruns as recorded Gleitzeit runs, verified (playback, branch = rerun,
   invariants, Gleitzeit's own seal), compared with paired, seed-clustered
   statistics fixed before the run.
 - **Validated statistics** ([docs/validation](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/README.md)) -
-  Monte Carlo benchmarks (ADEMP) of the estimators and intervals: which
-  designs they hold for, and where they fail.
+  Monte Carlo benchmarks (ADEMP) of the estimators and intervals - about 400
+  settings at 5,000 repetitions each, over binary, continuous and count
+  outcomes, informative missingness, alternative intervals and multiplicity:
+  which designs they hold for, and where they fail.
 - **Datasets** (`planspiel.dataset`) - recorded worlds exported as verified
   tables (observations, hidden truth, events, outcomes), split by seed.
 - **Packaged scenarios** - spondylodiscitis with an epidural abscess (the
@@ -229,15 +234,23 @@ This enables the reconstruction of decision pathways and the identification of p
 
 Counterfactual branching provides an intervention-based approach to interpreting agent behavior.
 
-Let $H_t$ represent the recorded history before decision $t$, and let $a$ and $a'$ represent alternative actions.
+Let $H_t$ represent the recorded history before decision $t$, and let $\pi_0$ and $\pi_1$ represent alternative continuation policies.
 
-The conditional decision effect can be expressed as:
+The conditional policy effect - what Planspiel's branches estimate today - can be expressed as:
+
+```math
+\Delta_t(H_t) = Y(H_t,\pi_1) - Y(H_t,\pi_0)
+```
+
+The comparison holds the preceding history fixed and continues it under each policy from decision $t$ on (a branch `A>B@t` against the original), with the same disturbances wherever the scenario defines corresponding stochastic opportunities.
+
+A finer contrast replaces a single decision while the original policy continues afterwards:
 
 ```math
 \Delta_t(H_t) = Y(H_t,do(A_t=a)) - Y(H_t,do(A_t=a'))
 ```
 
-The comparison holds the preceding history fixed while modifying a specified decision and evaluating its subsequent consequences under an explicitly defined continuation policy.
+This action-level intervention is a planned methodological extension - not yet implemented.
 
 This makes it possible to investigate questions such as:
 
