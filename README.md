@@ -34,8 +34,13 @@ Execution, persistence, replay and provenance are handled by [Gleitzeit](https:/
   [final ADEMP report](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/ademp-final-9454736.md):
   48 settings, 5,000 repetitions - validated for paired, seed-clustered,
   **binary** outcomes; the percentile interval adequate in every tested
-  setting at 100 seeds, in 11 of 16 at 30; not validated: continuous,
-  count and time-to-event outcomes, informative missingness), the causal reference
+  setting at 100 seeds, in 11 of 16 at 30), its extension
+  [ADEMP 2](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/README.md#ademp-2-module-a---informative-missingness---final-run-commit-274137f)
+  (informative missingness - bias and false winners under outcome-dependent
+  loss, which more seeds do not cure; **continuous and count** outcomes -
+  the percentile interval adequate everywhere from 100 seeds; alternative
+  intervals; three agents at once - Bonferroni needs 100 seeds; not
+  validated: time-to-event outcomes), the causal reference
   through Gleitzeit, and an independent SimPy implementation of it built
   from its written specification (`independent/`).
 - **Datasets** (`planspiel.dataset`): recorded worlds exported as verified
