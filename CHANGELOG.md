@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.5.0 - unreleased (the first feature-complete scientific release - decision 0022)
+
+Statistics reported within their empirically tested operating conditions:
+
+- `planspiel.conditions` derives the tested operating conditions from the archived ADEMP results
+  (ADEMP 1, 2A-D, 3 - never typed by hand) into a packaged table and `docs/validation/conditions.md`:
+  per comparison, outcome, declared rarity, world sizes, estimand and method, from how many seeds the
+  interval was adequate. A test requires the shipped table to equal a fresh derivation.
+- Every comparison now carries its state against that table - **within** tested conditions (the
+  recommended interval), **known inadequate** (the estimate only, by default), **outside** (the
+  estimate; an exploratory interval, marked, only with `analysis.exploratory_intervals: true`) - with
+  the reason and the evidence. "Favours" only within. Wording: "within empirically tested operating
+  conditions" - matching seeds and world sizes does not make a scenario a tested mechanism.
+- Continuous and count outcomes: the cluster t interval is primary (ADEMP 2B/2C), the percentile shown
+  as a sensitivity analysis. Binary outcomes: the percentile, as before.
+- Rare outcomes are DECLARED (`analysis.rare: [measure, ...]`), never read off the observed rates. A
+  primary family (Bonferroni) is looked up as a family, with missing data as its own condition.
+- Intervention effects stay descriptive: ADEMP 3 tested their intervals only under its own mechanisms.
+- **Changed behaviour:** a comparison outside or below the tested conditions (e.g. fewer than 30 seeds for
+  a binary outcome, fewer than 10 for any) no longer shows an interval by default.
+
 ## 0.4.1 - unreleased
 
 Verification, after an independent audit:

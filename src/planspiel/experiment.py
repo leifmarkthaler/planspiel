@@ -171,6 +171,9 @@ class Analysis(BaseModel):
     primary_contrasts: List[str] = []          # agents compared with the reference as primary (default: all)
     multiplicity: Literal["bonferroni", "none"] = "bonferroni"   # for a primary family of more than one
     bootstrap: int = Field(default=2000, ge=200)   # resamples (e.g. 2,000 exploratory, 10,000 final)
+    rare: List[str] = []                       # measures DECLARED rare in advance (rare-outcome conditions) -
+                                               # never classified from the observed outcomes
+    exploratory_intervals: bool = False        # outside the tested conditions: show the interval, marked
 
 
 class Experiment(BaseModel):

@@ -133,6 +133,8 @@ def lookup(table: Dict, seeds: int, **conditions) -> Dict:
         frm = max(g["tested_from"] for g in matches)
         return {"state": "within", "reason": f"within empirically tested operating conditions (from {frm} seeds)",
                 "evidence": evidence}
+    if seeds < min(tested):
+        return {"state": "outside", "reason": f"fewer seeds than ever tested ({min(tested)})", "evidence": evidence}
     if seeds > max(tested):
         return {"state": "outside", "reason": f"more seeds than ever tested ({max(tested)}) without adequacy there",
                 "evidence": evidence}
