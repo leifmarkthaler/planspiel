@@ -166,8 +166,10 @@ def invariants_always(state: Dict) -> List[str]:
 # ---------------------------------------------------------------- the closed-form oracle
 
 def _decision(agent: str, n: int, observation: Dict) -> bool:
+    """The agent's request at decision moment n - for the decider of that moment (its
+    key is the patient id): an intervention naming another decider does not apply."""
     from . import effective
-    spec = effective(agent, n)
+    spec = effective(agent, n, observation["patient"])
     if spec.startswith("do:"):                         # an intervention's moment: the given action
         return bool(json.loads(spec[3:]).get("treat"))
     return bool(POLICIES[spec](observation)["treat"])

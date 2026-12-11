@@ -129,3 +129,30 @@ def test_a_no_op_intervention_reproduces_the_original_world():
 
 def test_the_scenario_passes_every_kernel_check():
     assert not any(check_scenario(cs, range(10), [{}, {"slots": 2}]).values())
+
+
+def test_the_oracle_applies_a_named_intervention_only_to_its_decider():
+    world = {"pairs": 3}
+    for seed in range(15):
+        wrong = 'treat_all!2|p01={"treat": false}'           # moment 3 is p03's, not p01's
+        final, _ = run_spec(cs.initial_state(seed, **world), wrong)
+        assert cs.oracle(final, wrong, world) == []
+        assert cs.expected(seed, world, wrong) == cs.expected(seed, world, "treat_all")
+
+
+def test_recipients_peers_and_system_are_reported_apart():
+    """The intervention effects separate the recipient from the peer whose slot it takes."""
+    from planspiel.experiment import intervention_effects
+    for seed in range(40):
+        o, ro = run_spec(cs.initial_state(seed, pairs=2), "treat_all")
+        spec = do_first("treat_all", 2, False)            # pair 2's first patient: not treated
+        b, rb = run_spec(cs.initial_state(seed, pairs=2), spec)
+        row = lambda f, r: {"ok": True, "steps": [{"record": x, "state": None} for x in r[:-1]]
+                            + [{"record": r[-1], "state": f}], "agent": "treat_all", "config": {"pairs": 2}}
+        (g,) = intervention_effects([{"intervention": True, "original": row(o, ro), "branch": row(b, rb), "k": 2,
+                                      "action": {"treat": False}, "decider": None}], cs, "adverse")
+        d = int(Y(seed, "p03", False)) - int(Y(seed, "p03", True))
+        z = int(Y(seed, "p04", True)) - int(Y(seed, "p04", False))
+        assert g["recipients"]["mean_difference"] == d and g["recipients"]["subjects"] == 1
+        assert g["peers"]["subjects"] == 3 and g["peers"]["mean_difference"] == round(z / 3, 4)
+        assert g["system"]["mean_difference"] == round((d + z) / 4, 4)

@@ -113,8 +113,10 @@ def test_descriptive_effects_count_changed_subjects():
     y0 = cr.outcome(o["final"], "p04")["adverse"]
     y1 = cr.outcome(final, "p04")["adverse"]
     assert g["worlds"] == 1 and g["applied"] == 1 and g["rejected"] == 0 and g["not_eligible"] == 0
-    assert g["subjects"] == 6 and g["changed"] == int(y0 != y1) and g["replaced_decisions"] == 1
-    assert g["mean_difference"] == round((int(y1) - int(y0)) / 6, 4)
+    assert g["system"]["subjects"] == 6 and g["system"]["changed"] == int(y0 != y1) and g["replaced_decisions"] == 1
+    assert g["system"]["mean_difference"] == round((int(y1) - int(y0)) / 6, 4)
+    assert g["recipients"]["subjects"] == 1 and g["recipients"]["mean_difference"] == int(y1) - int(y0)
+    assert g["peers"] == {"subjects": 5, "changed": 0, "mean_difference": 0.0}     # no interference here
 
 
 def test_a_rejected_intervention_is_counted_with_its_reason_and_left_out_of_the_effect():
@@ -129,8 +131,9 @@ def test_a_rejected_intervention_is_counted_with_its_reason_and_left_out_of_the_
     pairs = [{"intervention": True, "original": orig, "branch": branch, "k": 3, "action": {"treat": "yes"},
               "decider": "p04"}]
     (g,) = intervention_effects(pairs, cr, "adverse")
-    assert (g["applied"], g["rejected"], g["not_eligible"]) == (0, 1, 0) and g["subjects"] == 0
-    assert g["mean_difference"] is None and sum(g["reasons"].values()) == 1
+    assert (g["applied"], g["rejected"], g["not_eligible"], g["failed"]) == (0, 1, 0, 0)
+    assert g["system"]["subjects"] == 0 and g["system"]["mean_difference"] is None
+    assert sum(g["reasons"].values()) == 1
     pairs[0]["decider"] = "p05"                               # not due at decision 4: not eligible
     (g,) = intervention_effects(pairs, cr, "adverse")
     assert g["not_eligible"] == 1 and g["decider"] == "p05"
@@ -146,3 +149,22 @@ def test_effects_are_kept_apart_per_world_configuration():
               "k": 3, "action": {"treat": True}, "decider": None} for n in (6, 7)]
     groups = intervention_effects(pairs, cr, "adverse")
     assert sorted(g["world"]["patients"] for g in groups) == [6, 7] and all(g["worlds"] == 1 for g in groups)
+
+
+def test_failed_worlds_are_counted_not_dropped():
+    o = original_row()
+    pairs = [{"intervention": True, "original": o, "branch": {"ok": False, "steps": []}, "k": 3,
+              "action": {"treat": True}, "decider": None}]
+    (g,) = intervention_effects(pairs, cr, "adverse")
+    assert g["worlds"] == 1 and g["failed"] == 1 and g["applied"] == 0
+
+
+def test_the_oracle_applies_a_named_intervention_only_to_its_decider():
+    """A!k|<decider> naming someone not due at moment k+1: the world and the closed form
+    are the policy's - the oracle must not apply it to whoever decides then."""
+    world = {"patients": 6}
+    for seed in range(15):
+        wrong = 'treat_none!3|p02={"treat": true}'          # p02 decides at moment 2, not 4
+        final, _ = run_spec(cr, cr.initial_state(seed, **world), wrong)
+        assert cr.oracle(final, wrong, world) == []
+        assert cr.expected(seed, world, wrong) == cr.expected(seed, world, "treat_none")

@@ -17,7 +17,11 @@ Action-level interventions - one decision replaced while the policy continues, d
 - causal_reference's closed form covers interventions: replacing patient k+1's decision changes exactly
   that patient's outcome, by Y(a) - Y(policy). CI runs `ci-interventions`.
 - Intervention effects are reported per world configuration as well, and the report says that an
-  effect over applied worlds is conditional on application.
+  effect over applied worlds is conditional on application. Failed worlds (original or branch
+  incomplete) are counted, not dropped; the outcome difference is reported for the recipients, their
+  peers (interference) and the whole system.
+- The closed-form oracles resolve an intervention for the decider of each moment: one naming another
+  decider no longer applies to whoever decides then.
 
 A second analytical reference, with interference - `causal_reference_shared`
 ([specification](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/causal-reference-shared-spec.md)):

@@ -179,7 +179,7 @@ def expected(seed: int, world: Dict, agent: str, scenario: Optional[Dict] = None
     for i in range(1, world.get("patients", 10) + 1):
         pid = _pid(i)
         x = core.keyed(ref, "baseline_x", pid) < sc["p_high"]
-        spec = effective(agent, i)
+        spec = effective(agent, i, pid)                 # the decider of moment i is patient i
         if spec.startswith("do:"):                     # an intervention's moment: the given action
             treat = bool(json.loads(spec[3:]).get("treat"))
         else:
