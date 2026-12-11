@@ -1,14 +1,13 @@
 # ADEMP 2 - protocol
 
-Fixed before any run of the module it describes. Modules A and B are specified in full and approved;
-modules C-D are proposed and need their own protocol gate (an exact specification committed here)
-before they are built. The percentile cluster bootstrap stays the production default within its ADEMP 1 operating
+Fixed before any run of the module it describes. Modules A, B, C and D are specified in full and
+approved (B-D for an unattended run, 2026-12-11). The percentile cluster bootstrap stays the production default within its ADEMP 1 operating
 conditions; nothing here changes production inference unless a rule below says so.
 
 Gates for every module: (1) this protocol committed; (2) generators and deterministic tests; (3) a
-pilot (500 repetitions, RNG namespace `pilot2a|...` - module B: `pilot2b|...`) reported with runtime, failures, bias, coverage,
+pilot (500 repetitions, RNG namespace `pilot2a|...` - modules B-D: `pilot2b|...` to `pilot2d|...`) reported with runtime, failures, bias, coverage,
 widths, realized missingness and MC uncertainty; (4) any amendment recorded below, dated, before
-(5) the final run (5,000 repetitions, 2,000 resamples, namespace `final2a|...` / `final2b|...`, disjoint from the
+(5) the final run (5,000 repetitions, 2,000 resamples, namespace `final2a|...` to `final2d|...`, disjoint from the
 pilot's). Every setting reported, conditional and unconditional results; artifacts with the engine
 identity. Defaults are not tuned on final results outside the rules fixed here.
 
@@ -267,22 +266,125 @@ minutes for the pilot.
 
 (none yet)
 
-## Modules C-D - proposed, not approved
+## Modules C and D - approved for an unattended run
 
-Each needs its exact specification committed here first. Amendments already required by the review:
+Approved by the user on 2026-12-11 (about 02:40) to follow module B overnight: built, tested, piloted
+and run without the user. As for module B: this specification is committed before any code; an
+amendment after a pilot is recorded here before the final run; an amendment that would change a
+decision rule is not made unattended - that final run then waits for the user. Neither module changes
+a production default; what follows from them is proposed in the results.
 
-- **C studentized and wild cluster bootstrap**: algorithms fixed mathematically before coding
-  (linearised SE and finite-sample correction, quantile convention, zero SE in the sample and in
-  replicates, failure denominators and their place in unconditional coverage; for wild: the estimating
-  score U_s(theta) = D_s - theta N_s or the seed mean minus theta, centring, null imposition,
-  studentization, Rademacher and Webb multipliers compared, p-value convention, inversion grid, range
-  and resolution, disconnected or unbounded acceptance sets); investigation only - the binary default
-  changes only by the ADEMP 1 rule; outcome-specific recommendations defined in advance if wanted.
-- **D multiplicity**: global and partial nulls, positive, weak and (where feasible) negative
-  correlation between contrasts; the joint generator and the true-null family specified; the family
-  size fixed even when a contrast is unavailable; FWER among true nulls, simultaneous and per-contrast
-  coverage, power, failures; Bonferroni stays if FWER <= 5.925 % (0.05 + 3 MCSE at 5,000 repetitions)
-  in every setting; Holm deferred.
+## Module C - studentized and wild cluster bootstrap
+
+### Aims
+
+Do two intervals not yet in Planspiel - a studentized (bootstrap-t) cluster bootstrap and a wild
+cluster bootstrap inverted from a score test - hold where the percentile interval was weak in ADEMP 1
+and may be in module B (few seeds, unequal clusters, rare or skewed outcomes)? Investigation only.
+
+### Notation (both estimands; clusters (D_s, N_s), s = 1..S)
+
+- Patient-weighted theta-hat = sum D_s / sum N_s; seed-weighted theta-hat = mean_s(D_s / N_s).
+- Score of seed s at theta: patient-weighted U_s(theta) = (D_s - theta N_s) / N-bar (N-bar the mean
+  of N_s); seed-weighted U_s(theta) = D_s / N_s - theta. Both are linear in theta:
+  U_s(theta) = a_s - theta b_s.
+- Linearised SE: se = sd_s(U_s(theta-hat)) / sqrt(S), sd with divisor S - 1 - exactly
+  `stats.t_interval`'s SE.
+
+### Methods
+
+1. **percentile** - the production interval, recomputed on the same data as the reference.
+2. **studentized** - B = 2,000 resamples of whole seeds, drawn exactly as `stats.bootstrap_distribution`
+   draws them (`random.Random(rep)`, `choices`); per resample b: theta*_b and se*_b (the formula above
+   on the resample, its own N-bar), t*_b = (theta*_b - theta-hat) / se*_b. A resample with se*_b = 0 is a
+   failed replicate and left out; more than 1 % failed replicates (more than 20), or se = 0 in the
+   sample, make the interval unavailable (a failure). Interval [theta-hat - q(1 - alpha/2) se,
+   theta-hat - q(alpha/2) se], q the type-7 quantiles (`stats.quantile`) of the t*. No further
+   finite-sample correction.
+3. **wild_rademacher** and 4. **wild_webb** - a score test with the null imposed, inverted:
+   - T(theta0) = mean_s U_s(theta0) / (sd_s U_s(theta0) / sqrt(S)) (sd divisor S - 1);
+   - bootstrap: B = 999 multiplier vectors w_b (fixed per repetition: `random.Random(rep)`; Rademacher
+     +-1 with probability 1/2; Webb six-point +-sqrt(1/2), +-1, +-sqrt(3/2), each 1/6), the scores
+     under the null U*_s = w_s U_s(theta0) - not re-centred (the null makes their mean 0) -, T*_b the
+     same statistic on U*;
+   - p(theta0) = (1 + #{b : |T*_b| >= |T(theta0)|}) / (B + 1), two-sided and symmetric; if the sd in
+     T(theta0) is 0, p = 1 when the mean is 0, else 0;
+   - the interval {theta0 : p(theta0) > alpha}, found by bisection on each side between theta-hat and
+     theta-hat -+ 6 se (tolerance 1e-4 se, at most 40 steps), the same w_b for every theta0 (so p is a
+     deterministic function of theta0). The set is checked on a grid of 25 equally spaced points over
+     [theta-hat - 6 se, theta-hat + 6 se]: if the accepted points are not contiguous the interval is the
+     outermost accepted range and the repetition counted as "disconnected"; if p > alpha still at an end
+     of the range the interval is unavailable ("unbounded", a failure); se = 0 is a failure.
+     Linearity in theta0 makes every evaluation cost O(B) after an O(B S) precomputation.
+   Failures and their reasons are counted per method; unconditional coverage counts a failure as
+   not covering.
+
+### Settings - where the percentile interval is under strain, S in {10, 30}
+
+- Binary (ADEMP 1's generators, unchanged): fixed clusters, between-seed variation none / strong,
+  rate common / rare, effect null / rr0.5 (16); unequal clusters, effect null / rr0.5, both estimands (8).
+- Continuous (module B's generators): skewed and heavy, clusters equal / unequal (both estimands),
+  effect null / shift, rho 0.30, var 1.6 (24).
+- Counts (module B's generators): overdispersed and rare, clusters equal / unequal patient-weighted,
+  null / shift (16).
+
+64 settings x 4 methods; 500 repetitions in the pilot, 5,000 final; namespaces `pilot2c`, `final2c`.
+Runtime contingency fixed now: if the pilot projects the final above 4 hours on 6 cores, the final
+uses 2,000 repetitions (recorded as an amendment; the adequacy threshold follows its MCSE).
+
+### Decisions fixed now
+
+1. Per outcome kind (binary, continuous, count), the ADEMP 1 replacement rule (an alternative adequate
+   in at least 2/3 of the settings with S >= 30 where the percentile is not, and nowhere more than 1
+   point worse) - reported; a change of the production default is only proposed.
+2. Rademacher against Webb at S = 10: the one with fewer settings below the adequacy threshold is
+   named; ties - Webb (fewer distinct draws are Rademacher's known weakness at small S).
+3. Failures above 1 % of repetitions in a setting make that method inadequate there, whatever its
+   conditional coverage.
+
+## Module D - multiplicity
+
+### Aims
+
+Does the production Bonferroni family (`primary_contrasts`: intervals at alpha / m) control the
+family-wise error rate for three agents compared with one reference on shared seeds?
+
+### Data-generating mechanism
+
+Per seed s, N_s subjects (equal 10; unequal 2 or 18 with probability 1/2); for each subject the three
+contrasts' paired differences jointly normal:
+
+    (D_1, D_2, D_3)_si = delta + c_s + d_si,   c_s ~ N3(0, rho var R(r)),   d_si ~ N3(0, (1 - rho) var R(r))
+
+R(r) = (1 - r) I + r 1 1' (equicorrelation r), rho = 0.30, var = 1.6. r = 0.5 (positive - typical of a
+shared reference arm), 0.1 (weak), -0.4 (negative; feasible as r > -1/2). delta: `global` (0, 0, 0) or
+`partial` (0, 0, 0.3). Missingness variant: each D_j,si missing independently with probability 0.10
+(complete case per contrast, as production). Truths: delta_j for both estimands (no cluster-size
+dependent effects).
+
+### Settings
+
+null pattern (2) x r (3) x clusters (equal; unequal patient-weighted) x S (30, 100) without
+missingness (24), plus the missingness variant at r = 0.5 (8): 32 settings. Methods on the same
+resamples (one bootstrap per contrast, the indices drawn as in production with `random.Random(rep)`):
+**bonferroni** (percentile at alpha / 3 - production for a family of three) and **unadjusted**
+(percentile at alpha - a negative control). The family size stays 3 even if a contrast had no
+estimate. 500 repetitions pilot, 5,000 final; namespaces `pilot2d`, `final2d`.
+
+### Measures
+
+FWER: the share of repetitions in which any contrast with true delta 0 has an interval excluding 0;
+simultaneous coverage (every contrast's interval covers its truth); per-contrast coverage; power of the
+non-null contrast (partial); failures (no estimate).
+
+### Decisions fixed now
+
+1. Bonferroni stays if its FWER <= 0.05 + 3 sqrt(0.05 x 0.95 / n) (5.925 % at 5,000) in every setting;
+   settings above are named and a remedy proposed, not applied.
+2. The unadjusted negative control must exceed that limit in every global-null setting with r = 0.1;
+   otherwise the benchmark has a defect, fixed before any conclusion.
+3. Simultaneous coverage below the ADEMP adequacy threshold is reported per setting.
+4. Holm deferred.
 
 Afterwards (own designs): a simulation-based power tool with the exact planned estimand, seed unit,
 cluster sizes, missingness, multiplicity and production decision rule; survival / RMST with an
