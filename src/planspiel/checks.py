@@ -428,6 +428,105 @@ def _flags(table: Dict[str, Dict], engine) -> List[str]:
     return flags
 
 
+# ---------------------------------------------------------------- temporal integrity
+
+CUTS = (0.25, 0.5, 0.75)            # cut times as shares of the unperturbed world's end
+
+
+def _course(engine, start_fn, policy, budget: int) -> List[Dict]:
+    """Every decision moment: its minute, each decider's observation and action."""
+    state = start_fn()
+    observations = engine.observations(state)
+    out = []
+    for _ in range(budget):
+        if state.get("done"):
+            break
+        actions = {k: core.policy_for(policy, k, engine)(o) for k, o in observations.items()}
+        out.append({"clock": state["clock"], "observations": json.loads(core.canonical(observations)),
+                    "actions": json.loads(core.canonical(actions))})
+        state, observations, _ = core.step(state, actions, engine)
+    out.append({"clock": state["clock"], "observations": json.loads(core.canonical(observations)), "actions": {}})
+    return out
+
+
+def _differences(a: Dict, b: Dict) -> List[str]:
+    out = []
+    for kind in ("observations", "actions"):
+        for who in sorted(set(a[kind]) | set(b[kind])):
+            x, y = a[kind].get(who), b[kind].get(who)
+            if x != y:
+                fields = sorted(k for k in set(x or {}) | set(y or {}) if (x or {}).get(k) != (y or {}).get(k)) \
+                    if isinstance(x, dict) and isinstance(y, dict) else ["(whole)"]
+                out.append(f"{kind[:-1]} of {who} at minute {a['clock']}: {', '.join(fields)}")
+    return out
+
+
+def temporal_integrity(engine, seeds: Iterable[int] = range(5), worlds: Optional[List[Dict]] = None,
+                       policies: Optional[Dict] = None, cuts=CUTS, budget: int = 500,
+                       strict: bool = False) -> Dict:
+    """Temporal integrity verification - evidence of non-anticipativity: a
+    decision at minute t depends only on what is known at t. Per world and cut
+    t: the world again with every draw effective after t replaced
+    (core.perturb_future - declared `at` later than t, or undeclared and drawn
+    after t); every observation and decision up to t must stay identical.
+    Returns {"status": "passed" | "failed" | "not tested", "failures": [...],
+    "coverage": {stream: counts}, "undeclared_setup": [stream], "cuts": [...]}.
+    Nothing perturbed at any cut: "not tested", never "passed". `strict`: a
+    stream drawn at setup without `at` fails (it may decide the future
+    unseen - declare `at`, or accept it as an initial condition)."""
+    policies = policies or casts(engine)
+    failures: List[str] = []
+    coverage: Dict[str, Dict[str, int]] = {}
+    tested_cuts = []
+    seeds = list(seeds)
+    for world in worlds or [{}]:
+        for seed in seeds:
+            for name, policy in policies.items():
+                where = f"seed {seed} world {world} policy {name}"
+                base = _course(engine, lambda: engine.initial_state(seed, **world), policy, budget)
+                end = base[-1]["clock"]
+                for share in cuts:
+                    t = int(end * share)
+                    tested_cuts.append(t)
+                    with core.perturb_future(t) as cov:
+                        other = _course(engine, lambda: engine.initial_state(seed, **world), policy, budget)
+                    for stream, c in cov.items():
+                        mine = coverage.setdefault(stream, {k: 0 for k in c})
+                        for k, v in c.items():
+                            mine[k] += v
+                    before = [m for m in base if m["clock"] <= t]
+                    for i, m in enumerate(before):
+                        if i >= len(other) or other[i]["clock"] != m["clock"]:
+                            failures.append(f"{where}, cut {t}: the course up to {t} changed at decision {i + 1}")
+                            break
+                        diff = _differences(m, other[i])
+                        if diff:
+                            failures += [f"{where}, cut {t}: {d}" for d in diff]
+                            break
+    undeclared = sorted(s for s, c in coverage.items() if c["undeclared_setup"])
+    if strict:
+        failures += [f"stream {s}: drawn at setup without `at` (declare when it takes effect)" for s in undeclared]
+    perturbed = sum(c["perturbed"] for c in coverage.values())
+    status = "failed" if failures else ("not tested" if perturbed == 0 else "passed")
+    return {"status": status, "failures": failures, "coverage": coverage, "undeclared_setup": undeclared,
+            "undeclared_later": sorted(s for s, c in coverage.items() if c["undeclared_later"]),
+            "cuts": sorted(set(tested_cuts))}
+
+
+def temporal_report(res: Dict) -> str:
+    lines = [f"temporal integrity: {res['status']}  (cut minutes tested: {len(res['cuts'])})"]
+    for stream, c in sorted(res["coverage"].items()):
+        lines.append(f"  {stream}: perturbed {c['perturbed']}, kept {c['kept']}, without `at` at setup "
+                     f"{c['undeclared_setup']}, without `at` later {c['undeclared_later']}")
+    if res["undeclared_setup"]:
+        lines.append("  drawn at setup without `at` (initial conditions - or future effects not declared): "
+                     + ", ".join(res["undeclared_setup"]))
+    lines += [f"  FAIL {f}" for f in res["failures"][:12]]
+    if res["status"] == "not tested":
+        lines.append("  nothing was perturbed - no evidence either way")
+    return "\n".join(lines)
+
+
 def calibration(engine, seeds: Iterable[int] = range(30), worlds: Optional[List[Dict]] = None,
                 policies: Optional[Dict] = None, budget: int = 2000) -> Dict:
     """Every METRICS measure per scripted policy - per world configuration
@@ -494,6 +593,10 @@ if __name__ == "__main__":
                         help=f"bytes a state may have (default {STATE_BUDGET:,})")
     parser.add_argument("--calibrate", action="store_true",
                         help="also the calibration report: every measure per scripted policy, with flags")
+    parser.add_argument("--temporal", action="store_true",
+                        help="also temporal integrity verification (future perturbation, 5 seeds)")
+    parser.add_argument("--strict", action="store_true",
+                        help="with --temporal: a stream drawn at setup without `at` fails")
     args = parser.parse_args()
     worlds = [json.loads(w) for w in args.world] if args.world else None
     details: Dict = {}
@@ -523,8 +626,12 @@ if __name__ == "__main__":
                   "Ask an agent only when its choice can still change something.")
     if args.calibrate:
         print("\n" + calibration_report(calibration(load(args.scenario), range(args.seeds), worlds)))
+    temporal = None
+    if args.temporal:
+        temporal = temporal_integrity(load(args.scenario), range(min(args.seeds, 5)), worlds, strict=args.strict)
+        print("\n" + temporal_report(temporal))
     if details.get("unjudged"):
         print(f"\nnot judged - fewer than {MIN_SAMPLES} observations (run more seeds or worlds):")
         for key, c, n in details["unjudged"]:
             print(f"       {key} = {c!r}: {n}")
-    sys.exit(0 if not any(result.values()) else 1)
+    sys.exit(0 if not any(result.values()) and (temporal is None or temporal["status"] != "failed") else 1)

@@ -20,6 +20,8 @@ report ([tutorial, section 4](tutorial-scenarios.md)).
 | `--world JSON` | `initial_state`'s arguments - repeat for several world shapes (default `{}`) |
 | `--state-budget BYTES` | the largest state allowed (default 50,000) |
 | `--calibrate` | also the calibration report: every measure per scripted policy, with flags |
+| `--temporal` | also temporal integrity verification: every draw effective after a cut replaced, earlier observations and decisions must not change (5 seeds; reports its coverage - "not tested" when nothing was perturbed) |
+| `--strict` | with `--temporal`: a stream drawn at setup without `at=` fails |
 
 ### `python -m planspiel.leakage <scenario>`
 
