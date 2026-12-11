@@ -425,9 +425,17 @@ scripted policies are Python functions; shared resources only through a
 order of the decision keys (no declared resolution yet); several action forms
 of one role at one moment are merged, not tested.
 
-The declarative interface draws on the R packages simcausal (Sofrygin, van der
-Laan & Neugebauer, *Journal of Statistical Software* 81(2), 2017,
-doi:10.18637/jss.v081.i02) and simDAG (Denz & Timmesfeld, *Journal of
-Statistical Software* 116(2), 2026, doi:10.18637/jss.v116.i02), extending
-declarative causal modelling to event-driven simulation, interactive agents and
-reproducible counterfactual experiments; written independently.
+## Acknowledgements
+
+The declarative interface draws on two R packages for simulating data from
+causal models, and extends their declarative approach to event-driven
+simulation, interactive agents and reproducible counterfactual experiments.
+It is an independent implementation; no code was taken from either package.
+
+- **simcausal** - Sofrygin O, van der Laan MJ, Neugebauer R (2017). simcausal R Package: Conducting
+  Transparent and Reproducible Simulation Studies of Causal Effect Estimation with Complex Longitudinal
+  Data. *Journal of Statistical Software* 81(2), 1-47.
+  [doi:10.18637/jss.v081.i02](https://doi.org/10.18637/jss.v081.i02)
+- **simDAG** - Denz R, Timmesfeld N (2026). Simulating Complex Cross-Sectional and Longitudinal Data
+  Using the simDAG R Package. *Journal of Statistical Software* 116(2), 1-40.
+  [doi:10.18637/jss.v116.i02](https://doi.org/10.18637/jss.v116.i02)
