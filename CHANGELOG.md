@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0 - unreleased (the first feature-complete scientific release - decision 0022)
+## 0.5.0 - 2026-12-11 (the first feature-complete scientific release - decision 0022)
 
 Statistics reported within their empirically tested operating conditions:
 
@@ -38,7 +38,7 @@ Experiments without agents:
 - **Changed behaviour:** a comparison outside or below the tested conditions (e.g. fewer than 30 seeds for
   a binary outcome, fewer than 10 for any) no longer shows an interval by default.
 
-## 0.4.1 - unreleased
+## 0.4.1 - 2026-12-11 (released as part of 0.5.0)
 
 Verification, after an independent audit:
 
