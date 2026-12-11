@@ -344,3 +344,24 @@ design decisions.
 share the keyed random numbers, the risk function and the policy resolution with the scenario. The SimPy
 implementation of `causal_reference` (above), written from its specification alone, is the separate
 check; there is none yet for `causal_reference_shared`.
+
+## Queueing reference - benchmark, commit 608ad98
+
+[Report](queue-benchmark-608ad98.md), [raw](queue-benchmark-608ad98.json); SimPy 4.1.2; 200 replications x 9
+settings (c 1-3, rho 0.5 / 0.8 / 0.9) plus the warm-up sensitivity, on the kernel directly. All three
+comparisons passed: continuous SimPy against Erlang C for all 36 primary targets (Bonferroni over the
+family plus 2 %); Planspiel against SimPy customer by customer - every start and end equal in every
+replication; Planspiel against the targets after the measured discretization bias (at most 0.4 % of
+P(wait), with its MCSE). Doubling the warm-up at rho = 0.9 changed no primary mean beyond its MCSE;
+Little's law holds to the third decimal. A first full run (from 8bf54f5) also passed but recorded its
+engine identity at the end, after the working tree had changed - it was discarded and the benchmark
+rerun from a clean commit with the identity read at the start. The run's processes were stopped by an
+outside signal for about an hour and resumed - a pause, no effect on the numbers; its wall time (5,477 s)
+reflects it.
+
+## ADEMP 3 - pilot, commit 608ad98
+
+[Report](ademp3-pilot-608ad98.md), [raw](ademp3-pilot-608ad98.json); 500 repetitions, namespace `pilot3`,
+32 s. Method development, not a finding: the generators agree with the truths (largest |bias| 2.2 MCSE
+over 186 estimates), structural zeros exact, the negative control as predicted (within-seed correlation
+0.11, variance inflation 1.9, branch bootstrap coverage 0.858 against 0.936 cluster-aware). No amendment.
