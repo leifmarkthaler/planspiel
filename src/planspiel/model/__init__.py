@@ -1,0 +1,353 @@
+"""
+Declarative scenarios - a model of nodes and triggers, compiled into an
+ordinary scenario module (docs/design/declarative-model.md). One engine, two
+ways to write a scenario: the compiled module schedules events with
+core.schedule, draws with core.keyed and returns deciders from handle(), as
+a procedural scenario does. Event-driven: nothing is evaluated without a
+trigger, there is no global tick.
+
+Inspired by the R packages simcausal (Sofrygin, van der Laan & Neugebauer,
+JSS 81(2), 2017) and simDAG (Denz & Timmesfeld, JSS 116(2), 2026);
+implemented independently.
+
+    M = Model("lab", version="0.1.0", horizon_min=7 * 1440, subjects=10, arrival="(index - 1) * 60",
+              params={"p_inf": 0.3})
+    M.baseline("age", "uniform(1, 16)", observed=True)
+    M.state("infected", init="bernoulli(p_inf)")
+    M.state("crp", init="5", update="previous('crp') + (20 if infected else -2) + normal(0, 2)",
+            on=[every(360)])
+    M.measure("crp_lab", of="crp + normal(0, 3)", on=["start", "decided:order_lab"], delay=60)
+    M.event("sepsis", when="crp > 150", mode="once", terminal=True)
+    M.action("treat", role="physician", fields={"antibiotics": {"type": "bool"}},
+             on=["released:crp_lab"], effects=[set_("infected", "False", delay=720, when="antibiotics")])
+    M.outcome("sepsis", "occurred('sepsis')", kind="flag", better="lower", safety=True)
+    compile_into(globals(), M)          # in the scenario's module: it now has the scenario contract
+
+Triggers: "start" (the subject's start), an event's name, "released:<measure>",
+"decided:<action>", every(minutes, origin=0, until=None) (a periodic schedule
+from the subject's start). Effects: set_(node, expr, delay=0, when=None),
+fire(event, delay=0, when=None).
+"""
+import copy
+from typing import Any, Callable, Dict, List, Optional, Union
+
+from .. import core
+from .expr import Expr, ExprError, parse
+
+COMPILER_VERSION = "0.4.0"
+TEMPORAL_SEMANTICS = "event-first/2.3"
+KINDS = ("baseline", "state", "measure", "event", "action")
+EVENT_MODES = ("once", "rising")
+RESERVED = {"index", "start", "now", "t", "start_trigger"}
+
+
+class ModelError(ValueError):
+    pass
+
+
+def every(minutes: int, origin: int = 0, until: Optional[int] = None) -> Dict:
+    """A periodic trigger from the subject's start: origin, origin + minutes, ... (< until)."""
+    if not isinstance(minutes, int) or minutes <= 0:
+        raise ModelError("every(): a positive whole number of minutes")
+    return {"every": minutes, "origin": int(origin), "until": until}
+
+
+def set_(node: str, expr, delay: int = 0, when=None) -> Dict:
+    """An effect of an action: `node` takes the value of `expr` after `delay` minutes."""
+    return {"set": node, "to": parse(expr).text, "delay": int(delay),
+            "when": parse(when).text if when is not None else None}
+
+
+def fire(event: str, delay: int = 0, when=None) -> Dict:
+    """An effect of an action: the event occurs after `delay` minutes."""
+    return {"fire": event, "delay": int(delay), "when": parse(when).text if when is not None else None}
+
+
+def _trigger(t) -> Union[str, Dict]:
+    if isinstance(t, dict):
+        if set(t) != {"every", "origin", "until"}:
+            raise ModelError(f"trigger {t}: use every()")
+        return dict(t)
+    if not isinstance(t, str) or not t:
+        raise ModelError(f"trigger {t!r}: a name, released:<measure>, decided:<action> or every()")
+    return t
+
+
+class Model:
+    def __init__(self, name: str, version: str, horizon_min: int, subjects: int = 10, arrival="0",
+                 params: Optional[Dict[str, Any]] = None, doc: str = ""):
+        if not isinstance(horizon_min, int) or horizon_min <= 0:
+            raise ModelError("horizon_min: a positive whole number of minutes")
+        self.name, self.version, self.horizon_min, self.doc = name, version, horizon_min, doc
+        self.subjects = int(subjects)
+        self.arrival = parse(arrival)
+        self.params = dict(params or {})
+        self.nodes: Dict[str, Dict] = {}
+        self.outcomes: Dict[str, Dict] = {}
+        self.interventions: Dict[str, Dict] = {}
+        self.hooks: Dict[str, Dict] = {}
+        self._hook_fns: Dict[str, Callable] = {}
+
+    def _add(self, name: str, kind: str, **spec) -> None:
+        if not name.isidentifier() or name in RESERVED or name in self.params:
+            raise ModelError(f"{kind} {name!r}: a new identifier (not a parameter or {sorted(RESERVED)})")
+        if name in self.nodes:
+            raise ModelError(f"{name!r} is declared twice")
+        self.nodes[name] = {"kind": kind, **spec}
+
+    def baseline(self, name: str, expr, observed: bool = False, visible_to: Optional[List[str]] = None,
+                 doc: str = "") -> "Model":
+        """Drawn once at the subject's start."""
+        self._add(name, "baseline", expr=parse(expr).text, observed=observed, visible_to=visible_to, doc=doc)
+        return self
+
+    def state(self, name: str, init, update=None, on=(), doc: str = "") -> "Model":
+        """Latent: set at the start by `init`, changed only when one of its triggers fires (`update`)."""
+        if update is None and on:
+            raise ModelError(f"state {name}: triggers without an update")
+        self._add(name, "state", init=parse(init).text, update=parse(update).text if update is not None else None,
+                  on=[_trigger(t) for t in on], doc=doc)
+        return self
+
+    def measure(self, name: str, of, on=(), delay: int = 0, visible_to: Optional[List[str]] = None,
+                opportunity=None, doc: str = "") -> "Model":
+        """Collected when a trigger fires (`of`, from the state at collection, with its own noise),
+        released `delay` minutes later - visible from release."""
+        if not on:
+            raise ModelError(f"measure {name}: at least one trigger")
+        self._add(name, "measure", of=parse(of).text, on=[_trigger(t) for t in on], delay=int(delay),
+                  visible_to=visible_to, opportunity=parse(opportunity).text if opportunity is not None else None,
+                  doc=doc)
+        return self
+
+    def event(self, name: str, at=None, after=None, when=None, on=(), mode: str = "once",
+              refractory: Optional[int] = None, terminal: bool = False, observed: bool = False,
+              visible_to: Optional[List[str]] = None, doc: str = "") -> "Model":
+        """A named occurrence: at a scheduled minute after the start (`at`), at a drawn time after the
+        start (`after` - drawn at the start), on a condition's rising edge (`when`), or when a trigger
+        fires (`on`). `terminal`: the subject takes no further updates or decisions."""
+        given = [x for x in (at, after, when) if x is not None] + ([1] if on else [])
+        if len(given) > 1:
+            raise ModelError(f"event {name}: at most one of at, after, when, on (none: only an action's "
+                             "effect fires it)")
+        if mode not in EVENT_MODES:
+            raise ModelError(f"event {name}: mode one of {EVENT_MODES}")
+        self._add(name, "event", at=parse(at).text if at is not None else None,
+                  after=parse(after).text if after is not None else None,
+                  when=parse(when).text if when is not None else None, on=[_trigger(t) for t in on],
+                  mode=mode, refractory=refractory, terminal=terminal, observed=observed,
+                  visible_to=visible_to, doc=doc)
+        return self
+
+    def action(self, name: str, role: str, fields: Dict[str, Dict], on=(), available=None,
+               effects: Optional[List[Dict]] = None, doc: str = "") -> "Model":
+        """Decided by the agent of `role` when a trigger fires; `fields` is the form (ACTIONS);
+        `available`: when the decision may be taken (over what the role sees); effects scheduled."""
+        if not on:
+            raise ModelError(f"action {name}: at least one trigger")
+        if not fields:
+            raise ModelError(f"action {name}: at least one field")
+        self._add(name, "action", role=role, fields=copy.deepcopy(fields), on=[_trigger(t) for t in on],
+                  available=parse(available).text if available is not None else None,
+                  effects=list(effects or []), doc=doc)
+        return self
+
+    def outcome(self, name: str, expr, kind: str, unit: Optional[str] = None, better: Optional[str] = None,
+                safety: bool = False, doc: str = "") -> "Model":
+        """What the METRICS report, computed on the finished world (its own namespace -
+        an outcome may be named like the node it reports)."""
+        if name in self.outcomes or not name.isidentifier():
+            raise ModelError(f"outcome {name!r}: a new identifier")
+        self.outcomes[name] = {"expr": parse(expr).text, "metric": {"kind": kind, "unit": unit, "better": better,
+                                                                    "safety": safety, "doc": doc or name}}
+        return self
+
+    def intervention(self, name: str, node: str, value, from_min: int = 0, until_min: Optional[int] = None,
+                     doc: str = "") -> "Model":
+        """do(node = value) in a window of world minutes - a WORLD axis value `intervention=name`."""
+        if name in self.interventions or name == "none":
+            raise ModelError(f"intervention {name!r}: a new name")
+        self.interventions[name] = {"node": node, "value": parse(value).text, "from": int(from_min),
+                                    "until": until_min, "doc": doc}
+        return self
+
+    def hook(self, name: str, fn: Callable, on=()) -> "Model":
+        """Procedural code at a trigger - fn(state, subject) - e.g. the resource lifecycle
+        (planspiel.resources). Identified in the model by its module and name."""
+        if not on:
+            raise ModelError(f"hook {name}: at least one trigger")
+        self.hooks[name] = {"fn": f"{fn.__module__}.{fn.__qualname__}", "on": [_trigger(t) for t in on]}
+        self._hook_fns[name] = fn
+        return self
+
+    # ------------------------------------------------------------ the canonical model
+
+    def spec(self) -> Dict:
+        """The canonical model - plain JSON, everything that defines the scenario."""
+        return {"name": self.name, "version": self.version, "doc": self.doc, "horizon_min": self.horizon_min,
+                "subjects": self.subjects, "arrival": self.arrival.text, "params": self.params,
+                "nodes": self.nodes, "outcomes": self.outcomes, "interventions": self.interventions, "hooks": self.hooks,
+                "priorities": PRIORITIES, "key_scheme": KEY_SCHEME, "compiler": COMPILER_VERSION,
+                "temporal_semantics": TEMPORAL_SEMANTICS}
+
+    def digest(self) -> str:
+        return core.digest(self.spec())
+
+    def problems(self) -> List[str]:
+        return problems(self.spec())
+
+
+PRIORITIES = {"start": 0, "update": 1, "set": 1, "occur": 2, "collect": 3, "release": 4, "condition": 5,
+              "hook": 5, "decide": 6}
+KEY_SCHEME = "[subject, mechanism, opportunity, slot]; opportunity: baseline | init | [minute, n] | g | do"
+
+
+# ---------------------------------------------------------------- static checks
+
+def _exprs(spec: Dict):
+    """Every expression of the model: (where, Expr)."""
+    yield "arrival", parse(spec["arrival"])
+    for name, n in spec["nodes"].items():
+        for key in ("expr", "init", "update", "of", "at", "after", "when", "available", "opportunity"):
+            if n.get(key) is not None:
+                yield f"{name}.{key}", parse(n[key])
+        for e in n.get("effects", []):
+            if "set" in e:
+                yield f"{name}.effect", parse(e["to"])
+            if e.get("when") is not None:
+                yield f"{name}.effect.when", parse(e["when"])
+    for name, iv in spec["interventions"].items():
+        yield f"intervention {name}", parse(iv["value"])
+    for name, o in spec["outcomes"].items():
+        yield f"outcome {name}", parse(o["expr"])
+
+
+def fields_of(spec: Dict) -> Dict[str, str]:
+    """Every action field -> its action node."""
+    return {f: name for name, n in spec["nodes"].items() if n["kind"] == "action" for f in n["fields"]}
+
+
+def problems(spec: Dict) -> List[str]:
+    """What is wrong with a model, before it is compiled - names, triggers,
+    information, same-minute cycles."""
+    out: List[str] = []
+    nodes = spec["nodes"]
+    fields = fields_of(spec)
+    clash = sorted(set(fields) & (set(nodes) | set(spec["params"]) | RESERVED))
+    if clash:
+        out.append(f"action fields named like nodes or parameters: {clash}")
+    known = set(nodes) | set(spec["params"]) | set(fields) | RESERVED
+    for where, e in _exprs(spec):
+        unknown = sorted(e.names - known)
+        if unknown:
+            out.append(f"{where}: unknown names {unknown}")
+        bad_refs = sorted(r for r in e.refs if r not in nodes)
+        if bad_refs:
+            out.append(f"{where}: occurred/when/previous/elapsed of unknown nodes {bad_refs}")
+    roles = {n["role"] for n in nodes.values() if n["kind"] == "action"}
+    events = {k for k, n in nodes.items() if n["kind"] == "event"}
+    measures = {k for k, n in nodes.items() if n["kind"] == "measure"}
+    actions = {k for k, n in nodes.items() if n["kind"] == "action"}
+    triggered = [(k, t) for k, n in nodes.items() for t in n.get("on", [])] + \
+                [(f"hook {k}", t) for k, h in spec["hooks"].items() for t in h["on"]]
+    for name, t in triggered:
+        if isinstance(t, dict):
+            continue
+        ok = t == "start" or t in events or (t.startswith("released:") and t[9:] in measures) or \
+            (t.startswith("decided:") and t[8:] in actions)
+        if not ok:
+            out.append(f"{name}: trigger {t!r} names no start, event, released:<measure> or decided:<action>")
+    for k, n in nodes.items():
+        for r in (n.get("visible_to") or []):
+            if r not in roles:
+                out.append(f"{k}: visible_to names {r!r}, which no action has")
+        for e in n.get("effects", []):
+            target = e.get("set") or e.get("fire")
+            if "set" in e and (target not in nodes or nodes[target]["kind"] != "state"):
+                out.append(f"{k}: effect sets {target!r}, which is no state node")
+            if "fire" in e and target not in events:
+                out.append(f"{k}: effect fires {target!r}, which is no event")
+        if n["kind"] == "state" and n.get("update") is None and n.get("on"):
+            out.append(f"state {k}: triggers without an update")
+    for name, iv in spec["interventions"].items():
+        if iv["node"] not in nodes or nodes[iv["node"]]["kind"] not in ("state", "baseline"):
+            out.append(f"intervention {name}: {iv['node']!r} is no state or baseline node")
+    # information: what decides when an action is taken reads only what its role may see
+    for k, n in nodes.items():
+        if n["kind"] == "action" and n.get("available"):
+            seen = visible_names(spec, n["role"])
+            hidden = sorted((parse(n["available"]).names - seen - set(spec["params"]) - RESERVED
+                             - set(n["fields"])) | (parse(n["available"]).refs - seen))
+            if hidden:
+                out.append(f"action {k}: available= reads {hidden}, which {n['role']} cannot see")
+    out += _zero_delay_cycles(spec)
+    return out
+
+
+def visible_names(spec: Dict, role: str) -> set:
+    """The nodes a role may see: released measures, observed baselines and events visible to it,
+    its own action fields."""
+    out = set()
+    for k, n in spec["nodes"].items():
+        vis = n.get("visible_to")
+        allowed = vis is None or role in vis
+        if n["kind"] == "measure" and allowed:
+            out.add(k)
+        if n["kind"] in ("baseline", "event") and n.get("observed") and allowed:
+            out.add(k)
+        if n["kind"] == "action" and n["role"] == role:
+            out |= set(n["fields"])
+            out.add(k)
+    return out
+
+
+def _zero_delay_cycles(spec: Dict) -> List[str]:
+    """Same-minute cascades must be acyclic: state update -> conditions reading it -> event -> nodes
+    triggered by it -> ... (a decision is a step of its own and breaks a cycle)."""
+    nodes = spec["nodes"]
+    edges: Dict[str, set] = {k: set() for k in nodes}
+
+    def triggered_by(trigger: str):
+        return [k for k, n in nodes.items() if trigger in [t for t in n.get("on", []) if isinstance(t, str)]]
+
+    for k, n in nodes.items():
+        if n["kind"] == "state":
+            for c, m in nodes.items():                     # conditions reading k
+                if m["kind"] == "event" and m.get("when") and (k in parse(m["when"]).names
+                                                              or k in parse(m["when"]).refs):
+                    edges[k].add(c)
+        if n["kind"] == "event":
+            edges[k] |= set(triggered_by(k)) - {x for x in triggered_by(k) if nodes[x]["kind"] == "action"}
+        if n["kind"] == "measure" and n["delay"] == 0:
+            edges[k] |= {x for x in triggered_by(f"released:{k}") if nodes[x]["kind"] != "action"}
+    seen, stack, out = set(), [], []
+
+    def visit(v):
+        if v in stack:
+            out.append("a same-minute cycle (declare a delay): " + " -> ".join(stack[stack.index(v):] + [v]))
+            return
+        if v in seen:
+            return
+        seen.add(v)
+        stack.append(v)
+        for w in sorted(edges.get(v, ())):
+            visit(w)
+        stack.pop()
+
+    for v in sorted(edges):
+        visit(v)
+    return out[:1]
+
+
+def compile_into(namespace: Dict, model: Model, policies: Optional[Dict] = None) -> None:
+    """Give a module the scenario contract for `model` (called in the module: compile_into(globals(), M))."""
+    from .compile import build
+    found = model.problems()
+    if found:
+        raise ModelError(f"model {model.name}: " + "; ".join(found))
+    namespace.update(build(model, namespace["__name__"]))
+    if policies is not None:
+        namespace["POLICIES"] = policies
+
+
+__all__ = ["Model", "ModelError", "ExprError", "every", "set_", "fire", "compile_into", "problems", "Expr"]
