@@ -34,3 +34,14 @@ then [Two ways to write a scenario](scenarios.md).
 
 [`images/`](images/) holds the logo and the timeline figure of the main README;
 `make_spondylodiscitis_timeline.py` regenerates the figure from the scenario.
+
+## Developing Planspiel
+
+`pip install -e ".[test]"` and `python -m pytest` - the suite needs **no network access** (checked
+in a container without one: 738 passed; the skipped tests need Docker or a running Gleitzeit).
+Live experiments need a local Gleitzeit server (`gleitzeit serve`, with Redis), not the internet.
+
+Optional, and the only check that needs a package index: `ci/installed-check.sh pinned|latest
+<version> [--live]` installs the published release in a fresh environment and runs its own tests
+against it - CI runs it weekly and on every release. Behind restricted internet, point pip at a
+mirror (`PIP_INDEX_URL`) and name the version; nothing in it is required for local development.

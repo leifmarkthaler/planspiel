@@ -8,7 +8,9 @@
   release and by hand. Two modes: `pinned` reproduces the released environment
   (`ci/constraints/<version>.txt`, recorded at release), `latest` takes the newest dependencies,
   Gleitzeit included, to catch upstream regressions between releases. The check fails if Planspiel is
-  imported from anywhere but the installed package.
+  imported from anywhere but the installed package. It is optional and the only check that needs a
+  package index (a mirror via `PIP_INDEX_URL` works); the regular suite needs no network access -
+  checked in a container without one (docs/README.md, "Developing Planspiel").
 - **Fixed: reports of an installed release said "revision of the calculation unknown"** and linked the
   documentation on `main`. The engine identity now records Planspiel's version; without a checkout the
   methodology references link the release's tag, stated as such.
