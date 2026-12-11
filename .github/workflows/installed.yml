@@ -1,0 +1,65 @@
+# The published package, as a user installs it (ci/installed-check.sh) - not the checkout:
+#   pinned   PyPI's release with exactly the dependencies it was released and tested with
+#            (ci/constraints/<version>.txt) - the released environment, reproduced
+#   latest   PyPI's release with the newest dependencies, Gleitzeit included - upstream
+#            regressions between Planspiel releases (Gleitzeit 0.5.7 changed 0.5.0's CI this way)
+# Both: the release's own tests (from its tag), a live experiment through `gleitzeit serve` with
+# E6 evidence verification, a dataset export + download + check, and the tamper test.
+# Weekly, on every published release, and by hand (any released version).
+name: Installed package
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"          # Mondays 05:17 UTC
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "planspiel version on PyPI (empty: the newest)"
+        required: false
+        default: ""
+
+jobs:
+  installed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [pinned, latest]
+    services:
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0            # the release tags: the tests come from the release's own tag
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Version
+        id: v
+        run: |
+          v="${{ github.event.inputs.version }}"
+          [ -z "$v" ] && [ "${{ github.event_name }}" = "release" ] && v="${GITHUB_REF_NAME#v}"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Wait for PyPI (a release is published before its upload is visible)
+        if: github.event_name == 'release'
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf "https://pypi.org/pypi/planspiel/${{ steps.v.outputs.version }}/json" >/dev/null && exit 0
+            sleep 20
+          done
+          echo "planspiel ${{ steps.v.outputs.version }} is not on PyPI"; exit 1
+      - name: Installed check (${{ matrix.mode }})
+        env:
+          WORK: ${{ runner.temp }}/installed
+          REDIS_URL: redis://localhost:6379
+        run: ci/installed-check.sh ${{ matrix.mode }} ${{ steps.v.outputs.version }} --live
+      - name: The environment as tested
+        if: always()
+        run: cat "${{ runner.temp }}/installed/environment.txt" || true
