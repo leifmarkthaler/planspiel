@@ -4,7 +4,11 @@
 
 **Reproducible World Simulation and Counterfactual Experiments**
 
-Planspiel is a Python framework for discrete-event simulation, agent evaluation and statistical experimentation.
+A Python framework for defining, simulating and evaluating dynamic worlds, interventions and decision-making strategies.
+
+The central principle is that simulation should make experimental assumptions explicit, interventions controllable, uncertainty measurable and results reproducible.
+
+Planspiel combines discrete-event simulation, counterfactual experimentation and statistical evaluation within a unified framework.
 
 Worlds are defined through entities, events, resources and stochastic processes. They can evolve independently or interact with deterministic policies and AI agents.
 
