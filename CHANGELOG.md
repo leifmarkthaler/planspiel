@@ -2,13 +2,22 @@
 
 ## 0.2.2 - 2026-12-11
 
-Statistics validation - ADEMP 2, module A (informative missingness):
+Statistics validation - ADEMP 2, modules A-D (informative missingness; continuous and count outcomes;
+studentized and wild cluster bootstrap; multiplicity):
 
 - The protocol ([docs/validation/ademp2.md](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/ademp2.md))
   committed before any code or run, with three amendments recorded before the final run; the benchmark
   (`python -m planspiel.validation --ademp2a`): seven missingness mechanisms, complete case against
   worst/best-case bounds, decisions fixed in advance; `stats.bounds_from_values` shared by production and
-  the benchmark. Pilot results archived; final results follow.
+  the benchmark.
+- Modules B, C and D (`--ademp2b`, `--ademp2c`, `--ademp2d`), each protocol committed before its code:
+  continuous outcomes in four shapes and counts (Poisson, overdispersed, zero-inflated, rare); the
+  studentized cluster bootstrap and the wild cluster bootstrap (Rademacher, Webb) as validation-only
+  intervals; three contrasts against a reference under Bonferroni. ADEMP 1's analysis is shared (its
+  results unchanged).
+- Final results of all four modules archived in `docs/validation/`, with their prespecified decisions.
+  No production default or warning changed; the changes the results suggest are listed as proposals
+  in `docs/validation/README.md`.
 
 Reports:
 
