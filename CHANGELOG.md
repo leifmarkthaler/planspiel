@@ -11,6 +11,9 @@
   imported from anywhere but the installed package. It is optional and the only check that needs a
   package index (a mirror via `PIP_INDEX_URL` works); the regular suite needs no network access -
   checked in a container without one (docs/README.md, "Developing Planspiel").
+- **Reproducing the validation** (`docs/validation/reproduce.md`): every validation result with its
+  commit, command, expected outcome and cost, and how to check a checkout's source digest against a
+  result. Two results rerun from their commits reproduced every archived value exactly.
 - **Fixed: reports of an installed release said "revision of the calculation unknown"** and linked the
   documentation on `main`. The engine identity now records Planspiel's version; without a checkout the
   methodology references link the release's tag, stated as such.

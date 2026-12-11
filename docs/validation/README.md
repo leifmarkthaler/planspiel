@@ -1,6 +1,7 @@
 # Validation of Planspiel's statistics and counterfactual runs
 
-Mathematical verification - no clinical claim, no patient data. Which random variables stay aligned
+Mathematical verification - no clinical claim, no patient data. How to rerun every result below:
+[reproduce.md](reproduce.md). Which random variables stay aligned
 across policies, per scenario: [random-streams.md](../random-streams.md). The planned extension of the
 statistics benchmark: [ademp.md](ademp.md). Three layers, each where it belongs:
 
