@@ -91,7 +91,7 @@ TABLES = {
 }
 # replayed and compared with the record (fields an old record lacks are reported, not compared)
 REPLAYED_FIELDS = ("decision", "clock", "decided", "inputs", "input_hash", "processed_events", "allocations",
-                   "scenario_hash", "scenario_version", "schema_version", "resulting_state_hash", "action_hash",
+                   "resource_ops", "scenario_hash", "scenario_version", "schema_version", "resulting_state_hash", "action_hash",
                    "observation_hashes")
 
 

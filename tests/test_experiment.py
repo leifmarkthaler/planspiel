@@ -107,10 +107,20 @@ def test_the_checks_and_the_outcome_table_for_every_scenario(name):
 
 
 def test_a_broken_invariant_is_reported():
+    """In a recorded state (the runtime invariant) and in the records only - a
+    double booking whose bookings have long left the state (the history)."""
     row = _world(engine, 5, POLICIES["mri_now"], patients=2, spacing_min=0)
-    bookings = row["steps"][-1]["state"]["resources"]["mri"]["bookings"]
+    with_booking = next(s for s in row["steps"] if s["state"]["resources"]["mri"]["bookings"])
+    bookings = with_booking["state"]["resources"]["mri"]["bookings"]
     bookings.append(dict(bookings[0]))                             # a second scan in the same slot
     assert "booked twice at once" in invariants_check(row, engine)
+    row = _world(engine, 5, POLICIES["mri_now"], patients=2, spacing_min=0)
+    allocs = [a for s in row["steps"] for a in s["record"]["allocations"]]
+    assert all(not s["state"]["resources"]["mri"]["bookings"] for s in row["steps"][-1:])   # pruned at the end
+    first = next(s["record"] for s in row["steps"] if s["record"]["allocations"])
+    first["allocations"].append({**allocs[0], "booking": "mri:99", "patient": "x"})   # same unit, same slot
+    found = invariants_check(row, engine)
+    assert "resource history" in found and "booked twice at once (history)" in found
 
 
 @pytest.mark.parametrize("bad", [{"agents": ["guess"]}, {"agents": []},

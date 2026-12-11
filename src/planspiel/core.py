@@ -230,9 +230,11 @@ def step(state: Dict, actions: Dict[str, Dict], engine,
     if s.get("done"):
         s["pending"] = []
     s["pending"].sort()
-    # this step's allocations go into its record, not the state - before the state is hashed
-    allocations = [a for name in sorted(s.get("resources", {}))
-                   for a in s["resources"][name].pop("last_allocations", [])]
+    # this step's allocations and resource operations go into its record, not the state -
+    # before the state is hashed; finished bookings and blocks leave the state (bounded state)
+    from .resources import prune, take_records
+    allocations, resource_ops = take_records(s)
+    prune(s)
     after = digest(s)
     observations = {pid: engine.observe(s, pid) for pid in s["pending"]}
     if digest(s) != after:
@@ -255,6 +257,7 @@ def step(state: Dict, actions: Dict[str, Dict], engine,
         "input_hash": digest(received),
         "invalid_inputs": input_problems,
         "allocations": allocations,
+        "resource_ops": resource_ops,
         "processed_events": processed,
         "clock": s["clock"],
         "engine": engine_identity(),

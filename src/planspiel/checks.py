@@ -18,6 +18,10 @@ test - experiments run in Gleitzeit (workflow.py, experiment.py). Checks:
   branching      from a checkpoint, the same policy ends in the original's final state
   information    no observed field reveals hidden truth unless the scenario declares it
                  (REVEALING) - see below
+  resources      the pools' runtime invariants in every recorded state (resources.problems) and
+                 their historical invariants over the world's records (resources.history_problems):
+                 no unit booked twice at once or during a block, ever - finished bookings leave
+                 the state, so only the records show the whole timeline
   budget         no state larger than STATE_BUDGET bytes: Gleitzeit stores the whole state at
                  every decision moment (a history needs no place in the state - exact playback
                  rebuilds every state). Reported beside it (details["run_stats"]): the largest
@@ -71,7 +75,7 @@ import json
 import sys
 from typing import Dict, Iterable, List, Optional
 
-from . import core
+from . import core, resources
 from .scenarios import REQUIRED, deciding, hidden as hidden_of, load, policies as policies_of
 
 STATE_BUDGET = 50_000       # bytes of canonical JSON - the existing scenarios stay under 10 kB
@@ -281,7 +285,7 @@ def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[Li
     `details` (a dict), if given, gets the information findings - declared ones too."""
     failures: Dict[str, List[str]] = {k: [] for k in
                                       ("interface", "plain JSON", "determinism", "playback", "ends", "no leak",
-                                       "invalid", "branching", "information", "budget")}
+                                       "invalid", "branching", "information", "budget", "resources")}
     run_stats: List[Dict] = []
     pairs: List = []
     missing = [f for f in REQUIRED if not hasattr(engine, f)]
@@ -331,6 +335,13 @@ def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[Li
                     failures["playback"].append(f"{where}: {e}")
                 if not final["done"]:
                     failures["ends"].append(f"{where}: still running after {budget} decisions")
+                if start.get("resources"):
+                    failures["resources"] += [f"{where}: {x}" for x in
+                                              resources.history_problems(start, [r for r, _ in steps])]
+                    for r, st in steps:
+                        for name, pl in st["resources"].items():
+                            failures["resources"] += [f"{where} after decision {r['decision']}: {name}: {x}"
+                                                      for x in resources.problems(pl)]
                 leaked = sorted({k for obs in seen for k in _keys(obs) if k in hidden})
                 if leaked:
                     failures["no leak"].append(f"{where}: observation has {leaked}")

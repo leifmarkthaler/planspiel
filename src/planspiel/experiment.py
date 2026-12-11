@@ -88,7 +88,7 @@ import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from . import explain
-from . import core
+from . import core, resources
 from .identity import engine_identity
 from . import stats
 from .scenarios import DEFAULT, TYPES, contract, deciding, load, policies, subjects, switch_problem
@@ -503,7 +503,8 @@ def invariants_check(row: Dict, engine: ModuleType) -> Optional[str]:
     """E5 - the scenario's rules: invariants_always(state) at the start and
     after every decision (the states a run records - events within one step
     are not visited one by one), invariants(final) on the finished world only
-    (a terminal rule is never applied on the way)."""
+    (a terminal rule is never applied on the way), and the resource history over
+    all recorded steps (resources.history_problems)."""
     final = final_state(row)
     if final is None:
         return f"{row['id']}: no state - not checked"
@@ -515,6 +516,12 @@ def invariants_check(row: Dict, engine: ModuleType) -> Optional[str]:
             problems = always(state)
             if problems:
                 return f"{row['id']} {where}: {'; '.join(problems)}"
+    if (row["start"] or {}).get("resources"):
+        # the resource history over all of the world's records - every continuation run,
+        # a branch's inherited prefix: finished bookings are no longer in the state
+        problems = resources.history_problems(row["start"], [s["record"] for s in row["steps"]])
+        if problems:
+            return f"{row['id']} resource history: {'; '.join(problems)}"
     terminal = getattr(engine, "invariants", None)
     if terminal is not None and terminal is not always and final.get("done"):
         problems = terminal(final)

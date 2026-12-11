@@ -17,8 +17,10 @@ def test_fixed_slots_earliest_available_then_lowest_unit():
     out = resources.allocate(s, "mri", ["p1", "p2", "p3"], "by id", 120)
     assert [(a["unit"], a["start"], a["until"]) for a in out] == [(0, 100, 220), (1, 100, 220), (0, 220, 340)]
     assert [a["rank"] for a in out] == [1, 2, 3] and {a["competing"] for a in out} == {3}
-    assert s["resources"]["mri"]["bookings"][0] == {"patient": "p1", "start": 100, "unit": 0}   # no `until`
-    assert resources.problems(s["resources"]["mri"], 120) == []
+    assert s["resources"]["mri"]["bookings"][0] == {"id": "mri:1", "patient": "p1", "start": 100, "until": 220,
+                                                    "unit": 0}   # an id and `until` on every booking (0.3.0)
+    assert [a["booking"] for a in out] == ["mri:1", "mri:2", "mri:3"]
+    assert resources.problems(s["resources"]["mri"]) == []
 
 
 def test_longest_idle_differs_from_earliest_available():
@@ -81,7 +83,7 @@ def test_the_invariants_find_double_bookings_and_too_many_at_once():
     (lambda: resources.pool(2, attrs=[{}]), "attributes"),
     (lambda: resources.allocate(world(m=resources.pool(1)), "m", ["p"], "r", -5), "cannot last"),
     (lambda: resources.allocate(world(m=resources.pool(1)), "m", ["p"], "r", 5, choose="random"), "choose"),
-    (lambda: resources.problems(resources.pool(1)), "slot length"),
+    (lambda: resources.problems({"next_free": [0], "bookings": [{"start": 0, "unit": 0}]}), "slot length"),
 ])
 def test_wrong_use_is_an_error(call, match):
     with pytest.raises(ValueError, match=match):
