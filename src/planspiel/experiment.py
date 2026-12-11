@@ -1097,7 +1097,9 @@ def markdown(s: Dict, educational: bool = False, renderer: Optional[Dict] = None
                   "decision was replaced), their peers (everyone else - interference) and the whole system. "
                   "'all' and one decider are different interventions. An effect over the applied worlds is "
                   "conditional on the intervention being applied - with rejections it can differ from the "
-                  "effect of attempting it; keep the denominators.", "",
+                  "effect of attempting it; keep the denominators. No intervals: ADEMP 3 tested intervals for "
+                  "intervention effects only under its own data-generating mechanisms "
+                  "(docs/validation/conditions.md) - a scenario is not one of them.", "",
                   "| Agent | World | After decision | Unit | Action | Worlds | Failed / not eligible / rejected / "
                   "applied | Recipients: changed, mean diff. | Peers: changed, mean diff. | System: mean diff. |",
                   "|---|---|---|---|---|---|---|---|---|---|"]
