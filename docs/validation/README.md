@@ -259,6 +259,13 @@ unadjusted as the negative control), 5,000 repetitions, namespace `final2d`, 1,9
 Results: [report](ademp2d-final-5968213.md), [raw](ademp2d-final-5968213.json). Pilot:
 [report](ademp2d-pilot-55f9dda.md) - method development, not a finding.
 
+Provenance: the run records `dirty: true` (diff hash `sha256:b32557b1...`). The uncommitted change was
+documentation only - module B's results section in this README, written while C and D were queued. The
+calculation source is the committed 5968213: the run's package source digest
+(`sha256:c9f5b92b...`) is identical to modules B and C, which ran on a clean tree, and the recorded
+diff hash is reproduced exactly by checking out 5968213 and adding only that README section (the text
+of this file up to "## ADEMP 2, module C", without a final newline).
+
 Decisions (fixed in advance):
 
 1. **Bonferroni is above the family-wise limit (5.925 %) in 13 settings** - so by the rule a remedy is
