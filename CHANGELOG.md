@@ -2,6 +2,22 @@
 
 ## 0.4.1 - unreleased
 
+Verification, after an independent audit:
+
+- **E6 now requires the evidence, not only the graph.** Gleitzeit's history endpoint answers two things -
+  the history's graph and the run's records against their seals - and Planspiel used to keep only the
+  first: a run whose sealed records were changed while its history stayed intact still passed E6. Now a
+  run is verified only when both are; E6 says which failed and why (graph, evidence mismatch with the
+  changed tasks, pending, unavailable). Works with Gleitzeit 0.5.6, which already returns the evidence.
+- Runs not sealed yet are polled together within a bound (`evidence_timeout_s`, default 150 s) and
+  reported pending if still unsealed - never verified. E3 compares the graph only.
+- The dataset export's source check uses the same verification and fails closed on any run not verified;
+  `--deep` asks for the deep check (every value and file re-hashed) and fails rather than checking shallow
+  when the client cannot. The manifest records the depth. Older manifests (a bare True/False) still read.
+- A live test in CI changes a sealed task record behind an intact graph - E6 must reject it.
+- docs/validation: what E6 verifies, and what an unsigned seal does not prove; the closed-form oracles
+  described as independent of the queue and the pool, not of all code.
+
 Action-level interventions - one decision replaced while the policy continues, do(A_k+1 = a):
 
 - The agent spec `A!k=<action as JSON>` (all deciders due at decision k+1) or `A!k|<decider>=<action>`;

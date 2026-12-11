@@ -303,3 +303,44 @@ follow the analytical rule; a replay from a checkpoint equals a fresh run; a no-
 reproduces the original world; an intervention in one pair changes no other pair. Through Gleitzeit
 (`experiments/ci-interference.yaml`, in CI): originals, replay branches and full reruns, every one
 against the closed form (E7), with E1-E3, E5 and E6.
+
+## What E6 verifies (0.4.1, after the independent audit)
+
+Gleitzeit's history endpoint (`get_workflow_history(verify=True)`) answers two separate questions, and
+Planspiel keeps them apart (`branch.classify`, `branch.verify_runs`):
+
+| Part | What Gleitzeit checks | Planspiel records |
+|---|---|---|
+| **graph** | the run's history re-hashed: every commit, the parent chain, the backed-up head | `verified` and its problems |
+| **evidence** | the run's records against its seals: the seal chain, the current records against the latest seal (which tasks changed), earlier seals against archived snapshots; `deep`: every value and file behind the digests re-hashed | status `verified`, `mismatch` (with the changed tasks), `pending` (not sealed yet), `unavailable`; seal count, chain, anchoring in the archive, depth |
+
+A run is **verified only when both are**. Before 0.4.1 Planspiel read only the graph - a run whose
+sealed records had been changed while its history stayed intact still passed E6. Now E6 and the dataset
+export's source check both require the evidence. Gleitzeit seals a run once it has settled (up to about
+a minute): runs not sealed yet are asked again, all together, until a bound (`evidence_timeout_s` in an
+experiment, 150 s by default); still pending then, they are reported pending - never verified. An
+unreachable API, or a Gleitzeit that returns no evidence, is reported unavailable. The verification is
+shallow (the records' digests) unless deep is asked for (`dataset export --deep`), and the summary and
+the manifest say which; a deep check that the client cannot perform is reported unavailable, never
+quietly done shallow. E3 (the original untouched by its branches) compares the graph only - the
+evidence's state may move on (pending to sealed) without any change.
+
+Tested: every combination - graph and evidence verified, evidence mismatch, graph failing alone,
+pending then sealed, pending at the bound, no evidence, an unreachable API, deep asked of a client
+without it (`tests/test_verification.py`); the export failing closed for each (`tests/test_dataset.py`).
+Live, in CI (`tests/live/check_evidence.py`, Gleitzeit 0.5.6): a sealed run verifies; one task's result
+is changed in Redis, the graph still verifies, the evidence does not - E6 rejects the run and names the
+changed task and the tasks whose input changed with it.
+
+**What a seal is not.** Gleitzeit's seals are unsigned digests. They detect a record that no longer
+matches the seal taken of it, relative to a trusted copy (the anchored seal in the archive). They do not
+prove who wrote the records, do not cover edits made before sealing, and do not resist someone who
+replaces every record and every hash together. Anchoring in the archive is a second copy, not immutable
+storage or an external authentication. Signing and independently protected archives would be separate
+design decisions.
+
+**The closed-form oracles are independent of the queue, not of all code.** `causal_reference` and
+`causal_reference_shared` compute every outcome without the event queue or the resource pool, but they
+share the keyed random numbers, the risk function and the policy resolution with the scenario. The SimPy
+implementation of `causal_reference` (above), written from its specification alone, is the separate
+check; there is none yet for `causal_reference_shared`.

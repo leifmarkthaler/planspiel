@@ -211,7 +211,10 @@ def test_zero_denominators_give_no_ratio():
 
 def test_an_unverified_run_fails_e6_and_the_report_says_so():
     from planspiel.experiment import markdown
-    ev = evaluate([], [], engine, False, {}, {"wf-1": True, "wf-2": False})
+    from planspiel.branch import classify
+    ok = classify({"verified": True, "evidence": {"verified": True}}, False)
+    bad = classify({"verified": True, "evidence": {"verified": False, "changed": ["advance#2"]}}, False)
+    ev = evaluate([], [], engine, False, {}, {"wf-1": ok, "wf-2": bad})
     e6 = next(c for c in ev["checks"] if c["check"].startswith("E6"))
     assert e6["status"] == "failed"
     summary = {"experiment": "t", "engine": {"commit": "c", "dirty": False, "gleitzeit": {"version": "v"}},

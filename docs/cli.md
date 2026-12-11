@@ -93,6 +93,7 @@ by a Gleitzeit run, whose files they become ([tutorial, limits](tutorial-scenari
 | `--split-salt TEXT` | the hash's namespace (default `planspiel`) - keep it to extend a dataset |
 | `--truth full\|changes` | truth rows: every value after every input, action and event (default), or only what changed since the subject's last row |
 | `--format parquet\|jsonl` | Parquet (default; needs `planspiel[dataset]`) or JSON lines |
+| `--deep` | verify every source run's evidence deep - every value and file behind its digests re-hashed - not only the records' digests (needs a Gleitzeit client that offers it; otherwise the export fails rather than checking shallow) |
 
 ### `python -m planspiel.dataset download <run id>`
 

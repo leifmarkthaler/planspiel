@@ -79,6 +79,7 @@ jobs:
           run=$(python -c "import json,sys; print(json.load(open(sys.argv[1]))['run'])" "$RUNNER_TEMP/export.json")
           python -m planspiel.dataset download "$run" --to "$RUNNER_TEMP/data"
           python tests/live/check_dataset.py "$RUNNER_TEMP/data"
+          python tests/live/check_evidence.py      # E6 rejects a sealed record changed behind an intact graph
           cp -r "$RUNNER_TEMP/ci-dataset" "$RUNNER_TEMP/corrupt"
           python - "$RUNNER_TEMP/corrupt/runs.jsonl" <<'PY'
           import json, sys

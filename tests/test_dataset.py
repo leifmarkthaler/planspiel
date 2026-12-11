@@ -435,23 +435,36 @@ def test_source_histories_must_verify(monkeypatch):
     async def fake_results(rid):
         return results
     monkeypatch.setattr(branch, "task_results", fake_results)
-    for verdict, ok in ((True, True), (False, False), (None, False)):
-        async def fake_history(rid, v=verdict):
-            return {"verified": v}
+    monkeypatch.setattr(dataset, "SOURCE_EVIDENCE_TIMEOUT_S", 0)
+    good_evidence = {"verified": True, "version": 1, "state": "verified", "chain_verified": True, "anchored": True,
+                     "deep": False}
+    cases = [  # graph, evidence -> export, the reason it fails
+        ({"verified": True, "evidence": good_evidence}, None),
+        ({"verified": True, "evidence": {"verified": False, "changed": ["b"], "problems": []}}, "does not match its seal"),
+        ({"verified": False, "problems": ["commit 3: hash"], "evidence": good_evidence}, "history \\(graph\\) not verified"),
+        ({"verified": True, "evidence": {"verified": None, "reason": "not sealed yet"}}, "pending"),
+        ({"verified": True}, "unavailable"),                                      # no evidence at all (legacy)
+    ]
+    meta = {k: w[k] for k in ("world_id", "seed", "runs", "final_hash", "config", "spec", "agent")}
+    for response, failure in cases:
+        async def fake_history(rid, deep=False, r=response):
+            return branch.classify(r, deep)
         monkeypatch.setattr(branch, "history", fake_history)
-        meta = {k: w[k] for k in ("world_id", "seed", "runs", "final_hash", "config", "spec", "agent")}
-        if ok:
+        if failure is None:
             got = next(dataset.load_worlds([meta]))
-            assert got["source_histories"] == {"ra": True} and got["steps"] == w["steps"]
+            assert got["source_histories"] == {"ra": {"verified": True, "graph": True, "evidence": "verified",
+                                                      "depth": "shallow"}} and got["steps"] == w["steps"]
         else:
-            with pytest.raises(dataset.ExportError, match="does not verify"):
+            with pytest.raises(dataset.ExportError, match=failure):
                 next(dataset.load_worlds([meta]))
-    _, m = run_export(ref, [{**w, "source_histories": {"ra": True}}])
+    _, m = run_export(ref, [{**w, "source_histories": {"ra": {"verified": True, "depth": "shallow"}}}])
     assert m["verification"]["source_histories"]["status"].startswith("every source run")
+    _, m = run_export(ref, [{**w, "source_histories": {"ra": True}}])                # a record of before 0.4.1
+    assert m["verification"]["source_histories"]["verified"] == 1
 
 
 def _export_to(tmp_path, monkeypatch, worlds, split=None, fail_at=None):
-    def fake_load(ws, verify_sources=True):
+    def fake_load(ws, verify_sources=True, deep=False):
         for w in worlds:
             yield {**w, "source_histories": {r: True for r in w["runs"]}}
     monkeypatch.setattr(dataset, "load_worlds", fake_load)

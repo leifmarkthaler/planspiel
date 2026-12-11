@@ -191,6 +191,7 @@ class Experiment(BaseModel):
     max_runs: int = Field(default=20, ge=1)    # Gleitzeit runs per world (an original and its continuations)
     options: Optional[Dict] = None             # a model agent's sampling settings
     analysis: Optional[Analysis] = None
+    evidence_timeout_s: float = Field(default=150.0, ge=0)   # E6: how long to wait for runs to be sealed
 
     @field_validator("seeds")
     @classmethod
@@ -790,8 +791,9 @@ def evaluate(rows: List[Dict], pairs: List[Dict], engine: ModuleType, branching:
     if hasattr(engine, "oracle"):
         checks.append(check("E7 scenario oracle (every complete world against its closed form)",
                             [oracle_check(r, engine) for r in rows if r["ok"]]))
-    checks.append(check("E6 every run verified by Gleitzeit (history against its seal)",
-                        [None if ok else f"{wid}: not verified" for wid, ok in verified.items()]))
+    from .branch import verification_problem
+    checks.append(check("E6 every run verified by Gleitzeit (history and evidence against its seals)",
+                        [verification_problem(wid, v) for wid, v in verified.items()]))
 
     # E4 efficiency per requested depth - complete pairs only; ratios per pair, a
     # zero denominator (a wall time rounded to 0) gives no ratio
@@ -834,7 +836,7 @@ def evaluate(rows: List[Dict], pairs: List[Dict], engine: ModuleType, branching:
 # ---------------------------------------------------------------- an experiment
 
 async def run_experiment(exp: Experiment, out: str) -> Dict:
-    from .branch import history, task_results
+    from .branch import history, task_results, verification_counts, verify_runs
     runner = Runner(exp)
     engine = runner.engine
     t_start = time.perf_counter()
@@ -846,10 +848,12 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     to_branch = {j["original"]["id"]: j["original"] for j in jobs}
     # E3 before: what the originals that will be branched look like now
     async def snapshot(wid):
+        # the graph only: the evidence's state may move on (pending -> sealed) without any change
         try:
-            return await history(wid), core.digest(await task_results(wid))
+            h = await history(wid)
+            return {"graph": h["graph"], "versions": h["versions"]}, core.digest(await task_results(wid))
         except Exception as e:  # noqa: BLE001 - E3 reports it
-            return {"verified": None, "error": f"{type(e).__name__}: {e}"}, None
+            return {"graph": {"verified": None}, "error": f"{type(e).__name__}: {e}"}, None
 
     before = {i: await snapshot(o["runs"][0]) for i, o in to_branch.items()}
 
@@ -870,21 +874,17 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     after = {i: await snapshot(o["runs"][0]) for i, o in to_branch.items()}
     isolation = {i: (f"{i}: could not be read - {after[i][0].get('error') or before[i][0].get('error')}"
                      if after[i][1] is None or before[i][1] is None
-                     else None if before[i] == after[i] and after[i][0].get("verified") else f"{i}: changed")
+                     else None if before[i] == after[i] and after[i][0]["graph"].get("verified")
+                     else f"{i}: changed")
                  for i in before}
     wall_total = round(time.perf_counter() - t_start, 1)
 
     rows = runner.rows
     competed = sum(1 for r in rows for s in r["steps"] for a in s["record"].get("allocations", [])
                    if a.get("competing", 1) >= 2)
-    # E6: Gleitzeit's own verification of every run - its history against its seal
-    verified = {}
-    for r in rows:
-        for wid in r["runs"]:
-            try:
-                verified[wid] = (await history(wid)).get("verified")
-            except Exception:  # noqa: BLE001 - not verified: E6 fails for it
-                verified[wid] = None
+    # E6: Gleitzeit's own verification of every run - its history (graph) AND its evidence
+    # against its seals; runs not sealed yet are asked again, together, up to a bound
+    verified = await verify_runs([wid for r in rows for wid in r["runs"]], timeout_s=exp.evidence_timeout_s)
     ev = evaluate(rows, pairs, engine, exp.branching is not None or exp.interventions is not None, isolation,
                   verified)
     environments = sorted({core.digest(s["record"]["engine"].get("environment")) for r in rows for s in r["steps"]
@@ -903,7 +903,10 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
                "checks": ev["checks"], "contention_events": competed, "efficiency": ev["efficiency"],
                "model_agreement": ev["model_agreement"], "environments": environments,
                "interventions": intervention_effects(pairs, engine, exp.analysis.primary if exp.analysis else None),
-               "runs": sorted(verified), "unverified_runs": sorted(w for w, ok in verified.items() if not ok)}
+               "runs": sorted(verified), "unverified_runs": sorted(w for w, v in verified.items() if not v["verified"]),
+               "verification": {"counts": verification_counts(verified),
+                                "runs": {w: {"graph": v["graph"]["verified"], **v["evidence"]}
+                                         for w, v in sorted(verified.items())}}}
     with open(os.path.join(out, "runs.jsonl"), "w") as f:
         for r in rows:
             f.write(json.dumps({k: v for k, v in r.items() if k not in ("start", "steps", "advance_tasks")},
@@ -1112,7 +1115,19 @@ def markdown(s: Dict, educational: bool = False, renderer: Optional[Dict] = None
             lines += [f"- {g['agent']} after {g['after_decision']}, `{json.dumps(g['action'])}`: {r} ({n})"
                       for g, r, n in reasons]
     unverified = s.get("unverified_runs", [])
-    if unverified:
+    counts = (s.get("verification") or {}).get("counts")
+    if counts:
+        detail = (f"graph not verified {counts['graph_not_verified']}, evidence: mismatch "
+                  f"{counts['evidence_mismatch']}, pending {counts['evidence_pending']}, unavailable "
+                  f"{counts['evidence_unavailable']}")
+        if unverified:
+            lines += ["", f"{counts['runs']} Gleitzeit runs - {len(unverified)} NOT verified ({detail}); see E6. "
+                      "A run is verified only when both its history (graph) and its evidence match their seals."]
+        else:
+            lines += ["", f"{counts['runs']} Gleitzeit runs - each verified by Gleitzeit: its history (graph) and "
+                      "its evidence against its seals (shallow: the records' digests). Gleitzeit archives and "
+                      "exports them (PROV / RO-Crate)."]
+    elif unverified:
         lines += ["", f"{len(s['runs'])} Gleitzeit runs - {len(unverified)} NOT verified by Gleitzeit "
                   "(history against its seal); see E6."]
     else:

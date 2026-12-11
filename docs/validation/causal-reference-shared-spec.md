@@ -54,4 +54,6 @@ and harms the system. With S = 2, Z = 0: the negative control - interference dis
 
 `oracle(final, agent, world)`: every patient's X, request, treatment and outcome against the equations
 above, computed from the keyed X and U and the agent spec (a policy, a switch `A>B@k`, or an
-intervention `A!k=<action>`) - without the event queue or the resource pool.
+intervention `A!k=<action>`) - without the event queue or the resource pool. It shares the keyed random
+numbers, the risk function and the policy resolution with the scenario, so it is an independent check of
+allocation and outcome, not a fully independent implementation (there is no SimPy counterpart yet).
