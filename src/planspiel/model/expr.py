@@ -205,7 +205,12 @@ class Expr:
                 return PURE[f](*args)
             raise ExprError(f"{self.text!r}: cannot evaluate {type(n).__name__}")
 
-        value = ev(self.tree)
+        try:
+            value = ev(self.tree)
+        except ExprError:
+            raise
+        except (ArithmeticError, ValueError, TypeError) as e:
+            raise ExprError(f"{self.text!r}: {type(e).__name__}: {e}") from None
         if isinstance(value, float) and not math.isfinite(value):
             raise ExprError(f"{self.text!r}: not a finite value ({value})")
         return value

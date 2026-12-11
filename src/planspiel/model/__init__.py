@@ -38,7 +38,7 @@ COMPILER_VERSION = "0.4.0"
 TEMPORAL_SEMANTICS = "event-first/2.3"
 KINDS = ("baseline", "state", "measure", "event", "action")
 EVENT_MODES = ("once", "rising")
-RESERVED = {"index", "start", "now", "t", "start_trigger"}
+RESERVED = {"index", "start", "now", "t", "via"}      # via: the trigger that caused an operation
 
 
 class ModelError(ValueError):
@@ -350,4 +350,16 @@ def compile_into(namespace: Dict, model: Model, policies: Optional[Dict] = None)
         namespace["POLICIES"] = policies
 
 
-__all__ = ["Model", "ModelError", "ExprError", "every", "set_", "fire", "compile_into", "problems", "Expr"]
+def check_run_model(engine, model, scenario: str) -> None:
+    """The model recorded with a Gleitzeit run must be the loaded module's - else the
+    run is refused (a procedural scenario: nothing to check)."""
+    if not hasattr(engine, "MODEL"):
+        return
+    if model is None:
+        raise ValueError(f"{scenario} is a declarative scenario - its run must carry the model as an input")
+    if core.digest(model) != engine.MODEL_DIGEST:
+        raise ValueError(f"the model recorded with this run ({core.digest(model)}) is not the one {scenario} "
+                         f"compiles ({engine.MODEL_DIGEST}) - a different scenario")
+
+
+__all__ = ["check_run_model", "Model", "ModelError", "ExprError", "every", "set_", "fire", "compile_into", "problems", "Expr"]

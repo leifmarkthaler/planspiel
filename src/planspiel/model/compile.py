@@ -93,7 +93,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
 
     def env(state: Dict, p: Dict, extra: Optional[Dict] = None) -> Dict:
         e = dict(state["scenario"]["params"])
-        e.update(index=p["index"], start=p["start"], now=state["clock"], t=state["clock"] - p["start"])
+        e.update(index=p["index"], start=p["start"], now=state["clock"], t=state["clock"] - p["start"], via=None)
         for k, n in nodes.items():
             if n["kind"] in ("state", "baseline"):
                 e[k] = p["hidden"].get(k, p["seen"].get(k))
@@ -128,11 +128,14 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             return None if at is None else state["clock"] - at
         return f
 
+    def this_minute(p: Dict, now: int) -> None:
+        if p["n"].get("minute") != now:
+            p["n"] = {"minute": now, "counts": {}}
+
     def opportunity(state: Dict, p: Dict, mechanism: str) -> List:
         """[minute, n]: this mechanism's n-th opportunity of the subject in this minute."""
         now = state["clock"]
-        if p["n"].get("minute") != now:
-            p["n"] = {"minute": now, "counts": {}}
+        this_minute(p, now)
         n = p["n"]["counts"].get(mechanism, 0)
         p["n"]["counts"][mechanism] = n + 1
         return [now, n]
@@ -181,14 +184,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         now = state["clock"]
         for k in by_trigger.get(name, []):
             kind = nodes[k]["kind"]
-            if kind == "state":
-                core.schedule(state, now, "op", PRIORITIES["update"], op="update", subject=p["id"], node=k)
-            elif kind == "measure":
-                core.schedule(state, now, "op", PRIORITIES["collect"], op="collect", subject=p["id"], node=k)
-            elif kind == "event":
-                core.schedule(state, now, "op", PRIORITIES["occur"], op="occur", subject=p["id"], node=k)
-            elif kind == "action":
-                core.schedule(state, now, "op", PRIORITIES["decide"], op="decide", subject=p["id"], node=k)
+            op = {"state": "update", "measure": "collect", "event": "occur", "action": "decide"}[kind]
+            core.schedule(state, now, "op", PRIORITIES[op], op=op, subject=p["id"], node=k, via=name)
         for h in hooks_by_trigger.get(name, []):
             core.schedule(state, now, "op", PRIORITIES["hook"], op="hook", subject=p["id"], node=h)
 
@@ -257,13 +254,13 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         if p["terminal"] is not False and (now > p["terminal"] or op == "decide"):
             return None                       # a terminal subject: its minute's cascade ends, nothing later
         if op == "update":
-            assign(state, p, k, nodes[k]["update"], opportunity(state, p, k), now)
+            assign(state, p, k, nodes[k]["update"], opportunity(state, p, k), now, {"via": event.get("via")})
         elif op == "periodic":
             kind = nodes[k]["kind"]
             if kind == "state":
                 assign(state, p, k, nodes[k]["update"], event["g"], now)
             elif kind == "measure":
-                collect(state, p, k, ["g", event["g"]])
+                collect(state, p, k, ["g", event["g"]], "every")
             elif kind == "event":
                 occur(state, p, k)
             elif kind == "action":
@@ -280,7 +277,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         elif op == "occur":
             occur(state, p, k)
         elif op == "collect":
-            collect(state, p, k, None)
+            collect(state, p, k, None, event.get("via"))
         elif op == "release":
             spec_k = event["specimen"]
             p["pending"] = [s for s in p["pending"] if s != spec_k]
@@ -319,17 +316,18 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             p["due"] = {}
         trigger(state, p, k)
 
-    def collect(state: Dict, p: Dict, k: str, opp) -> None:
+    def collect(state: Dict, p: Dict, k: str, opp, via: Optional[str]) -> None:
         n, now = nodes[k], state["clock"]
         if opp is None:
-            opp = evaluate(state, p, n["opportunity"], k, "opportunity", now) if n.get("opportunity") \
-                else opportunity(state, p, k)
+            opp = evaluate(state, p, n["opportunity"], k, "opportunity", now, {"via": via}) \
+                if n.get("opportunity") else opportunity(state, p, k)
             if n.get("opportunity"):
+                this_minute(p, now)
                 used = p["n"].setdefault("explicit", {}).setdefault(k, [])
                 if opp in used:
                     raise ModelError(f"{p['id']}: two collections of {k} with the opportunity {opp} at minute {now}")
                 used.append(opp)
-        value = evaluate(state, p, n["of"], k, opp, now)
+        value = evaluate(state, p, n["of"], k, opp, now, {"via": via})
         specimen = {"value": value, "collected": now, "release": now + n["delay"]}
         p["pending"].append(specimen)
         core.schedule(state, now + n["delay"], "op", PRIORITIES["release"], op="release", subject=p["id"], node=k,
