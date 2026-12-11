@@ -23,6 +23,7 @@ then [Two ways to write a scenario](scenarios.md).
 | Page | What it covers |
 |---|---|
 | [Statistical foundations](statistical-foundations.md) | Paired comparisons, estimands, cluster-aware inference, sample size, and the limits of what a simulation shows |
+| [Tested operating conditions](validation/conditions.md) | One table: per comparison, outcome, world sizes, estimand and method - from how many seeds it was found adequate, and where not |
 | [Validation](validation/README.md) | The Monte Carlo benchmarks (ADEMP) of the statistics, the causal reference through Gleitzeit and its independent SimPy implementation - results, and the conditions they validate |
 | [ADEMP protocol](validation/ademp.md) and [ADEMP 2](validation/ademp2.md) | The benchmark protocols, fixed before their runs |
 | [Causal reference specification](validation/causal-reference-spec.md) | The analytical model the independent implementation is built from |

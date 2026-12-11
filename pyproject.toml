@@ -41,7 +41,7 @@ test = ["pytest>=8", "scikit-learn>=1.4", "jsonschema>=4", "simpy>=4", "pyarrow>
 where = ["src"]
 
 [tool.setuptools.package-data]
-"planspiel" = ["regions/*.json"]
+"planspiel" = ["regions/*.json", "tested_conditions.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

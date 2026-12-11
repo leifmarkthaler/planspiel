@@ -147,6 +147,17 @@ tool, not part of the package's runtime).
 | `--json PATH` | the results |
 | `--markdown PATH` | the report |
 
+### `python -m planspiel.conditions`
+
+The empirically tested operating conditions, derived from the archived ADEMP results
+([conditions.md](validation/conditions.md)) - what the reports use to say whether an analysis is within
+them.
+
+| Option | |
+|---|---|
+| `--write` | write the packaged table (`tested_conditions.json`) and `docs/validation/conditions.md` |
+| `--folder PATH` | where the archived results are (default: the repository's `docs/validation`) |
+
 ## Reports - standard and educational
 
 ### `python -m planspiel.report <result.json>`

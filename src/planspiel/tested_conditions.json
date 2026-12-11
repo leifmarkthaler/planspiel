@@ -1,0 +1,5580 @@
+{
+ "groups": [
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches K8 (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "branch_weighted",
+   "mechanism": "M",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-K8-S10",
+    "M-d0.8-K8-S100",
+    "M-d0.8-K8-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches K8 (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "branch_weighted",
+   "mechanism": "M",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-K8-S10",
+    "M-d0.8-K8-S100",
+    "M-d0.8-K8-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches K8 (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "seed_weighted",
+   "mechanism": "M",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-K8-S10",
+    "M-d0.8-K8-S100",
+    "M-d0.8-K8-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches K8 (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "seed_weighted",
+   "mechanism": "M",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-K8-S10",
+    "M-d0.8-K8-S100",
+    "M-d0.8-K8-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches equal (d 0.5)",
+   "comparison": "intervention",
+   "estimand": "branch_weighted",
+   "mechanism": "M",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.5-equal-S10",
+    "M-d0.5-equal-S100",
+    "M-d0.5-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches equal (d 0.5)",
+   "comparison": "intervention",
+   "estimand": "branch_weighted",
+   "mechanism": "M",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.5-equal-S10",
+    "M-d0.5-equal-S100",
+    "M-d0.5-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches equal (d 0.5)",
+   "comparison": "intervention",
+   "estimand": "seed_weighted",
+   "mechanism": "M",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.5-equal-S10",
+    "M-d0.5-equal-S100",
+    "M-d0.5-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches equal (d 0.5)",
+   "comparison": "intervention",
+   "estimand": "seed_weighted",
+   "mechanism": "M",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.5-equal-S10",
+    "M-d0.5-equal-S100",
+    "M-d0.5-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches equal (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "branch_weighted",
+   "mechanism": "M",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-equal-S10",
+    "M-d0.8-equal-S100",
+    "M-d0.8-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches equal (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "branch_weighted",
+   "mechanism": "M",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-equal-S10",
+    "M-d0.8-equal-S100",
+    "M-d0.8-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches equal (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "seed_weighted",
+   "mechanism": "M",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-equal-S10",
+    "M-d0.8-equal-S100",
+    "M-d0.8-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches equal (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "seed_weighted",
+   "mechanism": "M",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-equal-S10",
+    "M-d0.8-equal-S100",
+    "M-d0.8-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "branches informative (d 0.5)",
+   "comparison": "intervention",
+   "estimand": "branch_weighted",
+   "mechanism": "M",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.5-informative-S10",
+    "M-d0.5-informative-S100",
+    "M-d0.5-informative-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches informative (d 0.5)",
+   "comparison": "intervention",
+   "estimand": "branch_weighted",
+   "mechanism": "M",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.5-informative-S10",
+    "M-d0.5-informative-S100",
+    "M-d0.5-informative-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches informative (d 0.5)",
+   "comparison": "intervention",
+   "estimand": "seed_weighted",
+   "mechanism": "M",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.5-informative-S10",
+    "M-d0.5-informative-S100",
+    "M-d0.5-informative-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches informative (d 0.5)",
+   "comparison": "intervention",
+   "estimand": "seed_weighted",
+   "mechanism": "M",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.5-informative-S10",
+    "M-d0.5-informative-S100",
+    "M-d0.5-informative-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "branches informative (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "branch_weighted",
+   "mechanism": "M",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-informative-S10",
+    "M-d0.8-informative-S100",
+    "M-d0.8-informative-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches informative (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "branch_weighted",
+   "mechanism": "M",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-informative-S10",
+    "M-d0.8-informative-S100",
+    "M-d0.8-informative-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches informative (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "seed_weighted",
+   "mechanism": "M",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-informative-S10",
+    "M-d0.8-informative-S100",
+    "M-d0.8-informative-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches informative (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "seed_weighted",
+   "mechanism": "M",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-informative-S10",
+    "M-d0.8-informative-S100",
+    "M-d0.8-informative-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "branches unequal (d 0.5)",
+   "comparison": "intervention",
+   "estimand": "branch_weighted",
+   "mechanism": "M",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.5-unequal-S10",
+    "M-d0.5-unequal-S100",
+    "M-d0.5-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches unequal (d 0.5)",
+   "comparison": "intervention",
+   "estimand": "branch_weighted",
+   "mechanism": "M",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.5-unequal-S10",
+    "M-d0.5-unequal-S100",
+    "M-d0.5-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches unequal (d 0.5)",
+   "comparison": "intervention",
+   "estimand": "seed_weighted",
+   "mechanism": "M",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.5-unequal-S10",
+    "M-d0.5-unequal-S100",
+    "M-d0.5-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches unequal (d 0.5)",
+   "comparison": "intervention",
+   "estimand": "seed_weighted",
+   "mechanism": "M",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.5-unequal-S10",
+    "M-d0.5-unequal-S100",
+    "M-d0.5-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "branches unequal (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "branch_weighted",
+   "mechanism": "M",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-unequal-S10",
+    "M-d0.8-unequal-S100",
+    "M-d0.8-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "branches unequal (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "branch_weighted",
+   "mechanism": "M",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-unequal-S10",
+    "M-d0.8-unequal-S100",
+    "M-d0.8-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches unequal (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "seed_weighted",
+   "mechanism": "M",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-unequal-S10",
+    "M-d0.8-unequal-S100",
+    "M-d0.8-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "branches unequal (d 0.8)",
+   "comparison": "intervention",
+   "estimand": "seed_weighted",
+   "mechanism": "M",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "M-d0.8-unequal-S10",
+    "M-d0.8-unequal-S100",
+    "M-d0.8-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "bca",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "S10-fixed-none-common-mixed",
+    "S10-fixed-none-common-null",
+    "S10-fixed-none-common-rr0.5",
+    "S10-fixed-strong-common-mixed",
+    "S10-fixed-strong-common-null",
+    "S10-fixed-strong-common-rr0.5",
+    "S100-fixed-none-common-mixed",
+    "S100-fixed-none-common-null",
+    "S100-fixed-none-common-rr0.5",
+    "S100-fixed-strong-common-mixed",
+    "S100-fixed-strong-common-null",
+    "S100-fixed-strong-common-rr0.5",
+    "S30-fixed-none-common-mixed",
+    "S30-fixed-none-common-null",
+    "S30-fixed-none-common-rr0.5",
+    "S30-fixed-strong-common-mixed",
+    "S30-fixed-strong-common-null",
+    "S30-fixed-strong-common-rr0.5"
+   ],
+   "source": "ademp1",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "bca",
+   "outcome": "binary",
+   "rare": true,
+   "settings": [
+    "S10-fixed-none-rare-mixed",
+    "S10-fixed-none-rare-null",
+    "S10-fixed-none-rare-rr0.5",
+    "S10-fixed-strong-rare-mixed",
+    "S10-fixed-strong-rare-null",
+    "S10-fixed-strong-rare-rr0.5",
+    "S100-fixed-none-rare-mixed",
+    "S100-fixed-none-rare-null",
+    "S100-fixed-none-rare-rr0.5",
+    "S100-fixed-strong-rare-mixed",
+    "S100-fixed-strong-rare-null",
+    "S100-fixed-strong-rare-rr0.5",
+    "S30-fixed-none-rare-mixed",
+    "S30-fixed-none-rare-null",
+    "S30-fixed-none-rare-rr0.5",
+    "S30-fixed-strong-rare-mixed",
+    "S30-fixed-strong-rare-null",
+    "S30-fixed-strong-rare-rr0.5"
+   ],
+   "source": "ademp1",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "bca",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "B-cont-heavy-equal-null-S10-pati",
+    "B-cont-heavy-equal-null-S100-pati",
+    "B-cont-heavy-equal-null-S30-pati",
+    "B-cont-heavy-equal-shift-S10-pati",
+    "B-cont-heavy-equal-shift-S100-pati",
+    "B-cont-heavy-equal-shift-S30-pati",
+    "B-cont-heterogeneous-equal-null-S10-pati",
+    "B-cont-heterogeneous-equal-null-S100-pati",
+    "B-cont-heterogeneous-equal-null-S30-pati",
+    "B-cont-heterogeneous-equal-shift-S10-pati",
+    "B-cont-heterogeneous-equal-shift-S100-pati",
+    "B-cont-heterogeneous-equal-shift-S30-pati",
+    "B-cont-normal-equal-null-S10-pati",
+    "B-cont-normal-equal-null-S10-rho0.05",
+    "B-cont-normal-equal-null-S10-rho0.70",
+    "B-cont-normal-equal-null-S10-var0.4",
+    "B-cont-normal-equal-null-S100-pati",
+    "B-cont-normal-equal-null-S100-rho0.05",
+    "B-cont-normal-equal-null-S100-rho0.70",
+    "B-cont-normal-equal-null-S100-var0.4",
+    "B-cont-normal-equal-null-S30-pati",
+    "B-cont-normal-equal-null-S30-rho0.05",
+    "B-cont-normal-equal-null-S30-rho0.70",
+    "B-cont-normal-equal-null-S30-var0.4",
+    "B-cont-normal-equal-shift-S10-pati",
+    "B-cont-normal-equal-shift-S10-rho0.05",
+    "B-cont-normal-equal-shift-S10-rho0.70",
+    "B-cont-normal-equal-shift-S10-var0.4",
+    "B-cont-normal-equal-shift-S100-pati",
+    "B-cont-normal-equal-shift-S100-rho0.05",
+    "B-cont-normal-equal-shift-S100-rho0.70",
+    "B-cont-normal-equal-shift-S100-var0.4",
+    "B-cont-normal-equal-shift-S30-pati",
+    "B-cont-normal-equal-shift-S30-rho0.05",
+    "B-cont-normal-equal-shift-S30-rho0.70",
+    "B-cont-normal-equal-shift-S30-var0.4",
+    "B-cont-skewed-equal-null-S10-pati",
+    "B-cont-skewed-equal-null-S100-pati",
+    "B-cont-skewed-equal-null-S30-pati",
+    "B-cont-skewed-equal-shift-S10-pati",
+    "B-cont-skewed-equal-shift-S100-pati",
+    "B-cont-skewed-equal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "bca",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "B-count-overdispersed-equal-null-S10-pati",
+    "B-count-overdispersed-equal-null-S100-pati",
+    "B-count-overdispersed-equal-null-S30-pati",
+    "B-count-overdispersed-equal-shift-S10-pati",
+    "B-count-overdispersed-equal-shift-S100-pati",
+    "B-count-overdispersed-equal-shift-S30-pati",
+    "B-count-poisson-equal-null-S10-pati",
+    "B-count-poisson-equal-null-S100-pati",
+    "B-count-poisson-equal-null-S30-pati",
+    "B-count-poisson-equal-shift-S10-pati",
+    "B-count-poisson-equal-shift-S100-pati",
+    "B-count-poisson-equal-shift-S30-pati",
+    "B-count-zero_inflated-equal-null-S10-pati",
+    "B-count-zero_inflated-equal-null-S100-pati",
+    "B-count-zero_inflated-equal-null-S30-pati",
+    "B-count-zero_inflated-equal-shift-S10-pati",
+    "B-count-zero_inflated-equal-shift-S100-pati",
+    "B-count-zero_inflated-equal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "bca",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "B-count-rare-equal-null-S10-pati",
+    "B-count-rare-equal-null-S100-pati",
+    "B-count-rare-equal-null-S30-pati",
+    "B-count-rare-equal-shift-S10-pati",
+    "B-count-rare-equal-shift-S100-pati",
+    "B-count-rare-equal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "percentile",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "S10-fixed-none-common-mixed",
+    "S10-fixed-none-common-null",
+    "S10-fixed-none-common-rr0.5",
+    "S10-fixed-strong-common-mixed",
+    "S10-fixed-strong-common-null",
+    "S10-fixed-strong-common-rr0.5",
+    "S100-fixed-none-common-mixed",
+    "S100-fixed-none-common-null",
+    "S100-fixed-none-common-rr0.5",
+    "S100-fixed-strong-common-mixed",
+    "S100-fixed-strong-common-null",
+    "S100-fixed-strong-common-rr0.5",
+    "S30-fixed-none-common-mixed",
+    "S30-fixed-none-common-null",
+    "S30-fixed-none-common-rr0.5",
+    "S30-fixed-strong-common-mixed",
+    "S30-fixed-strong-common-null",
+    "S30-fixed-strong-common-rr0.5"
+   ],
+   "source": "ademp1",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "percentile",
+   "outcome": "binary",
+   "rare": true,
+   "settings": [
+    "S10-fixed-none-rare-mixed",
+    "S10-fixed-none-rare-null",
+    "S10-fixed-none-rare-rr0.5",
+    "S10-fixed-strong-rare-mixed",
+    "S10-fixed-strong-rare-null",
+    "S10-fixed-strong-rare-rr0.5",
+    "S100-fixed-none-rare-mixed",
+    "S100-fixed-none-rare-null",
+    "S100-fixed-none-rare-rr0.5",
+    "S100-fixed-strong-rare-mixed",
+    "S100-fixed-strong-rare-null",
+    "S100-fixed-strong-rare-rr0.5",
+    "S30-fixed-none-rare-mixed",
+    "S30-fixed-none-rare-null",
+    "S30-fixed-none-rare-rr0.5",
+    "S30-fixed-strong-rare-mixed",
+    "S30-fixed-strong-rare-null",
+    "S30-fixed-strong-rare-rr0.5"
+   ],
+   "source": "ademp1",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "percentile",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "B-cont-heavy-equal-null-S10-pati",
+    "B-cont-heavy-equal-null-S100-pati",
+    "B-cont-heavy-equal-null-S30-pati",
+    "B-cont-heavy-equal-shift-S10-pati",
+    "B-cont-heavy-equal-shift-S100-pati",
+    "B-cont-heavy-equal-shift-S30-pati",
+    "B-cont-heterogeneous-equal-null-S10-pati",
+    "B-cont-heterogeneous-equal-null-S100-pati",
+    "B-cont-heterogeneous-equal-null-S30-pati",
+    "B-cont-heterogeneous-equal-shift-S10-pati",
+    "B-cont-heterogeneous-equal-shift-S100-pati",
+    "B-cont-heterogeneous-equal-shift-S30-pati",
+    "B-cont-normal-equal-null-S10-pati",
+    "B-cont-normal-equal-null-S10-rho0.05",
+    "B-cont-normal-equal-null-S10-rho0.70",
+    "B-cont-normal-equal-null-S10-var0.4",
+    "B-cont-normal-equal-null-S100-pati",
+    "B-cont-normal-equal-null-S100-rho0.05",
+    "B-cont-normal-equal-null-S100-rho0.70",
+    "B-cont-normal-equal-null-S100-var0.4",
+    "B-cont-normal-equal-null-S30-pati",
+    "B-cont-normal-equal-null-S30-rho0.05",
+    "B-cont-normal-equal-null-S30-rho0.70",
+    "B-cont-normal-equal-null-S30-var0.4",
+    "B-cont-normal-equal-shift-S10-pati",
+    "B-cont-normal-equal-shift-S10-rho0.05",
+    "B-cont-normal-equal-shift-S10-rho0.70",
+    "B-cont-normal-equal-shift-S10-var0.4",
+    "B-cont-normal-equal-shift-S100-pati",
+    "B-cont-normal-equal-shift-S100-rho0.05",
+    "B-cont-normal-equal-shift-S100-rho0.70",
+    "B-cont-normal-equal-shift-S100-var0.4",
+    "B-cont-normal-equal-shift-S30-pati",
+    "B-cont-normal-equal-shift-S30-rho0.05",
+    "B-cont-normal-equal-shift-S30-rho0.70",
+    "B-cont-normal-equal-shift-S30-var0.4",
+    "B-cont-skewed-equal-null-S10-pati",
+    "B-cont-skewed-equal-null-S100-pati",
+    "B-cont-skewed-equal-null-S30-pati",
+    "B-cont-skewed-equal-shift-S10-pati",
+    "B-cont-skewed-equal-shift-S100-pati",
+    "B-cont-skewed-equal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "percentile",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "B-count-overdispersed-equal-null-S10-pati",
+    "B-count-overdispersed-equal-null-S100-pati",
+    "B-count-overdispersed-equal-null-S30-pati",
+    "B-count-overdispersed-equal-shift-S10-pati",
+    "B-count-overdispersed-equal-shift-S100-pati",
+    "B-count-overdispersed-equal-shift-S30-pati",
+    "B-count-poisson-equal-null-S10-pati",
+    "B-count-poisson-equal-null-S100-pati",
+    "B-count-poisson-equal-null-S30-pati",
+    "B-count-poisson-equal-shift-S10-pati",
+    "B-count-poisson-equal-shift-S100-pati",
+    "B-count-poisson-equal-shift-S30-pati",
+    "B-count-zero_inflated-equal-null-S10-pati",
+    "B-count-zero_inflated-equal-null-S100-pati",
+    "B-count-zero_inflated-equal-null-S30-pati",
+    "B-count-zero_inflated-equal-shift-S10-pati",
+    "B-count-zero_inflated-equal-shift-S100-pati",
+    "B-count-zero_inflated-equal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "percentile",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "B-count-rare-equal-null-S10-pati",
+    "B-count-rare-equal-null-S100-pati",
+    "B-count-rare-equal-null-S30-pati",
+    "B-count-rare-equal-shift-S10-pati",
+    "B-count-rare-equal-shift-S100-pati",
+    "B-count-rare-equal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "studentized",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "C-bin-fixed-none-common-null-S10",
+    "C-bin-fixed-none-common-null-S30",
+    "C-bin-fixed-none-common-rr0.5-S10",
+    "C-bin-fixed-none-common-rr0.5-S30",
+    "C-bin-fixed-strong-common-null-S10",
+    "C-bin-fixed-strong-common-null-S30",
+    "C-bin-fixed-strong-common-rr0.5-S10",
+    "C-bin-fixed-strong-common-rr0.5-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "studentized",
+   "outcome": "binary",
+   "rare": true,
+   "settings": [
+    "C-bin-fixed-none-rare-null-S10",
+    "C-bin-fixed-none-rare-null-S30",
+    "C-bin-fixed-none-rare-rr0.5-S10",
+    "C-bin-fixed-none-rare-rr0.5-S30",
+    "C-bin-fixed-strong-rare-null-S10",
+    "C-bin-fixed-strong-rare-null-S30",
+    "C-bin-fixed-strong-rare-rr0.5-S10",
+    "C-bin-fixed-strong-rare-rr0.5-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "studentized",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "C-cont-heavy-equal-null-S10-pati",
+    "C-cont-heavy-equal-null-S30-pati",
+    "C-cont-heavy-equal-shift-S10-pati",
+    "C-cont-heavy-equal-shift-S30-pati",
+    "C-cont-skewed-equal-null-S10-pati",
+    "C-cont-skewed-equal-null-S30-pati",
+    "C-cont-skewed-equal-shift-S10-pati",
+    "C-cont-skewed-equal-shift-S30-pati"
+   ],
+   "source": "ademp2c",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "studentized",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "C-count-overdispersed-equal-null-S10",
+    "C-count-overdispersed-equal-null-S30",
+    "C-count-overdispersed-equal-shift-S10",
+    "C-count-overdispersed-equal-shift-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "studentized",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "C-count-rare-equal-null-S10",
+    "C-count-rare-equal-null-S30",
+    "C-count-rare-equal-shift-S10",
+    "C-count-rare-equal-shift-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "t",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "S10-fixed-none-common-mixed",
+    "S10-fixed-none-common-null",
+    "S10-fixed-none-common-rr0.5",
+    "S10-fixed-strong-common-mixed",
+    "S10-fixed-strong-common-null",
+    "S10-fixed-strong-common-rr0.5",
+    "S100-fixed-none-common-mixed",
+    "S100-fixed-none-common-null",
+    "S100-fixed-none-common-rr0.5",
+    "S100-fixed-strong-common-mixed",
+    "S100-fixed-strong-common-null",
+    "S100-fixed-strong-common-rr0.5",
+    "S30-fixed-none-common-mixed",
+    "S30-fixed-none-common-null",
+    "S30-fixed-none-common-rr0.5",
+    "S30-fixed-strong-common-mixed",
+    "S30-fixed-strong-common-null",
+    "S30-fixed-strong-common-rr0.5"
+   ],
+   "source": "ademp1",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "t",
+   "outcome": "binary",
+   "rare": true,
+   "settings": [
+    "S10-fixed-none-rare-mixed",
+    "S10-fixed-none-rare-null",
+    "S10-fixed-none-rare-rr0.5",
+    "S10-fixed-strong-rare-mixed",
+    "S10-fixed-strong-rare-null",
+    "S10-fixed-strong-rare-rr0.5",
+    "S100-fixed-none-rare-mixed",
+    "S100-fixed-none-rare-null",
+    "S100-fixed-none-rare-rr0.5",
+    "S100-fixed-strong-rare-mixed",
+    "S100-fixed-strong-rare-null",
+    "S100-fixed-strong-rare-rr0.5",
+    "S30-fixed-none-rare-mixed",
+    "S30-fixed-none-rare-null",
+    "S30-fixed-none-rare-rr0.5",
+    "S30-fixed-strong-rare-mixed",
+    "S30-fixed-strong-rare-null",
+    "S30-fixed-strong-rare-rr0.5"
+   ],
+   "source": "ademp1",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "t",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "B-cont-heavy-equal-null-S10-pati",
+    "B-cont-heavy-equal-null-S100-pati",
+    "B-cont-heavy-equal-null-S30-pati",
+    "B-cont-heavy-equal-shift-S10-pati",
+    "B-cont-heavy-equal-shift-S100-pati",
+    "B-cont-heavy-equal-shift-S30-pati",
+    "B-cont-heterogeneous-equal-null-S10-pati",
+    "B-cont-heterogeneous-equal-null-S100-pati",
+    "B-cont-heterogeneous-equal-null-S30-pati",
+    "B-cont-heterogeneous-equal-shift-S10-pati",
+    "B-cont-heterogeneous-equal-shift-S100-pati",
+    "B-cont-heterogeneous-equal-shift-S30-pati",
+    "B-cont-normal-equal-null-S10-pati",
+    "B-cont-normal-equal-null-S10-rho0.05",
+    "B-cont-normal-equal-null-S10-rho0.70",
+    "B-cont-normal-equal-null-S10-var0.4",
+    "B-cont-normal-equal-null-S100-pati",
+    "B-cont-normal-equal-null-S100-rho0.05",
+    "B-cont-normal-equal-null-S100-rho0.70",
+    "B-cont-normal-equal-null-S100-var0.4",
+    "B-cont-normal-equal-null-S30-pati",
+    "B-cont-normal-equal-null-S30-rho0.05",
+    "B-cont-normal-equal-null-S30-rho0.70",
+    "B-cont-normal-equal-null-S30-var0.4",
+    "B-cont-normal-equal-shift-S10-pati",
+    "B-cont-normal-equal-shift-S10-rho0.05",
+    "B-cont-normal-equal-shift-S10-rho0.70",
+    "B-cont-normal-equal-shift-S10-var0.4",
+    "B-cont-normal-equal-shift-S100-pati",
+    "B-cont-normal-equal-shift-S100-rho0.05",
+    "B-cont-normal-equal-shift-S100-rho0.70",
+    "B-cont-normal-equal-shift-S100-var0.4",
+    "B-cont-normal-equal-shift-S30-pati",
+    "B-cont-normal-equal-shift-S30-rho0.05",
+    "B-cont-normal-equal-shift-S30-rho0.70",
+    "B-cont-normal-equal-shift-S30-var0.4",
+    "B-cont-skewed-equal-null-S10-pati",
+    "B-cont-skewed-equal-null-S100-pati",
+    "B-cont-skewed-equal-null-S30-pati",
+    "B-cont-skewed-equal-shift-S10-pati",
+    "B-cont-skewed-equal-shift-S100-pati",
+    "B-cont-skewed-equal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "t",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "B-count-overdispersed-equal-null-S10-pati",
+    "B-count-overdispersed-equal-null-S100-pati",
+    "B-count-overdispersed-equal-null-S30-pati",
+    "B-count-overdispersed-equal-shift-S10-pati",
+    "B-count-overdispersed-equal-shift-S100-pati",
+    "B-count-overdispersed-equal-shift-S30-pati",
+    "B-count-poisson-equal-null-S10-pati",
+    "B-count-poisson-equal-null-S100-pati",
+    "B-count-poisson-equal-null-S30-pati",
+    "B-count-poisson-equal-shift-S10-pati",
+    "B-count-poisson-equal-shift-S100-pati",
+    "B-count-poisson-equal-shift-S30-pati",
+    "B-count-zero_inflated-equal-null-S10-pati",
+    "B-count-zero_inflated-equal-null-S100-pati",
+    "B-count-zero_inflated-equal-null-S30-pati",
+    "B-count-zero_inflated-equal-shift-S10-pati",
+    "B-count-zero_inflated-equal-shift-S100-pati",
+    "B-count-zero_inflated-equal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "t",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "B-count-rare-equal-null-S10-pati",
+    "B-count-rare-equal-null-S100-pati",
+    "B-count-rare-equal-null-S30-pati",
+    "B-count-rare-equal-shift-S10-pati",
+    "B-count-rare-equal-shift-S100-pati",
+    "B-count-rare-equal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_rademacher",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "C-bin-fixed-none-common-null-S10",
+    "C-bin-fixed-none-common-null-S30",
+    "C-bin-fixed-none-common-rr0.5-S10",
+    "C-bin-fixed-none-common-rr0.5-S30",
+    "C-bin-fixed-strong-common-null-S10",
+    "C-bin-fixed-strong-common-null-S30",
+    "C-bin-fixed-strong-common-rr0.5-S10",
+    "C-bin-fixed-strong-common-rr0.5-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_rademacher",
+   "outcome": "binary",
+   "rare": true,
+   "settings": [
+    "C-bin-fixed-none-rare-null-S10",
+    "C-bin-fixed-none-rare-null-S30",
+    "C-bin-fixed-none-rare-rr0.5-S10",
+    "C-bin-fixed-none-rare-rr0.5-S30",
+    "C-bin-fixed-strong-rare-null-S10",
+    "C-bin-fixed-strong-rare-null-S30",
+    "C-bin-fixed-strong-rare-rr0.5-S10",
+    "C-bin-fixed-strong-rare-rr0.5-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_rademacher",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "C-cont-heavy-equal-null-S10-pati",
+    "C-cont-heavy-equal-null-S30-pati",
+    "C-cont-heavy-equal-shift-S10-pati",
+    "C-cont-heavy-equal-shift-S30-pati",
+    "C-cont-skewed-equal-null-S10-pati",
+    "C-cont-skewed-equal-null-S30-pati",
+    "C-cont-skewed-equal-shift-S10-pati",
+    "C-cont-skewed-equal-shift-S30-pati"
+   ],
+   "source": "ademp2c",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_rademacher",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "C-count-overdispersed-equal-null-S10",
+    "C-count-overdispersed-equal-null-S30",
+    "C-count-overdispersed-equal-shift-S10",
+    "C-count-overdispersed-equal-shift-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_rademacher",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "C-count-rare-equal-null-S10",
+    "C-count-rare-equal-null-S30",
+    "C-count-rare-equal-shift-S10",
+    "C-count-rare-equal-shift-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_webb",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "C-bin-fixed-none-common-null-S10",
+    "C-bin-fixed-none-common-null-S30",
+    "C-bin-fixed-none-common-rr0.5-S10",
+    "C-bin-fixed-none-common-rr0.5-S30",
+    "C-bin-fixed-strong-common-null-S10",
+    "C-bin-fixed-strong-common-null-S30",
+    "C-bin-fixed-strong-common-rr0.5-S10",
+    "C-bin-fixed-strong-common-rr0.5-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_webb",
+   "outcome": "binary",
+   "rare": true,
+   "settings": [
+    "C-bin-fixed-none-rare-null-S10",
+    "C-bin-fixed-none-rare-null-S30",
+    "C-bin-fixed-none-rare-rr0.5-S10",
+    "C-bin-fixed-none-rare-rr0.5-S30",
+    "C-bin-fixed-strong-rare-null-S10",
+    "C-bin-fixed-strong-rare-null-S30",
+    "C-bin-fixed-strong-rare-rr0.5-S10",
+    "C-bin-fixed-strong-rare-rr0.5-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_webb",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "C-cont-heavy-equal-null-S10-pati",
+    "C-cont-heavy-equal-null-S30-pati",
+    "C-cont-heavy-equal-shift-S10-pati",
+    "C-cont-heavy-equal-shift-S30-pati",
+    "C-cont-skewed-equal-null-S10-pati",
+    "C-cont-skewed-equal-null-S30-pati",
+    "C-cont-skewed-equal-shift-S10-pati",
+    "C-cont-skewed-equal-shift-S30-pati"
+   ],
+   "source": "ademp2c",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_webb",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "C-count-overdispersed-equal-null-S10",
+    "C-count-overdispersed-equal-null-S30",
+    "C-count-overdispersed-equal-shift-S10",
+    "C-count-overdispersed-equal-shift-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_webb",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "C-count-rare-equal-null-S10",
+    "C-count-rare-equal-null-S30",
+    "C-count-rare-equal-shift-S10",
+    "C-count-rare-equal-shift-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "100": true,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "family",
+   "estimand": "patient_weighted",
+   "method": "percentile-bonferroni",
+   "missing": false,
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "D-global-r-0.4-equal-S100",
+    "D-global-r-0.4-equal-S30",
+    "D-global-r0.1-equal-S100",
+    "D-global-r0.1-equal-S30",
+    "D-global-r0.5-equal-S100",
+    "D-global-r0.5-equal-S30",
+    "D-partial-r-0.4-equal-S100",
+    "D-partial-r-0.4-equal-S30",
+    "D-partial-r0.1-equal-S100",
+    "D-partial-r0.1-equal-S30",
+    "D-partial-r0.5-equal-S100",
+    "D-partial-r0.5-equal-S30"
+   ],
+   "source": "ademp2d",
+   "tested_from": 100,
+   "tested_seeds": [
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "100": true,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "family",
+   "estimand": "patient_weighted",
+   "method": "percentile-bonferroni",
+   "missing": true,
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "D-global-r0.5-equal-S100-missing",
+    "D-global-r0.5-equal-S30-missing",
+    "D-partial-r0.5-equal-S100-missing",
+    "D-partial-r0.5-equal-S30-missing"
+   ],
+   "source": "ademp2d",
+   "tested_from": 100,
+   "tested_seeds": [
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "applied_recipient",
+   "mechanism": "R",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "R-equal-S10",
+    "R-equal-S100",
+    "R-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "applied_recipient",
+   "mechanism": "R",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "R-equal-S10",
+    "R-equal-S100",
+    "R-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "applied_sys_patient",
+   "mechanism": "R",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "R-equal-S10",
+    "R-equal-S100",
+    "R-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "applied_sys_patient",
+   "mechanism": "R",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "R-equal-S10",
+    "R-equal-S100",
+    "R-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "applied_sys_world",
+   "mechanism": "R",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "R-equal-S10",
+    "R-equal-S100",
+    "R-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "applied_sys_world",
+   "mechanism": "R",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "R-equal-S10",
+    "R-equal-S100",
+    "R-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "peer",
+   "mechanism": "S",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "S-equal-S10",
+    "S-equal-S100",
+    "S-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "peer",
+   "mechanism": "S",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "S-equal-S10",
+    "S-equal-S100",
+    "S-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "I",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "I-equal-S10",
+    "I-equal-S100",
+    "I-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "I",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "I-equal-S10",
+    "I-equal-S100",
+    "I-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "N",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "N-equal-S10",
+    "N-equal-S100",
+    "N-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "N",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "N-equal-S10",
+    "N-equal-S100",
+    "N-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "R",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "R-equal-S10",
+    "R-equal-S100",
+    "R-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "R",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "R-equal-S10",
+    "R-equal-S100",
+    "R-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "S",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "S-equal-S10",
+    "S-equal-S100",
+    "S-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "S",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "S-equal-S10",
+    "S-equal-S100",
+    "S-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "Z",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "Z-equal-S10",
+    "Z-equal-S100",
+    "Z-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "Z",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "Z-equal-S10",
+    "Z-equal-S100",
+    "Z-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "I",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "I-equal-S10",
+    "I-equal-S100",
+    "I-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "I",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "I-equal-S10",
+    "I-equal-S100",
+    "I-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "N",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "N-equal-S10",
+    "N-equal-S100",
+    "N-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "N",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "N-equal-S10",
+    "N-equal-S100",
+    "N-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "R",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "R-equal-S10",
+    "R-equal-S100",
+    "R-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "R",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "R-equal-S10",
+    "R-equal-S100",
+    "R-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "S",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "S-equal-S10",
+    "S-equal-S100",
+    "S-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "S",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "S-equal-S10",
+    "S-equal-S100",
+    "S-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "Z",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "Z-equal-S10",
+    "Z-equal-S100",
+    "Z-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "Z",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "Z-equal-S10",
+    "Z-equal-S100",
+    "Z-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "I",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "I-equal-S10",
+    "I-equal-S100",
+    "I-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "I",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "I-equal-S10",
+    "I-equal-S100",
+    "I-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "N",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "N-equal-S10",
+    "N-equal-S100",
+    "N-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "N",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "N-equal-S10",
+    "N-equal-S100",
+    "N-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "R",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "R-equal-S10",
+    "R-equal-S100",
+    "R-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "R",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "R-equal-S10",
+    "R-equal-S100",
+    "R-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "S",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "S-equal-S10",
+    "S-equal-S100",
+    "S-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "S",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "S-equal-S10",
+    "S-equal-S100",
+    "S-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "Z",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "Z-equal-S10",
+    "Z-equal-S100",
+    "Z-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "Z",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "Z-equal-S10",
+    "Z-equal-S100",
+    "Z-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "I",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "I-equal-S10",
+    "I-equal-S100",
+    "I-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "I",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "I-equal-S10",
+    "I-equal-S100",
+    "I-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "N",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "N-equal-S10",
+    "N-equal-S100",
+    "N-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "N",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "N-equal-S10",
+    "N-equal-S100",
+    "N-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "R",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "R-equal-S10",
+    "R-equal-S100",
+    "R-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "R",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "R-equal-S10",
+    "R-equal-S100",
+    "R-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "S",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "S-equal-S10",
+    "S-equal-S100",
+    "S-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "S",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "S-equal-S10",
+    "S-equal-S100",
+    "S-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "Z",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "Z-equal-S10",
+    "Z-equal-S100",
+    "Z-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "equal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "Z",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "Z-equal-S10",
+    "Z-equal-S100",
+    "Z-equal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "bca",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "S10-unequal-null-patient_weighted",
+    "S10-unequal-rr0.5-patient_weighted",
+    "S100-unequal-null-patient_weighted",
+    "S100-unequal-rr0.5-patient_weighted",
+    "S30-unequal-null-patient_weighted",
+    "S30-unequal-rr0.5-patient_weighted"
+   ],
+   "source": "ademp1",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "bca",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "B-cont-heavy-unequal-null-S10-pati",
+    "B-cont-heavy-unequal-null-S100-pati",
+    "B-cont-heavy-unequal-null-S30-pati",
+    "B-cont-heavy-unequal-shift-S10-pati",
+    "B-cont-heavy-unequal-shift-S100-pati",
+    "B-cont-heavy-unequal-shift-S30-pati",
+    "B-cont-heterogeneous-unequal-null-S10-pati",
+    "B-cont-heterogeneous-unequal-null-S100-pati",
+    "B-cont-heterogeneous-unequal-null-S30-pati",
+    "B-cont-heterogeneous-unequal-shift-S10-pati",
+    "B-cont-heterogeneous-unequal-shift-S100-pati",
+    "B-cont-heterogeneous-unequal-shift-S30-pati",
+    "B-cont-normal-unequal-null-S10-pati",
+    "B-cont-normal-unequal-null-S100-pati",
+    "B-cont-normal-unequal-null-S30-pati",
+    "B-cont-normal-unequal-shift-S10-pati",
+    "B-cont-normal-unequal-shift-S100-pati",
+    "B-cont-normal-unequal-shift-S30-pati",
+    "B-cont-skewed-unequal-null-S10-pati",
+    "B-cont-skewed-unequal-null-S100-pati",
+    "B-cont-skewed-unequal-null-S30-pati",
+    "B-cont-skewed-unequal-shift-S10-pati",
+    "B-cont-skewed-unequal-shift-S100-pati",
+    "B-cont-skewed-unequal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "bca",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "B-count-overdispersed-unequal-null-S10-pati",
+    "B-count-overdispersed-unequal-null-S100-pati",
+    "B-count-overdispersed-unequal-null-S30-pati",
+    "B-count-overdispersed-unequal-shift-S10-pati",
+    "B-count-overdispersed-unequal-shift-S100-pati",
+    "B-count-overdispersed-unequal-shift-S30-pati",
+    "B-count-poisson-unequal-null-S10-pati",
+    "B-count-poisson-unequal-null-S100-pati",
+    "B-count-poisson-unequal-null-S30-pati",
+    "B-count-poisson-unequal-shift-S10-pati",
+    "B-count-poisson-unequal-shift-S100-pati",
+    "B-count-poisson-unequal-shift-S30-pati",
+    "B-count-zero_inflated-unequal-null-S10-pati",
+    "B-count-zero_inflated-unequal-null-S100-pati",
+    "B-count-zero_inflated-unequal-null-S30-pati",
+    "B-count-zero_inflated-unequal-shift-S10-pati",
+    "B-count-zero_inflated-unequal-shift-S100-pati",
+    "B-count-zero_inflated-unequal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "bca",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "B-count-rare-unequal-null-S10-pati",
+    "B-count-rare-unequal-null-S100-pati",
+    "B-count-rare-unequal-null-S30-pati",
+    "B-count-rare-unequal-shift-S10-pati",
+    "B-count-rare-unequal-shift-S100-pati",
+    "B-count-rare-unequal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "percentile",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "S10-unequal-null-patient_weighted",
+    "S10-unequal-rr0.5-patient_weighted",
+    "S100-unequal-null-patient_weighted",
+    "S100-unequal-rr0.5-patient_weighted",
+    "S30-unequal-null-patient_weighted",
+    "S30-unequal-rr0.5-patient_weighted"
+   ],
+   "source": "ademp1",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "percentile",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "B-cont-heavy-unequal-null-S10-pati",
+    "B-cont-heavy-unequal-null-S100-pati",
+    "B-cont-heavy-unequal-null-S30-pati",
+    "B-cont-heavy-unequal-shift-S10-pati",
+    "B-cont-heavy-unequal-shift-S100-pati",
+    "B-cont-heavy-unequal-shift-S30-pati",
+    "B-cont-heterogeneous-unequal-null-S10-pati",
+    "B-cont-heterogeneous-unequal-null-S100-pati",
+    "B-cont-heterogeneous-unequal-null-S30-pati",
+    "B-cont-heterogeneous-unequal-shift-S10-pati",
+    "B-cont-heterogeneous-unequal-shift-S100-pati",
+    "B-cont-heterogeneous-unequal-shift-S30-pati",
+    "B-cont-normal-unequal-null-S10-pati",
+    "B-cont-normal-unequal-null-S100-pati",
+    "B-cont-normal-unequal-null-S30-pati",
+    "B-cont-normal-unequal-shift-S10-pati",
+    "B-cont-normal-unequal-shift-S100-pati",
+    "B-cont-normal-unequal-shift-S30-pati",
+    "B-cont-skewed-unequal-null-S10-pati",
+    "B-cont-skewed-unequal-null-S100-pati",
+    "B-cont-skewed-unequal-null-S30-pati",
+    "B-cont-skewed-unequal-shift-S10-pati",
+    "B-cont-skewed-unequal-shift-S100-pati",
+    "B-cont-skewed-unequal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "percentile",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "B-count-overdispersed-unequal-null-S10-pati",
+    "B-count-overdispersed-unequal-null-S100-pati",
+    "B-count-overdispersed-unequal-null-S30-pati",
+    "B-count-overdispersed-unequal-shift-S10-pati",
+    "B-count-overdispersed-unequal-shift-S100-pati",
+    "B-count-overdispersed-unequal-shift-S30-pati",
+    "B-count-poisson-unequal-null-S10-pati",
+    "B-count-poisson-unequal-null-S100-pati",
+    "B-count-poisson-unequal-null-S30-pati",
+    "B-count-poisson-unequal-shift-S10-pati",
+    "B-count-poisson-unequal-shift-S100-pati",
+    "B-count-poisson-unequal-shift-S30-pati",
+    "B-count-zero_inflated-unequal-null-S10-pati",
+    "B-count-zero_inflated-unequal-null-S100-pati",
+    "B-count-zero_inflated-unequal-null-S30-pati",
+    "B-count-zero_inflated-unequal-shift-S10-pati",
+    "B-count-zero_inflated-unequal-shift-S100-pati",
+    "B-count-zero_inflated-unequal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "percentile",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "B-count-rare-unequal-null-S10-pati",
+    "B-count-rare-unequal-null-S100-pati",
+    "B-count-rare-unequal-null-S30-pati",
+    "B-count-rare-unequal-shift-S10-pati",
+    "B-count-rare-unequal-shift-S100-pati",
+    "B-count-rare-unequal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "studentized",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "C-bin-unequal-null-S10-pati",
+    "C-bin-unequal-null-S30-pati",
+    "C-bin-unequal-rr0.5-S10-pati",
+    "C-bin-unequal-rr0.5-S30-pati"
+   ],
+   "source": "ademp2c",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "studentized",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "C-cont-heavy-unequal-null-S10-pati",
+    "C-cont-heavy-unequal-null-S30-pati",
+    "C-cont-heavy-unequal-shift-S10-pati",
+    "C-cont-heavy-unequal-shift-S30-pati",
+    "C-cont-skewed-unequal-null-S10-pati",
+    "C-cont-skewed-unequal-null-S30-pati",
+    "C-cont-skewed-unequal-shift-S10-pati",
+    "C-cont-skewed-unequal-shift-S30-pati"
+   ],
+   "source": "ademp2c",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "studentized",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "C-count-overdispersed-unequal-null-S10",
+    "C-count-overdispersed-unequal-null-S30",
+    "C-count-overdispersed-unequal-shift-S10",
+    "C-count-overdispersed-unequal-shift-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "studentized",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "C-count-rare-unequal-null-S10",
+    "C-count-rare-unequal-null-S30",
+    "C-count-rare-unequal-shift-S10",
+    "C-count-rare-unequal-shift-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "t",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "S10-unequal-null-patient_weighted",
+    "S10-unequal-rr0.5-patient_weighted",
+    "S100-unequal-null-patient_weighted",
+    "S100-unequal-rr0.5-patient_weighted",
+    "S30-unequal-null-patient_weighted",
+    "S30-unequal-rr0.5-patient_weighted"
+   ],
+   "source": "ademp1",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "t",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "B-cont-heavy-unequal-null-S10-pati",
+    "B-cont-heavy-unequal-null-S100-pati",
+    "B-cont-heavy-unequal-null-S30-pati",
+    "B-cont-heavy-unequal-shift-S10-pati",
+    "B-cont-heavy-unequal-shift-S100-pati",
+    "B-cont-heavy-unequal-shift-S30-pati",
+    "B-cont-heterogeneous-unequal-null-S10-pati",
+    "B-cont-heterogeneous-unequal-null-S100-pati",
+    "B-cont-heterogeneous-unequal-null-S30-pati",
+    "B-cont-heterogeneous-unequal-shift-S10-pati",
+    "B-cont-heterogeneous-unequal-shift-S100-pati",
+    "B-cont-heterogeneous-unequal-shift-S30-pati",
+    "B-cont-normal-unequal-null-S10-pati",
+    "B-cont-normal-unequal-null-S100-pati",
+    "B-cont-normal-unequal-null-S30-pati",
+    "B-cont-normal-unequal-shift-S10-pati",
+    "B-cont-normal-unequal-shift-S100-pati",
+    "B-cont-normal-unequal-shift-S30-pati",
+    "B-cont-skewed-unequal-null-S10-pati",
+    "B-cont-skewed-unequal-null-S100-pati",
+    "B-cont-skewed-unequal-null-S30-pati",
+    "B-cont-skewed-unequal-shift-S10-pati",
+    "B-cont-skewed-unequal-shift-S100-pati",
+    "B-cont-skewed-unequal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "t",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "B-count-overdispersed-unequal-null-S10-pati",
+    "B-count-overdispersed-unequal-null-S100-pati",
+    "B-count-overdispersed-unequal-null-S30-pati",
+    "B-count-overdispersed-unequal-shift-S10-pati",
+    "B-count-overdispersed-unequal-shift-S100-pati",
+    "B-count-overdispersed-unequal-shift-S30-pati",
+    "B-count-poisson-unequal-null-S10-pati",
+    "B-count-poisson-unequal-null-S100-pati",
+    "B-count-poisson-unequal-null-S30-pati",
+    "B-count-poisson-unequal-shift-S10-pati",
+    "B-count-poisson-unequal-shift-S100-pati",
+    "B-count-poisson-unequal-shift-S30-pati",
+    "B-count-zero_inflated-unequal-null-S10-pati",
+    "B-count-zero_inflated-unequal-null-S100-pati",
+    "B-count-zero_inflated-unequal-null-S30-pati",
+    "B-count-zero_inflated-unequal-shift-S10-pati",
+    "B-count-zero_inflated-unequal-shift-S100-pati",
+    "B-count-zero_inflated-unequal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "t",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "B-count-rare-unequal-null-S10-pati",
+    "B-count-rare-unequal-null-S100-pati",
+    "B-count-rare-unequal-null-S30-pati",
+    "B-count-rare-unequal-shift-S10-pati",
+    "B-count-rare-unequal-shift-S100-pati",
+    "B-count-rare-unequal-shift-S30-pati"
+   ],
+   "source": "ademp2b",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_rademacher",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "C-bin-unequal-null-S10-pati",
+    "C-bin-unequal-null-S30-pati",
+    "C-bin-unequal-rr0.5-S10-pati",
+    "C-bin-unequal-rr0.5-S30-pati"
+   ],
+   "source": "ademp2c",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_rademacher",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "C-cont-heavy-unequal-null-S10-pati",
+    "C-cont-heavy-unequal-null-S30-pati",
+    "C-cont-heavy-unequal-shift-S10-pati",
+    "C-cont-heavy-unequal-shift-S30-pati",
+    "C-cont-skewed-unequal-null-S10-pati",
+    "C-cont-skewed-unequal-null-S30-pati",
+    "C-cont-skewed-unequal-shift-S10-pati",
+    "C-cont-skewed-unequal-shift-S30-pati"
+   ],
+   "source": "ademp2c",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_rademacher",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "C-count-overdispersed-unequal-null-S10",
+    "C-count-overdispersed-unequal-null-S30",
+    "C-count-overdispersed-unequal-shift-S10",
+    "C-count-overdispersed-unequal-shift-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_rademacher",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "C-count-rare-unequal-null-S10",
+    "C-count-rare-unequal-null-S30",
+    "C-count-rare-unequal-shift-S10",
+    "C-count-rare-unequal-shift-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_webb",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "C-bin-unequal-null-S10-pati",
+    "C-bin-unequal-null-S30-pati",
+    "C-bin-unequal-rr0.5-S10-pati",
+    "C-bin-unequal-rr0.5-S30-pati"
+   ],
+   "source": "ademp2c",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_webb",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "C-cont-heavy-unequal-null-S10-pati",
+    "C-cont-heavy-unequal-null-S30-pati",
+    "C-cont-heavy-unequal-shift-S10-pati",
+    "C-cont-heavy-unequal-shift-S30-pati",
+    "C-cont-skewed-unequal-null-S10-pati",
+    "C-cont-skewed-unequal-null-S30-pati",
+    "C-cont-skewed-unequal-shift-S10-pati",
+    "C-cont-skewed-unequal-shift-S30-pati"
+   ],
+   "source": "ademp2c",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_webb",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "C-count-overdispersed-unequal-null-S10",
+    "C-count-overdispersed-unequal-null-S30",
+    "C-count-overdispersed-unequal-shift-S10",
+    "C-count-overdispersed-unequal-shift-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "patient_weighted",
+   "method": "wild_webb",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "C-count-rare-unequal-null-S10",
+    "C-count-rare-unequal-null-S30",
+    "C-count-rare-unequal-shift-S10",
+    "C-count-rare-unequal-shift-S30"
+   ],
+   "source": "ademp2c",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "bca",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "S10-unequal-null-seed_weighted",
+    "S10-unequal-rr0.5-seed_weighted",
+    "S100-unequal-null-seed_weighted",
+    "S100-unequal-rr0.5-seed_weighted",
+    "S30-unequal-null-seed_weighted",
+    "S30-unequal-rr0.5-seed_weighted"
+   ],
+   "source": "ademp1",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "bca",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "B-cont-heavy-unequal-null-S10-seed",
+    "B-cont-heavy-unequal-null-S100-seed",
+    "B-cont-heavy-unequal-null-S30-seed",
+    "B-cont-heavy-unequal-shift-S10-seed",
+    "B-cont-heavy-unequal-shift-S100-seed",
+    "B-cont-heavy-unequal-shift-S30-seed",
+    "B-cont-heterogeneous-unequal-null-S10-seed",
+    "B-cont-heterogeneous-unequal-null-S100-seed",
+    "B-cont-heterogeneous-unequal-null-S30-seed",
+    "B-cont-heterogeneous-unequal-shift-S10-seed",
+    "B-cont-heterogeneous-unequal-shift-S100-seed",
+    "B-cont-heterogeneous-unequal-shift-S30-seed",
+    "B-cont-normal-unequal-null-S10-seed",
+    "B-cont-normal-unequal-null-S100-seed",
+    "B-cont-normal-unequal-null-S30-seed",
+    "B-cont-normal-unequal-shift-S10-seed",
+    "B-cont-normal-unequal-shift-S100-seed",
+    "B-cont-normal-unequal-shift-S30-seed",
+    "B-cont-skewed-unequal-null-S10-seed",
+    "B-cont-skewed-unequal-null-S100-seed",
+    "B-cont-skewed-unequal-null-S30-seed",
+    "B-cont-skewed-unequal-shift-S10-seed",
+    "B-cont-skewed-unequal-shift-S100-seed",
+    "B-cont-skewed-unequal-shift-S30-seed"
+   ],
+   "source": "ademp2b",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "bca",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "B-count-overdispersed-unequal-null-S10-seed",
+    "B-count-overdispersed-unequal-null-S100-seed",
+    "B-count-overdispersed-unequal-null-S30-seed",
+    "B-count-overdispersed-unequal-shift-S10-seed",
+    "B-count-overdispersed-unequal-shift-S100-seed",
+    "B-count-overdispersed-unequal-shift-S30-seed",
+    "B-count-poisson-unequal-null-S10-seed",
+    "B-count-poisson-unequal-null-S100-seed",
+    "B-count-poisson-unequal-null-S30-seed",
+    "B-count-poisson-unequal-shift-S10-seed",
+    "B-count-poisson-unequal-shift-S100-seed",
+    "B-count-poisson-unequal-shift-S30-seed",
+    "B-count-zero_inflated-unequal-null-S10-seed",
+    "B-count-zero_inflated-unequal-null-S100-seed",
+    "B-count-zero_inflated-unequal-null-S30-seed",
+    "B-count-zero_inflated-unequal-shift-S10-seed",
+    "B-count-zero_inflated-unequal-shift-S100-seed",
+    "B-count-zero_inflated-unequal-shift-S30-seed"
+   ],
+   "source": "ademp2b",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "bca",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "B-count-rare-unequal-null-S10-seed",
+    "B-count-rare-unequal-null-S100-seed",
+    "B-count-rare-unequal-null-S30-seed",
+    "B-count-rare-unequal-shift-S10-seed",
+    "B-count-rare-unequal-shift-S100-seed",
+    "B-count-rare-unequal-shift-S30-seed"
+   ],
+   "source": "ademp2b",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "percentile",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "S10-unequal-null-seed_weighted",
+    "S10-unequal-rr0.5-seed_weighted",
+    "S100-unequal-null-seed_weighted",
+    "S100-unequal-rr0.5-seed_weighted",
+    "S30-unequal-null-seed_weighted",
+    "S30-unequal-rr0.5-seed_weighted"
+   ],
+   "source": "ademp1",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "percentile",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "B-cont-heavy-unequal-null-S10-seed",
+    "B-cont-heavy-unequal-null-S100-seed",
+    "B-cont-heavy-unequal-null-S30-seed",
+    "B-cont-heavy-unequal-shift-S10-seed",
+    "B-cont-heavy-unequal-shift-S100-seed",
+    "B-cont-heavy-unequal-shift-S30-seed",
+    "B-cont-heterogeneous-unequal-null-S10-seed",
+    "B-cont-heterogeneous-unequal-null-S100-seed",
+    "B-cont-heterogeneous-unequal-null-S30-seed",
+    "B-cont-heterogeneous-unequal-shift-S10-seed",
+    "B-cont-heterogeneous-unequal-shift-S100-seed",
+    "B-cont-heterogeneous-unequal-shift-S30-seed",
+    "B-cont-normal-unequal-null-S10-seed",
+    "B-cont-normal-unequal-null-S100-seed",
+    "B-cont-normal-unequal-null-S30-seed",
+    "B-cont-normal-unequal-shift-S10-seed",
+    "B-cont-normal-unequal-shift-S100-seed",
+    "B-cont-normal-unequal-shift-S30-seed",
+    "B-cont-skewed-unequal-null-S10-seed",
+    "B-cont-skewed-unequal-null-S100-seed",
+    "B-cont-skewed-unequal-null-S30-seed",
+    "B-cont-skewed-unequal-shift-S10-seed",
+    "B-cont-skewed-unequal-shift-S100-seed",
+    "B-cont-skewed-unequal-shift-S30-seed"
+   ],
+   "source": "ademp2b",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "percentile",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "B-count-overdispersed-unequal-null-S10-seed",
+    "B-count-overdispersed-unequal-null-S100-seed",
+    "B-count-overdispersed-unequal-null-S30-seed",
+    "B-count-overdispersed-unequal-shift-S10-seed",
+    "B-count-overdispersed-unequal-shift-S100-seed",
+    "B-count-overdispersed-unequal-shift-S30-seed",
+    "B-count-poisson-unequal-null-S10-seed",
+    "B-count-poisson-unequal-null-S100-seed",
+    "B-count-poisson-unequal-null-S30-seed",
+    "B-count-poisson-unequal-shift-S10-seed",
+    "B-count-poisson-unequal-shift-S100-seed",
+    "B-count-poisson-unequal-shift-S30-seed",
+    "B-count-zero_inflated-unequal-null-S10-seed",
+    "B-count-zero_inflated-unequal-null-S100-seed",
+    "B-count-zero_inflated-unequal-null-S30-seed",
+    "B-count-zero_inflated-unequal-shift-S10-seed",
+    "B-count-zero_inflated-unequal-shift-S100-seed",
+    "B-count-zero_inflated-unequal-shift-S30-seed"
+   ],
+   "source": "ademp2b",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "percentile",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "B-count-rare-unequal-null-S10-seed",
+    "B-count-rare-unequal-null-S100-seed",
+    "B-count-rare-unequal-null-S30-seed",
+    "B-count-rare-unequal-shift-S10-seed",
+    "B-count-rare-unequal-shift-S100-seed",
+    "B-count-rare-unequal-shift-S30-seed"
+   ],
+   "source": "ademp2b",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "studentized",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "C-bin-unequal-null-S10-seed",
+    "C-bin-unequal-null-S30-seed",
+    "C-bin-unequal-rr0.5-S10-seed",
+    "C-bin-unequal-rr0.5-S30-seed"
+   ],
+   "source": "ademp2c",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "studentized",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "C-cont-heavy-unequal-null-S10-seed",
+    "C-cont-heavy-unequal-null-S30-seed",
+    "C-cont-heavy-unequal-shift-S10-seed",
+    "C-cont-heavy-unequal-shift-S30-seed",
+    "C-cont-skewed-unequal-null-S10-seed",
+    "C-cont-skewed-unequal-null-S30-seed",
+    "C-cont-skewed-unequal-shift-S10-seed",
+    "C-cont-skewed-unequal-shift-S30-seed"
+   ],
+   "source": "ademp2c",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "t",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "S10-unequal-null-seed_weighted",
+    "S10-unequal-rr0.5-seed_weighted",
+    "S100-unequal-null-seed_weighted",
+    "S100-unequal-rr0.5-seed_weighted",
+    "S30-unequal-null-seed_weighted",
+    "S30-unequal-rr0.5-seed_weighted"
+   ],
+   "source": "ademp1",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "t",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "B-cont-heavy-unequal-null-S10-seed",
+    "B-cont-heavy-unequal-null-S100-seed",
+    "B-cont-heavy-unequal-null-S30-seed",
+    "B-cont-heavy-unequal-shift-S10-seed",
+    "B-cont-heavy-unequal-shift-S100-seed",
+    "B-cont-heavy-unequal-shift-S30-seed",
+    "B-cont-heterogeneous-unequal-null-S10-seed",
+    "B-cont-heterogeneous-unequal-null-S100-seed",
+    "B-cont-heterogeneous-unequal-null-S30-seed",
+    "B-cont-heterogeneous-unequal-shift-S10-seed",
+    "B-cont-heterogeneous-unequal-shift-S100-seed",
+    "B-cont-heterogeneous-unequal-shift-S30-seed",
+    "B-cont-normal-unequal-null-S10-seed",
+    "B-cont-normal-unequal-null-S100-seed",
+    "B-cont-normal-unequal-null-S30-seed",
+    "B-cont-normal-unequal-shift-S10-seed",
+    "B-cont-normal-unequal-shift-S100-seed",
+    "B-cont-normal-unequal-shift-S30-seed",
+    "B-cont-skewed-unequal-null-S10-seed",
+    "B-cont-skewed-unequal-null-S100-seed",
+    "B-cont-skewed-unequal-null-S30-seed",
+    "B-cont-skewed-unequal-shift-S10-seed",
+    "B-cont-skewed-unequal-shift-S100-seed",
+    "B-cont-skewed-unequal-shift-S30-seed"
+   ],
+   "source": "ademp2b",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "t",
+   "outcome": "count",
+   "rare": false,
+   "settings": [
+    "B-count-overdispersed-unequal-null-S10-seed",
+    "B-count-overdispersed-unequal-null-S100-seed",
+    "B-count-overdispersed-unequal-null-S30-seed",
+    "B-count-overdispersed-unequal-shift-S10-seed",
+    "B-count-overdispersed-unequal-shift-S100-seed",
+    "B-count-overdispersed-unequal-shift-S30-seed",
+    "B-count-poisson-unequal-null-S10-seed",
+    "B-count-poisson-unequal-null-S100-seed",
+    "B-count-poisson-unequal-null-S30-seed",
+    "B-count-poisson-unequal-shift-S10-seed",
+    "B-count-poisson-unequal-shift-S100-seed",
+    "B-count-poisson-unequal-shift-S30-seed",
+    "B-count-zero_inflated-unequal-null-S10-seed",
+    "B-count-zero_inflated-unequal-null-S100-seed",
+    "B-count-zero_inflated-unequal-null-S30-seed",
+    "B-count-zero_inflated-unequal-shift-S10-seed",
+    "B-count-zero_inflated-unequal-shift-S100-seed",
+    "B-count-zero_inflated-unequal-shift-S30-seed"
+   ],
+   "source": "ademp2b",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "t",
+   "outcome": "count",
+   "rare": true,
+   "settings": [
+    "B-count-rare-unequal-null-S10-seed",
+    "B-count-rare-unequal-null-S100-seed",
+    "B-count-rare-unequal-null-S30-seed",
+    "B-count-rare-unequal-shift-S10-seed",
+    "B-count-rare-unequal-shift-S100-seed",
+    "B-count-rare-unequal-shift-S30-seed"
+   ],
+   "source": "ademp2b",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "wild_rademacher",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "C-bin-unequal-null-S10-seed",
+    "C-bin-unequal-null-S30-seed",
+    "C-bin-unequal-rr0.5-S10-seed",
+    "C-bin-unequal-rr0.5-S30-seed"
+   ],
+   "source": "ademp2c",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "wild_rademacher",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "C-cont-heavy-unequal-null-S10-seed",
+    "C-cont-heavy-unequal-null-S30-seed",
+    "C-cont-heavy-unequal-shift-S10-seed",
+    "C-cont-heavy-unequal-shift-S30-seed",
+    "C-cont-skewed-unequal-null-S10-seed",
+    "C-cont-skewed-unequal-null-S30-seed",
+    "C-cont-skewed-unequal-shift-S10-seed",
+    "C-cont-skewed-unequal-shift-S30-seed"
+   ],
+   "source": "ademp2c",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "wild_webb",
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "C-bin-unequal-null-S10-seed",
+    "C-bin-unequal-null-S30-seed",
+    "C-bin-unequal-rr0.5-S10-seed",
+    "C-bin-unequal-rr0.5-S30-seed"
+   ],
+   "source": "ademp2c",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "agents",
+   "estimand": "seed_weighted",
+   "method": "wild_webb",
+   "outcome": "continuous",
+   "rare": false,
+   "settings": [
+    "C-cont-heavy-unequal-null-S10-seed",
+    "C-cont-heavy-unequal-null-S30-seed",
+    "C-cont-heavy-unequal-shift-S10-seed",
+    "C-cont-heavy-unequal-shift-S30-seed",
+    "C-cont-skewed-unequal-null-S10-seed",
+    "C-cont-skewed-unequal-null-S30-seed",
+    "C-cont-skewed-unequal-shift-S10-seed",
+    "C-cont-skewed-unequal-shift-S30-seed"
+   ],
+   "source": "ademp2c",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30
+   ]
+  },
+  {
+   "by_seeds": {
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "family",
+   "estimand": "patient_weighted",
+   "method": "percentile-bonferroni",
+   "missing": false,
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "D-global-r-0.4-unequal-S100",
+    "D-global-r-0.4-unequal-S30",
+    "D-global-r0.1-unequal-S100",
+    "D-global-r0.1-unequal-S30",
+    "D-global-r0.5-unequal-S100",
+    "D-global-r0.5-unequal-S30",
+    "D-partial-r-0.4-unequal-S100",
+    "D-partial-r-0.4-unequal-S30",
+    "D-partial-r0.1-unequal-S100",
+    "D-partial-r0.1-unequal-S30",
+    "D-partial-r0.5-unequal-S100",
+    "D-partial-r0.5-unequal-S30"
+   ],
+   "source": "ademp2d",
+   "tested_from": null,
+   "tested_seeds": [
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "family",
+   "estimand": "patient_weighted",
+   "method": "percentile-bonferroni",
+   "missing": true,
+   "outcome": "binary",
+   "rare": false,
+   "settings": [
+    "D-global-r0.5-unequal-S100-missing",
+    "D-global-r0.5-unequal-S30-missing",
+    "D-partial-r0.5-unequal-S100-missing",
+    "D-partial-r0.5-unequal-S30-missing"
+   ],
+   "source": "ademp2d",
+   "tested_from": 100,
+   "tested_seeds": [
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "applied_recipient",
+   "mechanism": "R",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "R-unequal-S10",
+    "R-unequal-S100",
+    "R-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "applied_recipient",
+   "mechanism": "R",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "R-unequal-S10",
+    "R-unequal-S100",
+    "R-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "applied_sys_patient",
+   "mechanism": "R",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "R-unequal-S10",
+    "R-unequal-S100",
+    "R-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "applied_sys_patient",
+   "mechanism": "R",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "R-unequal-S10",
+    "R-unequal-S100",
+    "R-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "applied_sys_world",
+   "mechanism": "R",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "R-unequal-S10",
+    "R-unequal-S100",
+    "R-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "applied_sys_world",
+   "mechanism": "R",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "R-unequal-S10",
+    "R-unequal-S100",
+    "R-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "peer",
+   "mechanism": "S",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "S-unequal-S10",
+    "S-unequal-S100",
+    "S-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "peer",
+   "mechanism": "S",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "S-unequal-S10",
+    "S-unequal-S100",
+    "S-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "I",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "I-unequal-S10",
+    "I-unequal-S100",
+    "I-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "I",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "I-unequal-S10",
+    "I-unequal-S100",
+    "I-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "N",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "N-unequal-S10",
+    "N-unequal-S100",
+    "N-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "N",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "N-unequal-S10",
+    "N-unequal-S100",
+    "N-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "R",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "R-unequal-S10",
+    "R-unequal-S100",
+    "R-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "R",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "R-unequal-S10",
+    "R-unequal-S100",
+    "R-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "S",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "S-unequal-S10",
+    "S-unequal-S100",
+    "S-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "S",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "S-unequal-S10",
+    "S-unequal-S100",
+    "S-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "Z",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "Z-unequal-S10",
+    "Z-unequal-S100",
+    "Z-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "recipient",
+   "mechanism": "Z",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "Z-unequal-S10",
+    "Z-unequal-S100",
+    "Z-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "I",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "I-unequal-S10",
+    "I-unequal-S100",
+    "I-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "I",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "I-unequal-S10",
+    "I-unequal-S100",
+    "I-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "N",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "N-unequal-S10",
+    "N-unequal-S100",
+    "N-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "N",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "N-unequal-S10",
+    "N-unequal-S100",
+    "N-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "R",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "R-unequal-S10",
+    "R-unequal-S100",
+    "R-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "R",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "R-unequal-S10",
+    "R-unequal-S100",
+    "R-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "S",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "S-unequal-S10",
+    "S-unequal-S100",
+    "S-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "S",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "S-unequal-S10",
+    "S-unequal-S100",
+    "S-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "Z",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "Z-unequal-S10",
+    "Z-unequal-S100",
+    "Z-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_patient",
+   "mechanism": "Z",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "Z-unequal-S10",
+    "Z-unequal-S100",
+    "Z-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "I",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "I-unequal-S10",
+    "I-unequal-S100",
+    "I-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "I",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "I-unequal-S10",
+    "I-unequal-S100",
+    "I-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "N",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "N-unequal-S10",
+    "N-unequal-S100",
+    "N-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "N",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "N-unequal-S10",
+    "N-unequal-S100",
+    "N-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "R",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "R-unequal-S10",
+    "R-unequal-S100",
+    "R-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "R",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "R-unequal-S10",
+    "R-unequal-S100",
+    "R-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "S",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "S-unequal-S10",
+    "S-unequal-S100",
+    "S-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "S",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "S-unequal-S10",
+    "S-unequal-S100",
+    "S-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": false,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "Z",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "Z-unequal-S10",
+    "Z-unequal-S100",
+    "Z-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "sys_world",
+   "mechanism": "Z",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "Z-unequal-S10",
+    "Z-unequal-S100",
+    "Z-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "I",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "I-unequal-S10",
+    "I-unequal-S100",
+    "I-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "I",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "I-unequal-S10",
+    "I-unequal-S100",
+    "I-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "N",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "N-unequal-S10",
+    "N-unequal-S100",
+    "N-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "N",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "N-unequal-S10",
+    "N-unequal-S100",
+    "N-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 30,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": true,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "R",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "R-unequal-S10",
+    "R-unequal-S100",
+    "R-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 100,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": false,
+    "100": false,
+    "30": false
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "R",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "R-unequal-S10",
+    "R-unequal-S100",
+    "R-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": null,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "S",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "S-unequal-S10",
+    "S-unequal-S100",
+    "S-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "S",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "S-unequal-S10",
+    "S-unequal-S100",
+    "S-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "Z",
+   "method": "percentile",
+   "outcome": "binary",
+   "settings": [
+    "Z-unequal-S10",
+    "Z-unequal-S100",
+    "Z-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  },
+  {
+   "by_seeds": {
+    "10": true,
+    "100": true,
+    "30": true
+   },
+   "clusters": "unequal",
+   "comparison": "intervention",
+   "estimand": "total",
+   "mechanism": "Z",
+   "method": "t",
+   "outcome": "binary",
+   "settings": [
+    "Z-unequal-S10",
+    "Z-unequal-S100",
+    "Z-unequal-S30"
+   ],
+   "source": "ademp3",
+   "tested_from": 10,
+   "tested_seeds": [
+    10,
+    30,
+    100
+   ]
+  }
+ ],
+ "missingness": {
+  "note": "with missing outcomes or lost worlds: the worst/best-case bounds first; these missingness mechanisms biased the complete-case analysis or produced false winners",
+  "outside": [
+   "cluster_informative_diff",
+   "cluster_mcar",
+   "subject_mar",
+   "subject_mcar",
+   "subject_mnar",
+   "subject_mnar_diff"
+  ],
+  "source": "ademp2a"
+ },
+ "sources": {
+  "ademp1": "ademp-final-9454736.json",
+  "ademp2a": "ademp2a-final-274137f.json",
+  "ademp2b": "ademp2b-final-5968213.json",
+  "ademp2c": "ademp2c-final-5968213.json",
+  "ademp2d": "ademp2d-final-5968213.json",
+  "ademp3": "ademp3-final-c330239.json"
+ }
+}
