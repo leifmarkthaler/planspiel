@@ -553,6 +553,33 @@ def compare(rows: List[Dict], engine, analysis: Optional[Dict], agents: List[str
     return out
 
 
+def relabel(rows: List[Dict], axis: str) -> List[Dict]:
+    """Rows of a comparison by world axis: the axis value becomes the 'agent' (`axis=value`) and
+    leaves the configuration, so worlds pair by seed and the other axes."""
+    out = []
+    for r in rows:
+        cfg = {k: v for k, v in r["config"].items() if k != axis}
+        out.append({**r, "agent": f"{axis}={r['config'][axis]}", "config": cfg})
+    return out
+
+
+def compare_axis(rows: List[Dict], engine, analysis: Dict) -> Dict:
+    """Conditions compared instead of agents (an experiment without decisions): each value of
+    analysis.compare.axis against its reference, paired by seed - one comparison per combination
+    of the other world axes, never pooled across them."""
+    axis, reference = analysis["compare"]["axis"], analysis["compare"]["reference"]
+    labelled = relabel([r for r in rows if r["method"] == "original"], axis)
+    names = [f"{axis}={reference}"] + sorted({r["agent"] for r in labelled} - {f"{axis}={reference}"}, key=str)
+    strata = sorted({tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed")) for r in labelled}, key=str)
+    out = {"axis": axis, "reference": names[0], "strata": []}
+    for st in strata:
+        sub = [r for r in labelled if tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed")) == st]
+        res = compare(sub, engine, {**analysis, "compare": names}, names)
+        res["primary_by_world"] = []                      # the stratum is one world configuration
+        out["strata"].append({"stratum": dict(st), **res})
+    return out
+
+
 def lines(result: Dict, analysis: Optional[Dict]) -> List[str]:
     """Markdown for the summary."""
     alpha = result.get("alpha", (analysis or {}).get("alpha", 0.05))
@@ -618,7 +645,7 @@ def lines(result: Dict, analysis: Optional[Dict]) -> List[str]:
     out = []
     conditions = result.get("operating_conditions")
     if conditions is not None:
-        out += ["", f"Statistics {VALIDATED}."]
+        out += ["", f"Statistics - {VALIDATED}."]
         out += [f"- {c}" for c in conditions]
     if result["primary"]:
         mult = result.get("multiplicity") or {}

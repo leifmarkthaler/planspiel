@@ -18,6 +18,23 @@ Statistics reported within their empirically tested operating conditions:
 - Rare outcomes are DECLARED (`analysis.rare: [measure, ...]`), never read off the observed rates. A
   primary family (Bonferroni) is looked up as a family, with missing data as its own condition.
 - Intervention effects stay descriptive: ADEMP 3 tested their intervals only under its own mechanisms.
+
+Experiments without agents:
+
+- A scenario in which nobody decides (`DECIDES = False`; a declarative model without actions is one)
+  runs without agents: `agents` may be empty; agents, cast, branching and interventions are refused.
+  Each world runs to its end in `initial_state` - one Gleitzeit task, no checkpoints between (documented
+  limits: a long world is one long task, lost whole on interruption).
+- `analysis.compare: {axis, reference}` compares the values of a world axis against a reference, paired
+  by seed, one comparison per combination of the other axes - never pooled. The outcomes table lists
+  each condition.
+- Seed pairing is reported apart from counterfactual coupling: "established" only where the scenario's
+  closed-form oracle (E7) passed for every world, "assumed" otherwise.
+- An analytical agentless reference (`tests/reference/exposure_reference.py`, declarative, a test
+  scenario): closed form, identical baselines across conditions, a no-effect control, stratified
+  comparisons, a missing paired world, a dataset without decisions; live in CI (`ci-agentless`).
+- `planspiel.checks` skips the malformed-action probe for worlds without decisions.
+
 - **Changed behaviour:** a comparison outside or below the tested conditions (e.g. fewer than 30 seeds for
   a binary outcome, fewer than 10 for any) no longer shows an interval by default.
 

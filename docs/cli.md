@@ -71,6 +71,13 @@ A batch experiment: every world, branch and full rerun as Gleitzeit runs, the ch
 comparisons ([tutorial, batch experiments](tutorial-scenarios.md#batch-experiments)). Exits 1 when a
 check fails or was not executed.
 
+A scenario without decisions (`DECIDES = False`, or a declarative model without actions) runs without
+agents; its conditions are compared by world axis with `analysis.compare: {axis, reference}`, paired by
+seed, one comparison per combination of the other axes. Each comparison is reported within / known
+inadequate / outside the [empirically tested operating conditions](validation/conditions.md);
+`analysis.rare` declares rare outcomes, `analysis.exploratory_intervals: true` shows a marked interval
+outside them.
+
 | Option | |
 |---|---|
 | `experiment` | the experiment's YAML file |

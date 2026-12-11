@@ -41,6 +41,7 @@ jobs:
           python -m planspiel.checks causal_reference --temporal --world '{}' --world '{"patients": 3}'
           python -m planspiel.checks causal_reference_shared --temporal --world '{}' --world '{"slots": 2}'
           python -m planspiel.checks declarative_reference --temporal --strict --world '{}' --world '{"patients": 3}'
+          PYTHONPATH=tests/reference python -m planspiel.checks exposure_reference --temporal --world '{}' --world '{"intervention": "low_exposure"}'
 
   live:
     runs-on: ubuntu-latest
@@ -70,7 +71,7 @@ jobs:
           curl -sfL -o /dev/null http://localhost:8000/health || { cat "$RUNNER_TEMP/serve.log"; exit 1; }
       - name: Batch experiments (both scenarios)
         run: |
-          for e in ci-smoke ci-cauda ci-triage ci-declarative ci-interventions ci-interference ci-queue; do
+          for e in ci-smoke ci-cauda ci-triage ci-declarative ci-interventions ci-interference ci-queue ci-agentless; do
             python -m planspiel.experiment "experiments/$e.yaml" --out "$RUNNER_TEMP/$e"
           done
       - name: A dataset from real runs - exported, downloaded, checked; a corrupted source refused

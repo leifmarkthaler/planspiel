@@ -24,8 +24,28 @@ An experiment (YAML, checked by the pydantic model `Experiment` below):
       depths: [0.5]
       actions: [{action: "order_mri"}]   # each checked against the role's action form
       decider: all                       # all deciders due at k+1, or the first only
+    analysis:                            # optional, fixed before the run (stats.py)
+      primary: neuro_grade
+      compare: [mri_now, no_mri]         # reference first - or {axis, reference} without agents
+      rare: [death]                      # declared rare in advance (never read off the results)
+      exploratory_intervals: false       # outside the tested conditions: no interval unless true
     concurrency: 8                       # Gleitzeit runs at once
     max_moments: 90                      # decision moments per run (see workflow.MAX_MOMENTS)
+
+A scenario in which nobody decides (DECIDES = False - a declarative model
+without actions) runs without agents: no agents, branching or interventions;
+its conditions are compared by world axis, paired by seed, one comparison per
+combination of the other axes (never pooled):
+
+    analysis:
+      primary: revision
+      compare: {axis: intervention, reference: none}
+
+Such a world runs as ONE Gleitzeit task from its start to its end - no
+checkpoints in between: a long world is one long task, lost whole if its worker
+is interrupted, and its intermediate states are not recorded by Gleitzeit
+(playback from the start state reproduces them). Keep such worlds short or
+split them into a decision-free scenario with checkpoint events if that matters.
 
 Every world runs as Gleitzeit runs (one per world, continued if its loop
 reaches max_moments). The experiments:
@@ -159,11 +179,22 @@ class Interventions(BaseModel):
         return v
 
 
+class CompareAxis(BaseModel):
+    """Conditions compared instead of agents: the values of one world axis against
+    `reference`, paired by seed, one comparison per combination of the other axes."""
+    axis: str
+    reference: Any
+
+
+NO_AGENT = "none"           # the agent label of worlds in which nobody decides
+
+
 class Analysis(BaseModel):
     """Fixed before the run (stats.py): the primary outcome, the reference
-    agent (first of `compare`), the minimal difference that matters."""
+    agent (first of `compare`) - or the compared world axis - the minimal
+    difference that matters."""
     primary: str
-    compare: List[str] = []                    # reference first; default: the experiment's agents
+    compare: Union[List[str], CompareAxis] = []   # agents (reference first; default: all), or {axis, reference}
     minimal_difference: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False)
     alpha: float = Field(default=0.05, gt=0, lt=1)
     power: float = Field(default=0.8, gt=0, lt=1)
@@ -182,7 +213,8 @@ class Experiment(BaseModel):
     seeds: Union[SeedRange, List[int]]
     worlds: Dict[str, List[Any]] = {}          # the scenario's WORLD axes -> values
     role: Optional[str] = None                 # the role whose agents are compared (default: the only one)
-    agents: List[str] = Field(min_length=1)    # that role's agents - the experiment's alternatives
+    agents: List[str] = []                     # that role's agents - the experiment's alternatives; none: a
+                                               # scenario without decisions (DECIDES = False), compared by world axis
     cast: Dict[str, str] = {}                  # the other deciding roles: one fixed agent each
     branching: Optional[Branching] = None
     interventions: Optional[Interventions] = None
@@ -225,7 +257,30 @@ class Experiment(BaseModel):
             outside = [v for v in values if (lo is not None and v < lo) or (hi is not None and v > hi)]
             if outside:
                 raise ValueError(f"world axis {axis!r}: {outside} outside [{lo}, {hi}]")
-        if self.analysis:
+        need = deciding(engine)
+        if not need:                                    # nobody decides: no agents, no branches
+            if self.agents or self.cast or self.branching or self.interventions:
+                raise ValueError(f"scenario {self.scenario!r} has no decisions - no agents, cast, branching or "
+                                 "interventions; compare conditions with analysis.compare: {axis, reference}")
+            if self.analysis and not isinstance(self.analysis.compare, CompareAxis):
+                raise ValueError("without agents, analysis.compare names a world axis: {axis, reference}")
+        elif not self.agents:
+            raise ValueError(f"agents: at least one - {need} decide in {self.scenario!r}")
+        if self.analysis and isinstance(self.analysis.compare, CompareAxis):
+            a = self.analysis
+            m = engine.METRICS.get(a.primary)
+            if m is None or m["kind"] not in COMPARED:
+                raise ValueError(f"primary {a.primary!r}: one of {sorted(k for k, x in engine.METRICS.items() if x['kind'] in COMPARED)}")
+            ax = a.compare.axis
+            if ax not in engine.WORLD:
+                raise ValueError(f"analysis.compare.axis {ax!r} - scenario {self.scenario!r} has {sorted(engine.WORLD)}")
+            values = self.worlds.get(ax, [engine.WORLD[ax]["default"]])
+            if a.compare.reference not in values or len(values) < 2:
+                raise ValueError(f"analysis.compare: the reference {a.compare.reference!r} and at least one other "
+                                 f"value of {ax!r} among the experiment's {values}")
+            if len(self.agents) > 1:
+                raise ValueError("analysis.compare by world axis: at most one agent")
+        elif self.analysis:
             a = self.analysis
             m = engine.METRICS.get(a.primary)
             if m is None or m["kind"] not in COMPARED:
@@ -238,7 +293,8 @@ class Experiment(BaseModel):
             if a.multiplicity == "none" and len(a.primary_contrasts or others) > 1:
                 raise ValueError("analysis.multiplicity none needs one primary contrast - name it in "
                                  "primary_contrasts, or keep bonferroni for the family")
-        need = deciding(engine)
+        if not need:
+            return self._world_checks(engine)
         if self.role is None:
             if len(need) > 1:
                 raise ValueError(f"name the compared role - {need} decide in {self.scenario!r}")
@@ -258,7 +314,7 @@ class Experiment(BaseModel):
         _unique("agents", self.agents)
         for axis, values in self.worlds.items():
             _unique(f"world axis {axis!r}", values)
-        if self.analysis:
+        if self.analysis and not isinstance(self.analysis.compare, CompareAxis):
             _unique("analysis.compare", self.analysis.compare)
         check(self.role, self.agents + (self.branching.alternatives if self.branching else []))
         for role, agent in self.cast.items():
@@ -292,6 +348,9 @@ class Experiment(BaseModel):
                     if unknown:
                         raise ValueError(f"interventions.actions {action}: fields {unknown} - the form of "
                                          f"{self.role!r} has {sorted(form)}")
+        return self._world_checks(engine)
+
+    def _world_checks(self, engine):
         if self.max_moments > self.gleitzeit_max_moments:
             raise ValueError(f"max_moments {self.max_moments}: a Gleitzeit run holds {self.gleitzeit_max_moments} decision "
                              "moments with the server's default limits - a world longer than that continues in further "
@@ -300,9 +359,18 @@ class Experiment(BaseModel):
         configs = self.world_configs()
         if not configs:
             raise ValueError("no world: every combination of the world axes is redundant for the scenario")
-        ids = [world_id(c, a, engine.WORLD) for c in configs for a in self.agents]
+        for axis, values in self.worlds.items():
+            _unique(f"world axis {axis!r}", values)
+        ids = [world_id(c, a, engine.WORLD) for c in configs for a in self.agents_or_none()]
         _unique("world ids (two worlds would share one name - an axis value or agent name collides)", ids)
         return self
+
+    def agents_or_none(self) -> List[str]:
+        """The agents worlds run with - NO_AGENT for a scenario without decisions."""
+        return self.agents or [NO_AGENT]
+
+    def axis_mode(self) -> bool:
+        return bool(self.analysis) and isinstance(self.analysis.compare, CompareAxis)
 
     def cast_of(self, agent: str):
         """What a world runs with: the agent alone (one deciding role), or the
@@ -845,7 +913,7 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     t_start = time.perf_counter()
     configs = exp.world_configs()
     originals = await asyncio.gather(*(runner.guarded(runner.world(c, a), world_id(c, a, engine.WORLD), c, a,
-                                                      "original") for c in configs for a in exp.agents))
+                                                      "original") for c in configs for a in exp.agents_or_none()))
 
     jobs = branch_jobs(originals, exp.branching) + intervention_jobs(originals, exp.interventions)
     to_branch = {j["original"]["id"]: j["original"] for j in jobs}
@@ -897,11 +965,14 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     summary = {"experiment": exp.name, "engine": engine_identity(), "scenario_identity": scenario_identity(engine),
                "scenario": {"module": engine.__name__, "name": engine.SCENARIO.get("name"),
                             "version": engine.SCENARIO.get("version")},
-               "outcomes": outcomes(rows, engine), "worlds": len(originals),
+               "outcomes": outcomes(by_condition(rows) if exp.axis_mode() else rows, engine),
+               "worlds": len(originals),
                "complete_worlds": sum(1 for o in originals if o["ok"]),
                "analysis": analysis_spec(exp),
                "comparisons": stats.compare(rows, engine, exp.analysis.model_dump() if exp.analysis else None,
-                                            exp.agents) if len(exp.agents) >= 2 else None,
+                                            exp.agents) if len(exp.agents) >= 2 and not exp.axis_mode() else None,
+               "conditions": stats.compare_axis(rows, engine, exp.analysis.model_dump()) if exp.axis_mode() else None,
+               "coupling": coupling_statement(engine, ev["checks"]),
                "gleitzeit_runs": sum(len(r["runs"]) for r in rows), "wall_total_s": wall_total,
                "checks": ev["checks"], "contention_events": competed, "efficiency": ev["efficiency"],
                "model_agreement": ev["model_agreement"], "environments": environments,
@@ -992,6 +1063,25 @@ def intervention_effects(pairs: List[Dict], engine: ModuleType, primary: Optiona
     return out
 
 
+def by_condition(rows: List[Dict]) -> List[Dict]:
+    """Rows labelled by their whole world configuration (an experiment without agents): the outcomes
+    table then shows each condition, not one pooled 'none'."""
+    return [{**r, "agent": ", ".join(f"{k}={v}" for k, v in sorted(r["config"].items()) if k != "seed") or r["agent"]}
+            for r in rows]
+
+
+def coupling_statement(engine: ModuleType, checks: List[Dict]) -> str:
+    """Worlds paired by seed are not therefore counterfactually coupled: established only where the
+    scenario's closed-form oracle passed for every world (E7), otherwise assumed."""
+    e7 = next((c for c in checks if c["check"].startswith("E7")), None)
+    if e7 and e7["status"] == "passed":
+        return ("established: the scenario's closed-form oracle passed for every complete world (E7) - the "
+                "same seed is the same population under every condition")
+    return ("assumed, not established: worlds are paired by seed; whether the same seed gives the same population "
+            "and the same disturbances under every condition depends on the scenario's keyed draws (see "
+            "docs/random-streams.md) - no oracle checked it here")
+
+
 def analysis_spec(exp: Experiment) -> Optional[Dict]:
     """The analysis as fixed in the experiment file, with its digest."""
     if not exp.analysis:
@@ -1075,6 +1165,16 @@ def markdown(s: Dict, educational: bool = False, renderer: Optional[Dict] = None
     lines += outcome_lines(s["outcomes"])
     if s.get("comparisons"):
         lines += stats.lines(s["comparisons"], s.get("analysis"))
+    cond = s.get("conditions")
+    if cond:
+        lines += ["", f"Conditions compared: {cond['axis']} against {cond['reference']}, paired by seed - one "
+                  "comparison per combination of the other world axes, never pooled across them."]
+        for st in cond["strata"]:
+            label = ", ".join(f"{k}={v}" for k, v in st["stratum"].items()) or "(no other axis)"
+            lines += ["", f"### {label}"]
+            lines += stats.lines(st, s.get("analysis"))
+    if s.get("coupling"):
+        lines += ["", f"Counterfactual coupling: {s['coupling']}."]
     lines += ["",
               "Wall times are measured under load (runs share the workers) - the ratios of decision moments",
               "and agent calls are the robust measure. Complete pairs only; 'k': the decision moment a",

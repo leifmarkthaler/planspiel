@@ -141,7 +141,10 @@ def roles(engine: ModuleType) -> Dict[str, Dict]:
 
 
 def deciding(engine: ModuleType) -> List[str]:
-    """The roles that decide (an informant answers, it does not decide)."""
+    """The roles that decide (an informant answers, it does not decide); none for a
+    scenario that declares DECIDES = False - its worlds evolve without decisions."""
+    if getattr(engine, "DECIDES", True) is False:
+        return []
     return [r for r, spec in roles(engine).items() if spec.get("decides", True)]
 
 
