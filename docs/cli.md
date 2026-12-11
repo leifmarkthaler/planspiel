@@ -131,6 +131,22 @@ statistics. Exits 1 when a setting undercovers or a negative control is not dete
 The independent comparator of the causal reference: `python independent/causal_reference_simpy.py
 [--seeds N] [--replications N] [--json FILE]` (needs `simpy`; not part of the package).
 
+### `python -m planspiel.validation3`
+
+ADEMP 3 - action-level intervention effects ([ademp3.md](validation/ademp3.md)): recipient, peer and
+system effects, attempted against applied, the clustering negative control. Needs numpy (a development
+tool, not part of the package's runtime).
+
+| Option | |
+|---|---|
+| `--phase pilot\|final` | the data namespace (`pilot3`, `final3`) - pilot and final never share data |
+| `--reps N` | repetitions per setting (protocol: 500 pilot, 5,000 final) |
+| `--bootstrap N` | resamples (default 2,000) |
+| `--alpha A` | 0.05 |
+| `--workers N` | processes (default: all CPUs) |
+| `--json PATH` | the results |
+| `--markdown PATH` | the report |
+
 ## Reports - standard and educational
 
 ### `python -m planspiel.report <result.json>`
