@@ -84,6 +84,16 @@ def test_an_unreachable_api_is_unavailable_never_verified(monkeypatch):
     assert not out["a"]["verified"]
 
 
+def test_a_read_error_is_asked_again_and_named_if_it_stays(monkeypatch):
+    """Gleitzeit 0.5.7 re-reads every record when it verifies: several long histories at once
+    exceeded the client's 30 s - aiohttp's TimeoutError has no message ("no detail" before)."""
+    calls = fake(monkeypatch, {"a": [TimeoutError(), answer()], "b": [TimeoutError()]})
+    out = asyncio.run(verify_runs(["a", "b"], timeout_s=0.05, every_s=0.01))
+    assert out["a"]["verified"] and calls["a"] == 2                       # transient: verified on retry
+    assert not out["b"]["verified"] and calls["b"] >= 2
+    assert verification_problem("b", out["b"]) == "b: not verified - reading the history failed: TimeoutError"
+
+
 def test_counts_per_status():
     results = {"a": classify(answer(), False), "b": classify(answer(graph=False), False),
                "c": classify(answer(evidence={"verified": False, "changed": ["x"]}), False),
@@ -95,7 +105,7 @@ def test_counts_per_status():
 
 def test_history_without_a_deep_capable_client_does_not_claim_deep(monkeypatch):
     class Client:
-        def __init__(self, url):
+        def __init__(self, url, timeout=None):
             pass
 
         async def __aenter__(self):

@@ -132,13 +132,17 @@ def classify(response: Dict, deep: bool) -> Dict:
             "verified": graph["verified"] and evidence["status"] == "verified"}
 
 
+VERIFY_REQUEST_TIMEOUT_S = 300   # one history verification: Gleitzeit 0.5.7 re-reads every record - about
+                                 # 10 s for a 180-version history, longer with several at once
+
+
 async def history(workflow_id, deep: bool = False) -> Dict:
     """A run's history and its verification (classify). `deep`: re-hash every value
     and file behind the evidence's digests - needs a client that offers it
     (GleitzeitClient.get_workflow_history(..., deep=...)); without, the evidence is
     reported unavailable rather than silently checked shallow."""
     import inspect
-    async with GleitzeitClient(API) as c:
+    async with GleitzeitClient(API, timeout=VERIFY_REQUEST_TIMEOUT_S) as c:
         supports_deep = "deep" in inspect.signature(c.get_workflow_history).parameters
         if deep and not supports_deep:
             out = classify(await c.get_workflow_history(workflow_id, verify=True), deep=False)
@@ -159,7 +163,9 @@ async def verify_runs(workflow_ids, deep: bool = False, timeout_s: float = 150.0
     once). A run whose evidence is pending - not sealed yet, Gleitzeit seals a
     run once it has settled (up to about a minute) - is asked again every
     `every_s` seconds, all of them together, until `timeout_s`; still pending
-    then: reported pending, with `timeout`. An error reading a run: unavailable."""
+    then: reported pending, with `timeout`. An error reading a run (a request
+    timeout under load) is asked again the same way; still failing then:
+    unavailable, with the error - never taken for verified."""
     import time
     gate = asyncio.Semaphore(concurrency)
 
@@ -169,13 +175,15 @@ async def verify_runs(workflow_ids, deep: bool = False, timeout_s: float = 150.0
                 return await history(wid, deep)
             except Exception as e:  # noqa: BLE001 - reported, never taken for verified
                 return {"graph": {"verified": False, "problems": []}, "versions": 0, "verified": False,
-                        "evidence": {"status": "unavailable", "reason": f"{type(e).__name__}: {e}"}}
+                        "read_error": True,
+                        "evidence": {"status": "unavailable",
+                                     "reason": f"reading the history failed: {type(e).__name__}: {e}".rstrip(": ")}}
 
     ids = list(dict.fromkeys(workflow_ids))
     out = dict(zip(ids, await asyncio.gather(*(one(w) for w in ids))))
     end = time.monotonic() + timeout_s
     while True:
-        waiting = [w for w, r in out.items() if r["evidence"]["status"] == "pending"]
+        waiting = [w for w, r in out.items() if r["evidence"]["status"] == "pending" or r.get("read_error")]
         if not waiting or time.monotonic() >= end:
             break
         await asyncio.sleep(min(every_s, max(0.0, end - time.monotonic())))
@@ -190,6 +198,8 @@ def verification_problem(wid: str, r: Dict) -> Optional[str]:
     """E6's verdict for one run: None if graph and evidence verified, else why."""
     if r.get("verified"):
         return None
+    if r.get("read_error"):
+        return f"{wid}: not verified - {r['evidence']['reason']}"
     if not r["graph"]["verified"]:
         return f"{wid}: history (graph) not verified - {'; '.join(r['graph']['problems']) or 'no detail'}"
     e = r["evidence"]

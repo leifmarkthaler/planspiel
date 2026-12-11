@@ -35,6 +35,14 @@ Experiments without agents:
   comparisons, a missing paired world, a dataset without decisions; live in CI (`ci-agentless`).
 - `planspiel.checks` skips the malformed-action probe for worlds without decisions.
 
+Fixed:
+
+- **E6 failed on long runs with Gleitzeit 0.5.7** ("history (graph) not verified - no detail"):
+  0.5.7 re-reads every record when it verifies a history - about 10 s for a 180-version run - and
+  several at once exceeded the client's 30 s request timeout. Verification now has its own request
+  timeout (300 s), a read error is asked again until the evidence deadline (`evidence_timeout_s`),
+  and a run still unreadable then is reported with its error - never taken for verified.
+
 - **Changed behaviour:** a comparison outside or below the tested conditions (e.g. fewer than 30 seeds for
   a binary outcome, fewer than 10 for any) no longer shows an interval by default.
 
