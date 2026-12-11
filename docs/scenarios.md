@@ -14,9 +14,15 @@ numbers and returns deciders exactly as a hand-written module does, so every
 check, experiment, branch, replay and dataset export works the same for both.
 The examples below show each world both ways - **the declarative version
 first, the procedural one below it** (click to open). Both versions of each
-example are taken from this page by a test and run side by side: they produce
-the same worlds (outcomes, decision times, actions - and for the second
-example the same observations, byte for byte).
+example are taken from this page by a test
+([`tests/test_scenarios_page.py`](../tests/test_scenarios_page.py)) and run
+side by side: they produce the same worlds (outcomes, decision times, actions -
+and for the second example the same observations, byte for byte), and each
+passes every scenario check.
+
+**The examples are synthetic.** Their numbers - risks, CRP rise, sepsis
+threshold, treatment effect - are invented to show how a scenario is written;
+they are not calibrated models and say nothing about real patients.
 
 | | Declarative | Procedural |
 |---|---|---|
@@ -325,27 +331,40 @@ POLICIES = {"physician": {
 
 </details>
 
-What the declarative version gives without code:
+## What the compiler guarantees
 
-- **Order within a minute.** At minute 720 the CRP update runs before the lab
-  is collected, so the specimen sees the new value; the result is the value
-  frozen at collection, not at release. By hand: the priority constants.
+What the declarative versions get without code, and the procedural versions
+write by hand:
+
+- **Order within a minute.** Updates and effects, then events, collections,
+  releases, conditions and hooks, then decisions - among the operations
+  waiting at that minute (a cascade may add more); every event of a minute is
+  handled before any decision. In Example 2 the CRP update at minute 720 runs
+  before the lab is collected, so the specimen sees the new value; the result
+  is the value frozen at collection, not at release. By hand: the priority
+  constants.
 - **Randomness that stays put.** Every draw is keyed `[subject, mechanism,
   opportunity, slot]` - the CRP noise of update g, the lab noise of collection
-  g - so treating a patient changes nothing about anyone else's numbers, and
-  under two policies the same opportunities get the same disturbances.
+  g - never by a counter. Under two policies the same opportunity gets the
+  same disturbance, and an extra measurement changes no other draw. Two
+  specimens at one minute differ (`[minute, n]`); `opportunity=` (e.g. `via`,
+  the trigger that caused it) makes one independent of concurrent orders.
 - **When each value takes effect** (`at=`), so temporal integrity verification
   (`--temporal --strict`) passes with nothing undeclared.
-- **Asking only while there is a choice.** `available="not antibiotics"`
-  stops the questions once treated; the physician sees in `decide` what can
-  be decided now.
-- **What the agent may see.** Hidden states never reach an observation; an
-  action's `available=` may read only what its role sees - refused before
-  compiling otherwise. What an observation is meant to reveal is declared with
-  `reveals`, so the information check reports it as intended.
-- **Identity.** The model's digest is in every transition record, and every
-  Gleitzeit run carries the whole model as an input - a run whose model differs
-  from the module is refused.
+- **Asking only while there is a choice.** An action is put to its role only
+  while its `available=` holds: `available="not antibiotics"` stops the
+  questions once treated, and the observation's `decide` lists what can be
+  decided now. `available=` is evaluated from what that role may see - its
+  released measurements, observed baselines and events, its own actions -
+  never from hidden state: `antibiotics` here is the physician's own last
+  choice. An `available=` that reads a hidden node is refused before compiling.
+- **What the agent may see.** Hidden states never reach an observation;
+  measurements are visible from their release, to the roles in `visible_to`.
+  What an observation is meant to reveal is declared with `reveals`, so the
+  information check reports it as intended.
+- **Identity.** The canonical model's digest is in `SCENARIO`, so in every
+  transition record; every Gleitzeit run carries the whole model as an input,
+  and a run whose model differs from the module is refused.
 
 ## Checking and running - the same for both
 
@@ -375,37 +394,11 @@ every scenario lives by, the checks, calibration and experiments in detail.
 
 Triggers: `"start"`, an event's name, `"released:<measure>"`,
 `"decided:<action>"`, `every(minutes, origin, until)`. Expressions are a
-restricted language (numbers, names, arithmetic, comparisons, `a if c else
-b`, `min max abs exp log sqrt floor ceil round clip`, the random
-`normal lognormal uniform bernoulli exponential`, and `occurred when previous
-elapsed` of a node) - parsed and interpreted, never `eval`.
-
-Triggers: `"start"`, an event's name, `"released:<measure>"`,
-`"decided:<action>"`, `every(minutes, origin, until)`. Expressions are a
 restricted language: numbers, names, arithmetic, comparisons, `a if c else
 b`, `min max abs exp log sqrt floor ceil round clip`, the random
 `normal lognormal uniform bernoulli exponential`, `occurred when previous
 elapsed` of a node, and `via` - the trigger that caused an operation. They are
 parsed and interpreted, never passed to `eval`.
-
-What the compiler guarantees:
-
-- **Same-minute order:** updates, then events, collections, releases,
-  conditions and hooks, then decisions - among the operations waiting at that
-  minute (a cascade may add more); every event of a minute before any decision.
-- **Randomness:** every draw is keyed `[subject, mechanism, opportunity,
-  slot]` - an opportunity that exists under two policies gets the same
-  disturbance; an extra measurement changes no other draw. Two specimens at
-  one minute differ (`[minute, n]`); `opportunity=` (e.g. `"via"`, the
-  trigger that caused it) makes one independent of concurrent orders.
-- **Time:** every draw declares when it takes effect, so `--temporal
-  --strict` passes with nothing undeclared.
-- **Information:** an action's `available=` may read only what its role
-  sees - checked before compiling, like unknown names, wrong triggers and
-  same-minute cycles.
-- **Identity:** the canonical model's digest is in `SCENARIO` (so in every
-  record), and every Gleitzeit run carries the model itself as an input; a run
-  whose model differs from the module is refused.
 
 An `intervention` replaces a node's equation - do(infected = False) for a
 whole world, a structural intervention compared across worlds with the same
