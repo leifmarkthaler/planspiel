@@ -82,7 +82,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             readers.setdefault(name, []).append(c)
     hidden_keys = sorted(k for k, n in nodes.items()
                          if n["kind"] == "state" or (n["kind"] in ("baseline", "event") and not n.get("observed")))
-    SCENARIO = {"version": spec["version"], "model": spec["name"], "model_digest": model_digest,
+    SCENARIO = {"name": spec["name"], "version": spec["version"], "model": spec["name"], "model_digest": model_digest,
                 "compiler": COMPILER_VERSION, "params": copy.deepcopy(spec["params"]),
                 "horizon_min": spec["horizon_min"]}
 

@@ -22,6 +22,11 @@ Declarative scenarios (`planspiel.model`):
   the dataset manifest includes it.
 - `declarative_reference`: the static binary treatment of `causal_reference`, checked against its
   closed form, an exact individual counterfactual, and a hand-written procedural twin with the same keys.
+- `scenarios.load("treatment")` also finds a top-level module (a file `treatment.py` on the path) - a
+  scenario next to where `gleitzeit serve` was started needs no package. Compiled scenarios carry their
+  name in `SCENARIO`.
+- README reworked around a quickstart: a declarative world, its checks and a Gleitzeit experiment (the
+  quickstart model is tested as written in the README).
 - A page "Two ways to write a scenario" (`docs/scenarios.md`): two worlds written declaratively and procedurally, side by side - a test takes both versions from the page and requires the same worlds and every check passed.
 
 ## 0.3.0 - unreleased

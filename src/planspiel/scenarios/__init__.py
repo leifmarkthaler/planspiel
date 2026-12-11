@@ -55,6 +55,7 @@ For batch experiments (experiment.py) - the runner knows no clinic, only these:
 
     load("spondylodiscitis")                   a scenario of this package
     load("mylab.scenarios.sepsis")             any importable module
+    load("treatment")                          a top-level module (treatment.py on the path)
 """
 import importlib
 from types import ModuleType
@@ -68,7 +69,17 @@ REQUIRED = ("initial_state", "validate", "apply", "handle", "observe", "observat
 
 
 def load(name: str = DEFAULT) -> ModuleType:
-    module = importlib.import_module(name if "." in name else f"{__name__}.{name}")
+    """A packaged scenario by its name, else any importable module (`mylab.sepsis`,
+    or a top-level `treatment` - a file treatment.py on the path)."""
+    if "." in name:
+        module = importlib.import_module(name)
+    else:
+        try:
+            module = importlib.import_module(f"{__name__}.{name}")
+        except ModuleNotFoundError as e:
+            if e.name != f"{__name__}.{name}":
+                raise                               # the scenario exists, an import inside it failed
+            module = importlib.import_module(name)
     missing = [f for f in REQUIRED if not hasattr(module, f)]
     if missing:
         raise TypeError(f"scenario {name} lacks {', '.join(missing)}")
