@@ -64,7 +64,7 @@ compile_into(globals(), M, policies={"patient": {
 ```
 
 <details>
-<summary><b>Procedural version</b> (74 lines against 19)</summary>
+<summary><b>Procedural version / plain Python</b> (74 lines against 19)</summary>
 
 ```python
 # binary.py - procedural
@@ -190,7 +190,7 @@ compile_into(globals(), M, policies={"physician": {
 ```
 
 <details>
-<summary><b>Procedural version</b> (134 lines against 26)</summary>
+<summary><b>Procedural version / plain Python</b> (134 lines against 26)</summary>
 
 ```python
 # infection.py - procedural

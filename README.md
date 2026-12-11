@@ -69,7 +69,7 @@ compile_into(globals(), M, policies={
 ```
 
 <details>
-<summary><b>The same world, procedural</b> - the scenario's functions written by hand (80 lines)</summary>
+<summary><b>Procedural version / plain Python</b></summary>
 
 ```python
 import sys
