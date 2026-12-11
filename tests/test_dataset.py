@@ -380,3 +380,115 @@ def test_stable_splits_keep_a_seed_where_it_was_when_seeds_are_added():
     for bad in ("0.5,0.2,0.2,0.1", "0.5,nan", "0,1"):
         with pytest.raises(ValueError):
             dataset.parse_split(bad)
+
+
+# ---------------------------------------------------------------- the 0.2.1 release review
+
+def _vanishing():
+    """causal_reference whose truth drops 'flag' (and keeps 'u') once a patient's outcome is known."""
+    import types
+    m = types.ModuleType("vanishing")
+    m.__dict__.update({k: v for k, v in vars(ref).items() if not k.startswith("__")})
+    m.truth = lambda s: {pid: ({"u": p["hidden"].get("u")} if p["adverse"] is not None else {"u": None, "flag": True})
+                         for pid, p in sorted(s["patients"].items())}
+    return m
+
+
+def _rebuild(rows):
+    """Replay change rows into the state after every event index; 'deleted' removes."""
+    current, by_index, out = {}, {}, {}
+    for r in rows:
+        by_index.setdefault(r["event_index"], []).append(r)
+    for idx in sorted(by_index):
+        for r in by_index[idx]:
+            if r["value_type"] == "deleted":
+                current.pop((r["subject"], r["variable"]), None)
+            else:
+                current[(r["subject"], r["variable"])] = (r["value_type"], r["value_int"], r["value_num"], r["value_text"])
+        out[idx] = dict(current)
+    return out
+
+
+def test_changes_mode_records_deletions_and_rebuilds_every_snapshot_exactly():
+    sc = _vanishing()
+    w = record_world(sc, 1, "treat_all", {"patients": 3})
+    full, _ = run_export(sc, [copy.deepcopy(w)])
+    changes, _ = run_export(sc, [copy.deepcopy(w)], truth_mode="changes")
+    assert any(r["value_type"] == "deleted" for r in changes.rows["truth"])
+    rebuilt = _rebuild(changes.rows["truth"])
+    snapshots = {}
+    for r in full.rows["truth"]:
+        snapshots.setdefault(r["event_index"], {})[(r["subject"], r["variable"])] = \
+            (r["value_type"], r["value_int"], r["value_num"], r["value_text"])
+    last = None
+    for idx in sorted(snapshots):
+        state = rebuilt.get(idx, last)
+        assert state == snapshots[idx], idx                        # the same keys and values - nothing kept that vanished
+        last = state
+
+
+def test_source_histories_must_verify(monkeypatch):
+    from planspiel import branch
+    w = record_world(ref, 2, "treat_all", runs=("ra",))
+    results = {"admit": {"state": w["start"]}, **{f"advance#{i + 1}": {"record": r} for i, (_, r) in enumerate(w["steps"])}}
+
+    async def fake_results(rid):
+        return results
+    monkeypatch.setattr(branch, "task_results", fake_results)
+    for verdict, ok in ((True, True), (False, False), (None, False)):
+        async def fake_history(rid, v=verdict):
+            return {"verified": v}
+        monkeypatch.setattr(branch, "history", fake_history)
+        meta = {k: w[k] for k in ("world_id", "seed", "runs", "final_hash", "config", "spec", "agent")}
+        if ok:
+            got = next(dataset.load_worlds([meta]))
+            assert got["source_histories"] == {"ra": True} and got["steps"] == w["steps"]
+        else:
+            with pytest.raises(dataset.ExportError, match="does not verify"):
+                next(dataset.load_worlds([meta]))
+    _, m = run_export(ref, [{**w, "source_histories": {"ra": True}}])
+    assert m["verification"]["source_histories"]["status"].startswith("every source run")
+
+
+def _export_to(tmp_path, monkeypatch, worlds, split=None, fail_at=None):
+    def fake_load(ws, verify_sources=True):
+        for w in worlds:
+            yield {**w, "source_histories": {r: True for r in w["runs"]}}
+    monkeypatch.setattr(dataset, "load_worlds", fake_load)
+    if fail_at:
+        monkeypatch.setattr(dataset, fail_at, lambda *a, **k: (_ for _ in ()).throw(RuntimeError("disk full")))
+    return dataset.export_to(str(tmp_path), worlds, "causal_reference", "exp", split, fmt="jsonl")
+
+
+def test_the_export_is_published_atomically(tmp_path, monkeypatch):
+    worlds = [record_world(ref, s, "treat_all") for s in range(2)]
+    with pytest.raises(RuntimeError, match="disk full"):
+        _export_to(tmp_path, monkeypatch, worlds, fail_at="file_digest")     # after the tables, before the manifest
+    assert os.listdir(tmp_path) == []                                        # nothing published, no staging left
+    monkeypatch.undo()
+    m = _export_to(tmp_path, monkeypatch, worlds)
+    assert sorted(os.listdir(tmp_path)) == sorted([f"{t}.jsonl" for t in dataset.TABLES] + ["manifest.json"])
+    assert m["files"].keys() == {f"{t}.jsonl" for t in dataset.TABLES}
+
+
+def test_an_empty_requested_partition_is_reported(tmp_path, monkeypatch):
+    worlds = [record_world(ref, s, "treat_all") for s in range(2)]
+    m = _export_to(tmp_path, monkeypatch, worlds, split={"train": 0.7, "validation": 0.15, "test": 0.15})
+    empty = [n for n in ("train", "validation", "test") if n not in m["splits"]]
+    assert empty and all(any(f"'{n}'" in w for w in m["warnings"]) for n in empty)
+
+
+def test_declared_scenario_dependencies_are_identified(tmp_path, monkeypatch):
+    import importlib
+    import sys
+    from planspiel.identity import scenario_identity
+    (tmp_path / "labhelpers.py").write_text("FACTOR = 1\n")
+    (tmp_path / "labdep.py").write_text("from planspiel.scenarios.causal_reference import *\n"
+                                        "SOURCE_MODULES = ['labhelpers']\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    first = scenario_identity(importlib.import_module("labdep"))
+    assert "labhelpers" in first["modules"]
+    (tmp_path / "labhelpers.py").write_text("FACTOR = 2\n")
+    for name in ("labhelpers", "labdep"):
+        sys.modules.pop(name)
+    assert scenario_identity(importlib.import_module("labdep"))["source_digest"] != first["source_digest"]

@@ -45,6 +45,8 @@ For batch experiments (experiment.py) - the runner knows no clinic, only these:
     invariants_always(state) -> [problem]      optional: what must hold in every state the world passes
                                                (checked at the start and after every decision)
     redundant(world) -> bool                   optional: a combination that repeats another (left out)
+    SOURCE_MODULES = ["mylab.helpers", ...]    optional: helper modules an external scenario imports -
+                                               part of its source identity (identity.scenario_identity)
     truth(state) -> {subject: {variable: value}} optional: the hidden truth a dataset exports
                                                (planspiel.dataset; default: each patient's `hidden`)
     oracle(final, agent, world) -> [problem]   optional: the world against a closed-form model of

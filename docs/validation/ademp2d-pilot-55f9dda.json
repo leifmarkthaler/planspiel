@@ -1,0 +1,1508 @@
+{
+ "engine": {
+  "source_digest": "sha256:c9f5b92bf2f390e67ec408b809d51d79e34109d192b26fb6c914086817e69f36",
+  "environment": {
+   "python": "3.11.4",
+   "platform": "Darwin arm64",
+   "dependencies": {
+    "gleitzeit": "0.5.6",
+    "pydantic": "2.11.9",
+    "PyYAML": "6.0.3"
+   },
+   "gleitzeit_source_digest": "sha256:4adc8dfebf51527ccd24ddb663560f163cae43c8bde2d402e30c64044b1b6be7"
+  },
+  "commit": "2fc54383af55774617084f4452ea60405aa3c3ba",
+  "dirty": false,
+  "diff_hash": null,
+  "python": "3.11.4",
+  "platform": "Darwin arm64",
+  "gleitzeit": {
+   "version": "0.5.6",
+   "commit": "676d037af233ebb33c3c605bfff9dfa3a0adcbb5",
+   "dirty": false,
+   "source_digest": "sha256:4adc8dfebf51527ccd24ddb663560f163cae43c8bde2d402e30c64044b1b6be7"
+  }
+ },
+ "module": "2d",
+ "phase": "pilot2d",
+ "reps": 500,
+ "bootstrap": 2000,
+ "alpha": 0.05,
+ "fwer_limit": 0.0792403830344269,
+ "threshold": 0.9107596169655731,
+ "runtime_s": 262.3,
+ "rows": [
+  {
+   "setting": "D-global-r0.5-equal-S30",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.072,
+   "fwer_mcse": 0.011559930795640603,
+   "simultaneous_coverage": 0.928,
+   "coverage": [
+    0.976,
+    0.958,
+    0.986
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-global-r0.5-equal-S30",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.174,
+   "fwer_mcse": 0.016954291492126704,
+   "simultaneous_coverage": 0.826,
+   "coverage": [
+    0.944,
+    0.914,
+    0.93
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.1-equal-S30",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": 0.1,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.102,
+   "fwer_mcse": 0.013534843922262273,
+   "simultaneous_coverage": 0.898,
+   "coverage": [
+    0.954,
+    0.978,
+    0.964
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.1-equal-S30",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": 0.1,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.22,
+   "fwer_mcse": 0.018525657883055057,
+   "simultaneous_coverage": 0.78,
+   "coverage": [
+    0.914,
+    0.938,
+    0.912
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r-0.4-equal-S30",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": -0.4,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.08,
+   "fwer_mcse": 0.01213260071048248,
+   "simultaneous_coverage": 0.92,
+   "coverage": [
+    0.976,
+    0.97,
+    0.97
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-global-r-0.4-equal-S30",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": -0.4,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.184,
+   "fwer_mcse": 0.017328819925199752,
+   "simultaneous_coverage": 0.816,
+   "coverage": [
+    0.932,
+    0.928,
+    0.934
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.5-equal-S30-missing",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.064,
+   "fwer_mcse": 0.010945684080951725,
+   "simultaneous_coverage": 0.936,
+   "coverage": [
+    0.986,
+    0.972,
+    0.974
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-global-r0.5-equal-S30-missing",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.128,
+   "fwer_mcse": 0.014940950438308804,
+   "simultaneous_coverage": 0.872,
+   "coverage": [
+    0.948,
+    0.94,
+    0.952
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r0.5-equal-S30",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.042,
+   "fwer_mcse": 0.008970618707759236,
+   "simultaneous_coverage": 0.932,
+   "coverage": [
+    0.98,
+    0.976,
+    0.968
+   ],
+   "power": 0.388,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-partial-r0.5-equal-S30",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.13,
+   "fwer_mcse": 0.015039946808416579,
+   "simultaneous_coverage": 0.828,
+   "coverage": [
+    0.932,
+    0.926,
+    0.934
+   ],
+   "power": 0.56,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r0.1-equal-S30",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": 0.1,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.054,
+   "fwer_mcse": 0.010107818755794942,
+   "simultaneous_coverage": 0.93,
+   "coverage": [
+    0.974,
+    0.968,
+    0.982
+   ],
+   "power": 0.412,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-partial-r0.1-equal-S30",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": 0.1,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.116,
+   "fwer_mcse": 0.014320893826853127,
+   "simultaneous_coverage": 0.842,
+   "coverage": [
+    0.94,
+    0.936,
+    0.95
+   ],
+   "power": 0.576,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r-0.4-equal-S30",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": -0.4,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.062,
+   "fwer_mcse": 0.010784804124322332,
+   "simultaneous_coverage": 0.918,
+   "coverage": [
+    0.974,
+    0.962,
+    0.978
+   ],
+   "power": 0.42,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-partial-r-0.4-equal-S30",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": -0.4,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.134,
+   "fwer_mcse": 0.015234434679370286,
+   "simultaneous_coverage": 0.82,
+   "coverage": [
+    0.944,
+    0.914,
+    0.934
+   ],
+   "power": 0.596,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r0.5-equal-S30-missing",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.05,
+   "fwer_mcse": 0.009746794344808964,
+   "simultaneous_coverage": 0.922,
+   "coverage": [
+    0.978,
+    0.966,
+    0.96
+   ],
+   "power": 0.418,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-partial-r0.5-equal-S30-missing",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 30,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.122,
+   "fwer_mcse": 0.014636666287102402,
+   "simultaneous_coverage": 0.844,
+   "coverage": [
+    0.926,
+    0.936,
+    0.938
+   ],
+   "power": 0.566,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.5-unequal-S30",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.098,
+   "fwer_mcse": 0.013296315279053818,
+   "simultaneous_coverage": 0.902,
+   "coverage": [
+    0.966,
+    0.97,
+    0.952
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.5-unequal-S30",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.22,
+   "fwer_mcse": 0.018525657883055057,
+   "simultaneous_coverage": 0.78,
+   "coverage": [
+    0.908,
+    0.93,
+    0.9
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.1-unequal-S30",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": 0.1,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.098,
+   "fwer_mcse": 0.013296315279053818,
+   "simultaneous_coverage": 0.902,
+   "coverage": [
+    0.968,
+    0.96,
+    0.97
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.1-unequal-S30",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": 0.1,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.176,
+   "fwer_mcse": 0.01703079563614102,
+   "simultaneous_coverage": 0.824,
+   "coverage": [
+    0.944,
+    0.932,
+    0.932
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r-0.4-unequal-S30",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": -0.4,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.092,
+   "fwer_mcse": 0.012925633446759968,
+   "simultaneous_coverage": 0.908,
+   "coverage": [
+    0.966,
+    0.966,
+    0.964
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r-0.4-unequal-S30",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": -0.4,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.196,
+   "fwer_mcse": 0.01775297158224504,
+   "simultaneous_coverage": 0.804,
+   "coverage": [
+    0.918,
+    0.924,
+    0.93
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.5-unequal-S30-missing",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.098,
+   "fwer_mcse": 0.013296315279053818,
+   "simultaneous_coverage": 0.902,
+   "coverage": [
+    0.962,
+    0.96,
+    0.974
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.5-unequal-S30-missing",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.184,
+   "fwer_mcse": 0.017328819925199752,
+   "simultaneous_coverage": 0.816,
+   "coverage": [
+    0.934,
+    0.924,
+    0.936
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r0.5-unequal-S30",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.054,
+   "fwer_mcse": 0.010107818755794942,
+   "simultaneous_coverage": 0.928,
+   "coverage": [
+    0.972,
+    0.968,
+    0.978
+   ],
+   "power": 0.314,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-partial-r0.5-unequal-S30",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.128,
+   "fwer_mcse": 0.014940950438308804,
+   "simultaneous_coverage": 0.832,
+   "coverage": [
+    0.936,
+    0.926,
+    0.944
+   ],
+   "power": 0.438,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r0.1-unequal-S30",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": 0.1,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.058,
+   "fwer_mcse": 0.010453324829928513,
+   "simultaneous_coverage": 0.918,
+   "coverage": [
+    0.97,
+    0.968,
+    0.972
+   ],
+   "power": 0.326,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-partial-r0.1-unequal-S30",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": 0.1,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.138,
+   "fwer_mcse": 0.01542439626046997,
+   "simultaneous_coverage": 0.794,
+   "coverage": [
+    0.922,
+    0.93,
+    0.922
+   ],
+   "power": 0.44,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r-0.4-unequal-S30",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": -0.4,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.088,
+   "fwer_mcse": 0.012669333052690659,
+   "simultaneous_coverage": 0.894,
+   "coverage": [
+    0.96,
+    0.948,
+    0.976
+   ],
+   "power": 0.28,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r-0.4-unequal-S30",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": -0.4,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.16,
+   "fwer_mcse": 0.016395121225535356,
+   "simultaneous_coverage": 0.806,
+   "coverage": [
+    0.906,
+    0.924,
+    0.934
+   ],
+   "power": 0.434,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r0.5-unequal-S30-missing",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.074,
+   "fwer_mcse": 0.011706750189527408,
+   "simultaneous_coverage": 0.904,
+   "coverage": [
+    0.95,
+    0.97,
+    0.966
+   ],
+   "power": 0.314,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r0.5-unequal-S30-missing",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 30,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.144,
+   "fwer_mcse": 0.01570121014444428,
+   "simultaneous_coverage": 0.816,
+   "coverage": [
+    0.912,
+    0.92,
+    0.928
+   ],
+   "power": 0.426,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.5-equal-S100",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.056,
+   "fwer_mcse": 0.010282412168358162,
+   "simultaneous_coverage": 0.944,
+   "coverage": [
+    0.982,
+    0.976,
+    0.98
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-global-r0.5-equal-S100",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.132,
+   "fwer_mcse": 0.01513776733867977,
+   "simultaneous_coverage": 0.868,
+   "coverage": [
+    0.944,
+    0.956,
+    0.942
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.1-equal-S100",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": 0.1,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.066,
+   "fwer_mcse": 0.011103512957618413,
+   "simultaneous_coverage": 0.934,
+   "coverage": [
+    0.978,
+    0.976,
+    0.976
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-global-r0.1-equal-S100",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": 0.1,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.188,
+   "fwer_mcse": 0.01747317944737019,
+   "simultaneous_coverage": 0.812,
+   "coverage": [
+    0.932,
+    0.928,
+    0.93
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r-0.4-equal-S100",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": -0.4,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.048,
+   "fwer_mcse": 0.009559916317625379,
+   "simultaneous_coverage": 0.952,
+   "coverage": [
+    0.982,
+    0.98,
+    0.988
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-global-r-0.4-equal-S100",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": -0.4,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.146,
+   "fwer_mcse": 0.015791390059142988,
+   "simultaneous_coverage": 0.854,
+   "coverage": [
+    0.952,
+    0.934,
+    0.952
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.5-equal-S100-missing",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.072,
+   "fwer_mcse": 0.011559930795640603,
+   "simultaneous_coverage": 0.928,
+   "coverage": [
+    0.968,
+    0.98,
+    0.97
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-global-r0.5-equal-S100-missing",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.148,
+   "fwer_mcse": 0.015880554146502572,
+   "simultaneous_coverage": 0.852,
+   "coverage": [
+    0.938,
+    0.94,
+    0.934
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r0.5-equal-S100",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.028,
+   "fwer_mcse": 0.007377804551490911,
+   "simultaneous_coverage": 0.952,
+   "coverage": [
+    0.986,
+    0.986,
+    0.976
+   ],
+   "power": 0.938,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-partial-r0.5-equal-S100",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.092,
+   "fwer_mcse": 0.012925633446759968,
+   "simultaneous_coverage": 0.87,
+   "coverage": [
+    0.958,
+    0.942,
+    0.934
+   ],
+   "power": 0.982,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r0.1-equal-S100",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": 0.1,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.038,
+   "fwer_mcse": 0.00855055553750749,
+   "simultaneous_coverage": 0.944,
+   "coverage": [
+    0.98,
+    0.982,
+    0.98
+   ],
+   "power": 0.928,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-partial-r0.1-equal-S100",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": 0.1,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.098,
+   "fwer_mcse": 0.013296315279053818,
+   "simultaneous_coverage": 0.852,
+   "coverage": [
+    0.952,
+    0.95,
+    0.94
+   ],
+   "power": 0.96,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r-0.4-equal-S100",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": -0.4,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.032,
+   "fwer_mcse": 0.007870959280799261,
+   "simultaneous_coverage": 0.946,
+   "coverage": [
+    0.984,
+    0.982,
+    0.976
+   ],
+   "power": 0.94,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-partial-r-0.4-equal-S100",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": -0.4,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.104,
+   "fwer_mcse": 0.013651666564928987,
+   "simultaneous_coverage": 0.86,
+   "coverage": [
+    0.948,
+    0.944,
+    0.95
+   ],
+   "power": 0.98,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r0.5-equal-S100-missing",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.046,
+   "fwer_mcse": 0.00936845771725528,
+   "simultaneous_coverage": 0.944,
+   "coverage": [
+    0.976,
+    0.978,
+    0.982
+   ],
+   "power": 0.904,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-partial-r0.5-equal-S100-missing",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "equal",
+   "seeds": 100,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.132,
+   "fwer_mcse": 0.01513776733867977,
+   "simultaneous_coverage": 0.836,
+   "coverage": [
+    0.936,
+    0.924,
+    0.946
+   ],
+   "power": 0.958,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.5-unequal-S100",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.044,
+   "fwer_mcse": 0.009172131704244111,
+   "simultaneous_coverage": 0.956,
+   "coverage": [
+    0.982,
+    0.976,
+    0.988
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-global-r0.5-unequal-S100",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.132,
+   "fwer_mcse": 0.01513776733867977,
+   "simultaneous_coverage": 0.868,
+   "coverage": [
+    0.944,
+    0.94,
+    0.95
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.1-unequal-S100",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": 0.1,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.058,
+   "fwer_mcse": 0.010453324829928513,
+   "simultaneous_coverage": 0.942,
+   "coverage": [
+    0.97,
+    0.988,
+    0.984
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-global-r0.1-unequal-S100",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": 0.1,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.18,
+   "fwer_mcse": 0.017181385275931625,
+   "simultaneous_coverage": 0.82,
+   "coverage": [
+    0.94,
+    0.936,
+    0.932
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r-0.4-unequal-S100",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": -0.4,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.056,
+   "fwer_mcse": 0.010282412168358162,
+   "simultaneous_coverage": 0.944,
+   "coverage": [
+    0.976,
+    0.976,
+    0.986
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-global-r-0.4-unequal-S100",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": -0.4,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.144,
+   "fwer_mcse": 0.01570121014444428,
+   "simultaneous_coverage": 0.856,
+   "coverage": [
+    0.954,
+    0.942,
+    0.944
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-global-r0.5-unequal-S100-missing",
+   "method": "bonferroni",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.06,
+   "fwer_mcse": 0.010620734437881401,
+   "simultaneous_coverage": 0.94,
+   "coverage": [
+    0.988,
+    0.974,
+    0.972
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-global-r0.5-unequal-S100-missing",
+   "method": "unadjusted",
+   "pattern": "global",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.162,
+   "fwer_mcse": 0.016477621187537962,
+   "simultaneous_coverage": 0.838,
+   "coverage": [
+    0.956,
+    0.924,
+    0.934
+   ],
+   "power": null,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r0.5-unequal-S100",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.036,
+   "fwer_mcse": 0.008331146379700696,
+   "simultaneous_coverage": 0.956,
+   "coverage": [
+    0.984,
+    0.98,
+    0.99
+   ],
+   "power": 0.784,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-partial-r0.5-unequal-S100",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.108,
+   "fwer_mcse": 0.013880633991284405,
+   "simultaneous_coverage": 0.866,
+   "coverage": [
+    0.948,
+    0.938,
+    0.962
+   ],
+   "power": 0.872,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r0.1-unequal-S100",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": 0.1,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.046,
+   "fwer_mcse": 0.00936845771725528,
+   "simultaneous_coverage": 0.934,
+   "coverage": [
+    0.978,
+    0.976,
+    0.978
+   ],
+   "power": 0.788,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-partial-r0.1-unequal-S100",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": 0.1,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.12,
+   "fwer_mcse": 0.014532721699667961,
+   "simultaneous_coverage": 0.834,
+   "coverage": [
+    0.934,
+    0.944,
+    0.946
+   ],
+   "power": 0.878,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r-0.4-unequal-S100",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": -0.4,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.042,
+   "fwer_mcse": 0.008970618707759236,
+   "simultaneous_coverage": 0.94,
+   "coverage": [
+    0.986,
+    0.972,
+    0.978
+   ],
+   "power": 0.762,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-partial-r-0.4-unequal-S100",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": -0.4,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": false,
+   "reps": 500,
+   "fwer": 0.116,
+   "fwer_mcse": 0.014320893826853127,
+   "simultaneous_coverage": 0.85,
+   "coverage": [
+    0.942,
+    0.928,
+    0.952
+   ],
+   "power": 0.898,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  },
+  {
+   "setting": "D-partial-r0.5-unequal-S100-missing",
+   "method": "bonferroni",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.042,
+   "fwer_mcse": 0.008970618707759236,
+   "simultaneous_coverage": 0.948,
+   "coverage": [
+    0.976,
+    0.98,
+    0.986
+   ],
+   "power": 0.734,
+   "failures": 0,
+   "fwer_ok": true,
+   "simultaneous_adequate": true
+  },
+  {
+   "setting": "D-partial-r0.5-unequal-S100-missing",
+   "method": "unadjusted",
+   "pattern": "partial",
+   "r": 0.5,
+   "clusters": "unequal",
+   "seeds": 100,
+   "missing": true,
+   "reps": 500,
+   "fwer": 0.114,
+   "fwer_mcse": 0.014212951839783319,
+   "simultaneous_coverage": 0.85,
+   "coverage": [
+    0.94,
+    0.938,
+    0.95
+   ],
+   "power": 0.866,
+   "failures": 0,
+   "fwer_ok": false,
+   "simultaneous_adequate": false
+  }
+ ],
+ "decision": {
+  "bonferroni_above_limit": [
+   [
+    "D-global-r0.1-equal-S30",
+    0.102
+   ],
+   [
+    "D-global-r-0.4-equal-S30",
+    0.08
+   ],
+   [
+    "D-global-r0.5-unequal-S30",
+    0.098
+   ],
+   [
+    "D-global-r0.1-unequal-S30",
+    0.098
+   ],
+   [
+    "D-global-r-0.4-unequal-S30",
+    0.092
+   ],
+   [
+    "D-global-r0.5-unequal-S30-missing",
+    0.098
+   ],
+   [
+    "D-partial-r-0.4-unequal-S30",
+    0.088
+   ]
+  ],
+  "negative_control_detected": true,
+  "simultaneous_coverage_below_threshold": [
+   [
+    "D-global-r0.1-equal-S30",
+    0.898
+   ],
+   [
+    "D-global-r0.5-unequal-S30",
+    0.902
+   ],
+   [
+    "D-global-r0.1-unequal-S30",
+    0.902
+   ],
+   [
+    "D-global-r-0.4-unequal-S30",
+    0.908
+   ],
+   [
+    "D-global-r0.5-unequal-S30-missing",
+    0.902
+   ],
+   [
+    "D-partial-r-0.4-unequal-S30",
+    0.894
+   ],
+   [
+    "D-partial-r0.5-unequal-S30-missing",
+    0.904
+   ]
+  ],
+  "verdict": "Bonferroni above the limit in 7 settings - a remedy to propose"
+ }
+}

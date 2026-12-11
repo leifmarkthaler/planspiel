@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.2.2 - 2026-12-11
+
+Statistics validation - ADEMP 2, modules A-D (informative missingness; continuous and count outcomes;
+studentized and wild cluster bootstrap; multiplicity):
+
+- The protocol ([docs/validation/ademp2.md](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/ademp2.md))
+  committed before any code or run, with three amendments recorded before the final run; the benchmark
+  (`python -m planspiel.validation --ademp2a`): seven missingness mechanisms, complete case against
+  worst/best-case bounds, decisions fixed in advance; `stats.bounds_from_values` shared by production and
+  the benchmark.
+- Modules B, C and D (`--ademp2b`, `--ademp2c`, `--ademp2d`), each protocol committed before its code:
+  continuous outcomes in four shapes and counts (Poisson, overdispersed, zero-inflated, rare); the
+  studentized cluster bootstrap and the wild cluster bootstrap (Rademacher, Webb) as validation-only
+  intervals; three contrasts against a reference under Bonferroni. ADEMP 1's analysis is shared (its
+  results unchanged).
+- Final results of all four modules archived in `docs/validation/`, with their prespecified decisions.
+  No production default or warning changed; the changes the results suggest are listed as proposals
+  in `docs/validation/README.md`.
+
+Reports:
+
+- **Educational report mode (opt-in)**: `--educational` on `planspiel.experiment` and
+  `planspiel.validation`, and `python -m planspiel.report <result.json> [--educational]`, which renders a
+  saved result again without running anything. Adds "How to interpret this report" - fixed, reviewed
+  explanations chosen by what the result contains, each linked to the documentation, and for ADEMP 2
+  module A a worked example taken from the result. Presentation only: numbers, warnings and decisions are
+  identical in both modes.
+- Every report (both modes) ends with the calculation's provenance and methodology references, linked at
+  the revision the result was calculated with; a document or section that did not exist then is named,
+  not linked as if it applied; a later renderer is stated. A saved ADEMP 2 result shows decision 4 in the
+  version it was decided under.
+
+README: a new opening - reproducible world simulation and counterfactual experiments.
+
+Dataset export, after a review of 0.2.1:
+
+- **`--truth changes` now records deletions**: a variable (or subject) that disappears from the hidden
+  state gets a row of value_type `deleted`. 0.2.1 omitted them, so a change-only export could be
+  rebuilt with values that no longer existed (no packaged scenario drops a variable - re-export
+  change-only datasets of your own scenarios that do). Tested: every full snapshot is rebuilt exactly.
+- Every source run's history is verified by Gleitzeit against its seal before export (fails closed;
+  recorded in the manifest).
+- Atomic publication: tables, digests and manifest are written to a staging folder and moved into
+  place only when complete.
+- A requested partition that receives no seed is reported (manifest and run result: `warnings`).
+- A scenario can declare `SOURCE_MODULES` (helper modules it imports) - part of its source identity.
+- README: the final ADEMP report linked, with its validated scope (binary outcomes) and what it
+  does not cover.
+
 ## 0.2.1 - 2026-12-11
 
 Dataset export corrected and hardened after a review of 0.2.0. **0.2.0's manifest could call

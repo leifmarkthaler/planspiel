@@ -146,3 +146,142 @@ Findings (each with 5,000 repetitions; coverage MCSE about 0.003):
 Consequences for experiments: plan at least 30 seeds, 100 for rare outcomes or unequal world sizes;
 treat 30-seed intervals for rare mixed effects as optimistic. General statistical validity is not
 claimed - only for the paired, clustered, binary designs these mechanisms cover.
+
+## ADEMP 2, module A - informative missingness - final run, commit 274137f
+
+Protocol: [ademp2.md](ademp2.md#module-a---informative-missingness) with amendments 1-3, all recorded
+before this run. 104 settings x 2 estimands, 5,000 repetitions, 2,000 resamples, namespace `final2a`,
+5,317 s on 6 cores. Results: [report](ademp2a-final-274137f.md), [raw](ademp2a-final-274137f.json).
+Pilot: [as generated](ademp2a-pilot-7033050.md) (original decision 4) and
+[re-analysed under amendment 3](ademp2a-pilot-reanalysis-274137f.md) - method development, not findings.
+
+Decisions (fixed in advance):
+
+1. **Bounds contained the realized full-data sample estimand in every repetition where they were
+   available** (sample containment 1.000 in all 103 settings with bounds) - the logical requirement
+   holds. Population containment is not guaranteed and is not: down to 0.644 where the bounds are narrow
+   (10 % differential whole-world loss, 30 seeds).
+2. Bounds availability: with whole-world loss under both agents they are unavailable - 0 % at 100 seeds
+   and 30 % world loss, 5-6 % at 30 seeds (12 settings below 50 %; listed in the report).
+3. **Bias** (> 4 MCSE and > 0.01) under MAR (an effect differing by the observed group: +0.021 at
+   q = 0.3), MNAR (+0.050 at q = 0.3 with a true -0.125), differential MNAR (-0.035 under the null) and
+   informative differential world loss (-0.010) - none under MCAR (|bias| <= 0.008).
+4. **False superiority** above the limit and above its own control (paired by repetition, amendment 3):
+   differential MNAR names a false winner in **80.6 %** of experiments at 100 seeds (q = 0.3; 35.8 % at
+   30 seeds; 12.7 % at q = 0.1), informative world loss 14.3 %. Also named: MCAR, MAR and whole-world
+   MCAR - all only in the setting with unequal worlds, the seed-weighted estimand and 30 seeds, where
+   the control without missing data is already at 8.6 % (ADEMP 1's known weakness); missingness adds
+   1.4-2.2 points there by thinning the small worlds, without bias. Controls above the limit (the
+   baseline): seed-weighted at 30 seeds (6.8 %, 8.6 %) and unequal at 100 (6.1 %).
+
+What follows (a proposal - not applied, for review): the reports' operating-condition warnings name
+outcome-dependent missingness (MAR on an effect modifier, MNAR, differential and informative world
+loss) as outside the validated conditions whenever values are missing or worlds lost, show the bounds
+first in that case, and keep the seed-weighted warning at 30 seeds with unequal worlds - stronger when
+values are missing. More seeds do not help: under differential MNAR coverage falls from 0.642 at 30
+seeds to 0.194 at 100.
+
+## ADEMP 2, module B - continuous and count outcomes - final run, commit 5968213
+
+Protocol: [ademp2.md](ademp2.md#module-b---continuous-and-count-outcomes), no amendments (pilot
+reviewed before this run). 165 settings x 3 methods (percentile, BCa, cluster t) + the negative
+control, 5,000 repetitions, 2,000 resamples, namespace `final2b`, 4,510 s on 7 cores. Results:
+[report](ademp2b-final-5968213.md), [raw](ademp2b-final-5968213.json). Pilot:
+[report](ademp2b-pilot-55f9dda.md) - method development, not a finding.
+
+Decisions (fixed in advance):
+
+1. **Validated conditions:** the percentile interval is adequate in every setting from **S = 100**, for
+   continuous outcomes, counts and rare counts alike (lowest coverage 0.932 against the threshold
+   0.931 - at the edge). At S = 30 it is adequate in 24 of 54 settings, at S = 10 in none.
+2. **Where the percentile interval falls short** (84 settings, listed in the report): every setting at
+   S = 10 (0.866-0.911), and at S = 30 mostly unequal world sizes with the patient-weighted estimand and
+   the overdispersed and zero-inflated counts (0.911-0.931). Shape matters less than cluster count:
+   skewed and heavy-tailed differences behave like normal ones.
+3. **Replacement rule (ADEMP 1's, per outcome kind): the cluster t-interval qualifies** for continuous
+   outcomes (adequate in 12 of the 12 settings at S >= 30 where the percentile is not, nowhere more than
+   1 point worse) and for counts (18 of 18). It is adequate in all 54 settings at S = 30 and in 39 of 54
+   at S = 10 (short only with unequal worlds, 0.896-0.930). BCa does not qualify (0 of 12, 0 of 18; for
+   counts up to 1 point worse in 19 settings).
+4. **Negative control detected at every S:** the patient-level bootstrap covers 0.516-0.531.
+5. **Type I error** outside 0.05 +- 0.019 in 101 setting-method pairs: 63 at S = 10 (all three
+   methods), 35 at S = 30 (percentile 14, BCa 21, t none), 3 at S = 100 (BCa only, overdispersed and
+   rare counts, up to 8.7 %). Largest |bias| 0.009 - the estimators are unbiased; the problem is
+   interval width at few seeds.
+
+What follows (a proposal - not applied, for review): (a) the reports' operating-condition warnings
+extend the validated conditions to continuous and count outcomes at S >= 100 and name S < 100 with
+unequal worlds or overdispersed counts as outside them; (b) the cluster t-interval becomes a candidate
+default **for continuous and count outcomes only** - not for binary ones, where ADEMP 1 found it more
+than 1 point worse in four rare-event settings at S = 100. Choosing the interval by outcome kind is a
+design change of its own and needs your decision; until then the percentile stays the default.
+
+## ADEMP 2, module C - studentized and wild cluster bootstrap - final run, commit 5968213
+
+Protocol: [ademp2.md](ademp2.md#module-c---studentized-and-wild-cluster-bootstrap), no amendments
+(pilot reviewed before this run). 64 settings (binary, continuous, counts; S = 10 and 30) x 4 methods,
+5,000 repetitions, namespace `final2c`, 5,311 s of computing on 7 cores (the run took longer in wall
+time because the machine slept for part of it - the results are unaffected). Results:
+[report](ademp2c-final-5968213.md), [raw](ademp2c-final-5968213.json). Pilot:
+[report](ademp2c-pilot-55f9dda.md) - method development, not a finding.
+
+Decisions (fixed in advance):
+
+1. **Replacement rule (ADEMP 1's) per outcome kind:**
+   - **binary - no alternative qualifies; the percentile interval stays.** All three fix 2 of the 3
+     settings where the percentile falls short, but fail in rare events: the studentized interval cannot
+     be computed in 82-85 % of repetitions at S = 30 (the resampled standard error is 0 - unconditional
+     coverage 0.14-0.16), the wild bootstraps cover 0.61-0.84 there.
+   - **continuous - studentized, wild Rademacher and wild Webb would all qualify** (8 of 8 settings -
+     skewed and heavy-tailed differences with unequal worlds - nowhere more than 1 point worse).
+   - **counts - both wild bootstraps would qualify** (5 of 5: overdispersed and rare counts); the
+     studentized does not (2 of 5).
+2. **At S = 10, Webb is named over Rademacher** (13 against 18 settings below the threshold). For
+   continuous outcomes both wild bootstraps are adequate in all 12 settings even at S = 10, where the
+   percentile is adequate in none.
+3. **Failures above 1 %:** the studentized interval in every binary setting at S = 10 and in rare
+   binary events at S = 30; the wild bootstraps in rare binary events and, at S = 10, with unequal
+   worlds (also continuous and count settings, 1.1-5.6 %). Those settings count as inadequate for that
+   method.
+
+What follows (a proposal - not applied, for review): together with module B, the evidence points to an
+interval chosen **by outcome kind** - the percentile for binary outcomes; for continuous and count
+outcomes the cluster t (module B) or a wild bootstrap with Webb weights (this module, the stronger at
+10 seeds). Which of the two, and whether the reports should choose by outcome kind at all, is a design
+decision for you; nothing changes until then.
+
+## ADEMP 2, module D - multiplicity - final run, commit 5968213
+
+Protocol: [ademp2.md](ademp2.md#module-d---multiplicity), no amendments (pilot reviewed before this
+run). Three agents against one reference, correlated contrasts (r = 0.5, 0.1, -0.4), global and partial
+nulls, equal and unequal worlds, with and without 10 % MCAR; 32 settings x 2 methods (Bonferroni, and
+unadjusted as the negative control), 5,000 repetitions, namespace `final2d`, 1,994 s on 7 cores.
+Results: [report](ademp2d-final-5968213.md), [raw](ademp2d-final-5968213.json). Pilot:
+[report](ademp2d-pilot-55f9dda.md) - method development, not a finding.
+
+Provenance: the run records `dirty: true` (diff hash `sha256:b32557b1...`). The uncommitted change was
+documentation only - module B's results section in this README, written while C and D were queued. The
+calculation source is the committed 5968213: the run's package source digest
+(`sha256:c9f5b92b...`) is identical to modules B and C, which ran on a clean tree, and the recorded
+diff hash is reproduced exactly by checking out 5968213 and adding only that README section (the text
+of this file up to "## ADEMP 2, module C", without a final newline).
+
+Decisions (fixed in advance):
+
+1. **Bonferroni is above the family-wise limit (5.925 %) in 13 settings** - so by the rule a remedy is
+   proposed. 12 of them are at **S = 30**: global null 7.0-9.5 % (unequal worlds the worst), partial
+   null with unequal worlds 6.3-6.5 %. At **S = 100** only one: global null, r = 0.1, unequal worlds,
+   6.2 %; the other 15 settings at S = 100 are at 3.4-5.7 %. Correlation and missing values change
+   little; the cause is the number of seeds - the percentile interval's tails at the 1/6-percent level
+   Bonferroni uses (alpha / 3 per contrast) are too short at 30 seeds, as module B found for single
+   intervals at 95 %.
+2. **Negative control detected:** unadjusted testing exceeds the limit everywhere (10.0-20.3 %).
+3. Simultaneous coverage below the adequacy threshold in 13 settings, all at S = 30 (0.905-0.930; the
+   12 above plus the partial null with r = 0.1 and equal worlds); adequate in every setting at S = 100.
+4. Holm stays deferred.
+
+What follows (a proposal - not applied, for review): the reports' operating-condition warning for a
+primary family names S < 100 as outside the validated conditions (family-wise error up to about 9.5 %
+at 30 seeds), with unequal world sizes the strongest case. A remedy in the method itself - a
+studentized or t-based interval for the family, or a max-statistic bootstrap over the contrasts
+instead of Bonferroni - would need its own protocol before it is used.

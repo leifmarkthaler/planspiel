@@ -16,3 +16,6 @@ TODO.md
 
 # external audits and their working notes - private
 audit/
+
+# the decision log - private (what was decided, why, by whom)
+decisions/

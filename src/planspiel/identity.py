@@ -149,6 +149,9 @@ def scenario_identity(engine) -> Dict:
         mods.append(importlib.import_module(engine.__name__ + "_policies"))
     except ImportError:
         pass
+    # helper modules the scenario imports - declared by it (SOURCE_MODULES = ["mylab.helpers", ...])
+    declared = list(getattr(engine, "SOURCE_MODULES", []) or [])
+    mods += [importlib.import_module(name) for name in declared]
     if not getattr(engine, "__file__", None):
         return {"module": engine.__name__, "packaged": False, "source_digest": None,
                 "note": "no source file (built in memory) - cannot be identified"}
@@ -161,7 +164,10 @@ def scenario_identity(engine) -> Dict:
         else:
             with open(f, "rb") as fh:
                 h.update(name.encode() + b"\0" + fh.read())
-    return {"module": engine.__name__, "packaged": False, "source_digest": "sha256:" + h.hexdigest()}
+    return {"module": engine.__name__, "packaged": False, "source_digest": "sha256:" + h.hexdigest(),
+            "modules": [m.__name__ for m in mods],
+            "note": "covers the scenario, its _policies module and its SOURCE_MODULES - other imports and files "
+                    "it reads are not identified"}
 
 
 def same_environment(a: Dict, b: Dict) -> bool:

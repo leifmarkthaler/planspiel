@@ -309,20 +309,11 @@ def pairs(rows: List[Dict], engine, agent: str, reference: str, metric: str) -> 
     return {k: (a[k], b[k]) for k in sorted(set(a) & set(b), key=str)}
 
 
-def bounds(rows: List[Dict], engine, agent: str, reference: str, metric: str) -> Dict:
-    """For a flag (0/1): the patient-weighted difference if every missing value
-    were the worst, or the best, possible - over every patient seen in a
-    complete world of either agent (a patient whose world was lost under one
-    agent has the other agent's value; a missing value under one agent is 0 or
-    1). Worlds lost under both agents have an unknown number of patients: they
-    are counted, not bounded. The bounds concern every patient seen; the
-    complete-case estimate concerns the patients observed under both - a
-    different population, so it need not lie within them. They show how much
-    the missing could move the comparison, not a correction."""
-    a, b = _by_patient(rows, engine, agent, metric), _by_patient(rows, engine, reference, metric)
-    bad = sorted({v for v in list(a.values()) + list(b.values()) if v is not None and v not in (0.0, 1.0)})
-    if bad:
-        raise ValueError(f"{metric}: bounds need 0/1 values, got {bad[:5]}")
+def bounds_from_values(a: Dict, b: Dict) -> Dict:
+    """The worst/best-case patient-weighted difference (a - b) over every key
+    of a or b, a missing value (None, or a key absent on one side) set to the
+    worst and the best 0/1. The keys are the subjects known to exist; a
+    subject neither side knows of is not bounded (its existence is unknown)."""
     lo = hi = 0.0
     missing = 0
     keys = set(a) | set(b)
@@ -338,12 +329,30 @@ def bounds(rows: List[Dict], engine, agent: str, reference: str, metric: str) ->
             lo, hi = lo - y, hi + 1 - y
         else:
             lo, hi = lo - 1, hi + 1
+    return {"lower": lo / len(keys) if keys else None, "upper": hi / len(keys) if keys else None,
+            "subjects": len(keys), "missing_values": missing}
+
+
+def bounds(rows: List[Dict], engine, agent: str, reference: str, metric: str) -> Dict:
+    """For a flag (0/1): the patient-weighted difference if every missing value
+    were the worst, or the best, possible - over every patient seen in a
+    complete world of either agent (a patient whose world was lost under one
+    agent has the other agent's value; a missing value under one agent is 0 or
+    1). Worlds lost under both agents have an unknown number of patients: they
+    are counted, not bounded. The bounds concern every patient seen; the
+    complete-case estimate concerns the patients observed under both - a
+    different population, so it need not lie within them. They show how much
+    the missing could move the comparison, not a correction. They contain the
+    full-data difference of the patients seen (validated: docs/validation/ademp2.md)."""
+    a, b = _by_patient(rows, engine, agent, metric), _by_patient(rows, engine, reference, metric)
+    bad = sorted({v for v in list(a.values()) + list(b.values()) if v is not None and v not in (0.0, 1.0)})
+    if bad:
+        raise ValueError(f"{metric}: bounds need 0/1 values, got {bad[:5]}")
     den = denominators(rows, engine, agent, reference)
     complete = {w for name in (agent, reference) for w in _complete_worlds(rows, name)}
     attempted = {_world_key(r) for r in rows if r["method"] == "original" and r["agent"] in (agent, reference)}
-    return {"lower": lo / len(keys) if keys else None, "upper": hi / len(keys) if keys else None,
-            "subjects": len(keys), "missing_values": missing,
-            "worlds_unknown_size": len(attempted - complete), "lost_worlds": den["lost_worlds"]}
+    return {**bounds_from_values(a, b), "worlds_unknown_size": len(attempted - complete),
+            "lost_worlds": den["lost_worlds"]}
 
 
 def _complete_worlds(rows: List[Dict], name: str) -> set:

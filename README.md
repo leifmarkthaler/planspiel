@@ -2,11 +2,21 @@
 
 # Planspiel
 
+**Reproducible World Simulation and Counterfactual Experiments**
 
-Reproducible stochastic discrete-event simulation for the evaluation of
-clinical AI agents. Runs on [Gleitzeit](https://github.com/leifmarkthaler/gleitzeit). 
-Work in progress, synthetic data only; the clinical model
-is a placeholder - nothing it produces is clinical evidence.
+A Python framework for defining, simulating and evaluating dynamic worlds, interventions and decision-making strategies.
+
+The central principle is that simulation should make experimental assumptions explicit, interventions controllable, uncertainty measurable and results reproducible.
+
+Planspiel combines discrete-event simulation, counterfactual experimentation and statistical evaluation within a unified framework.
+
+Worlds are defined through entities, events, resources and stochastic processes. They can evolve independently or interact with deterministic policies and AI agents.
+
+Simulation states can be branched to evaluate alternative interventions while preserving controlled stochastic conditions.
+
+Planspiel provides paired statistical inference, synthetic dataset generation and access to underlying simulation ground truth.
+
+Execution, persistence, replay and provenance are handled by [Gleitzeit](https://github.com/leifmarkthaler/gleitzeit), while exported results and datasets can be viewed and analysed independently.
 
 - **Engine** (`planspiel.core`): a serialisable world state, keyed
   random streams, a virtual clock and event queue, a pure `step(state,
@@ -24,7 +34,17 @@ is a placeholder - nothing it produces is clinical evidence.
   in Gleitzeit, inspect.
 - **Validation** ([docs/validation](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/README.md)): a Monte
   Carlo benchmark of the paired statistics (bias, coverage, negative
-  controls - `python -m planspiel.validation`), the causal reference
+  controls - `python -m planspiel.validation`; the
+  [final ADEMP report](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/ademp-final-9454736.md):
+  48 settings, 5,000 repetitions - validated for paired, seed-clustered,
+  **binary** outcomes; the percentile interval adequate in every tested
+  setting at 100 seeds, in 11 of 16 at 30), its extension
+  [ADEMP 2](https://github.com/leifmarkthaler/planspiel/blob/main/docs/validation/README.md#ademp-2-module-a---informative-missingness---final-run-commit-274137f)
+  (informative missingness - bias and false winners under outcome-dependent
+  loss, which more seeds do not cure; **continuous and count** outcomes -
+  the percentile interval adequate everywhere from 100 seeds; alternative
+  intervals; three agents at once - Bonferroni needs 100 seeds; not
+  validated: time-to-event outcomes), the causal reference
   through Gleitzeit, and an independent SimPy implementation of it built
   from its written specification (`independent/`).
 - **Datasets** (`planspiel.dataset`): recorded worlds exported as verified
