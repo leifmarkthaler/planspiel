@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # The published package, tested as a user gets it - never the checkout's source.
 #
+# OPTIONAL, and the only part of Planspiel's checks that needs a package index: the regular
+# suite (python -m pytest) runs without any network access. With restricted internet, point
+# pip at a mirror (PIP_INDEX_URL, PIP_TRUSTED_HOST - pip reads them) and name the VERSION:
+# without one it is looked up on pypi.org. Nothing here is required for local development.
+#
 #   ci/installed-check.sh pinned|latest [VERSION] [--live]
 #
 #   pinned   PyPI's planspiel==VERSION with exactly the dependencies it was released and tested
@@ -25,8 +30,11 @@ for a in "$@"; do [ "$a" = "--live" ] && LIVE=1; done
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 PY="${PYTHON:-python3}"
 if [ -z "$VERSION" ]; then
-  VERSION="$("$PY" -c 'import json, urllib.request; print(json.load(urllib.request.urlopen("https://pypi.org/pypi/planspiel/json"))["info"]["version"])')"
+  VERSION="$("$PY" -c 'import json, urllib.request; print(json.load(urllib.request.urlopen("https://pypi.org/pypi/planspiel/json", timeout=15))["info"]["version"])' 2>/dev/null)" || {
+    echo "pypi.org not reachable - name the version: ci/installed-check.sh $MODE <version> (and a mirror via PIP_INDEX_URL)"; exit 2; }
 fi
+git -C "$REPO" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null || {
+  echo "no tag v$VERSION in this clone - fetch the tags (git fetch --tags) or name a version that has one"; exit 2; }
 WORK="${WORK:-$(mktemp -d)}"
 echo "== planspiel $VERSION ($MODE) in $WORK"
 
