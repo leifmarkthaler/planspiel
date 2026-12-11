@@ -15,6 +15,7 @@ then [Two ways to write a scenario](scenarios.md).
 
 | Page | What it covers |
 |---|---|
+| [API reference](api.md) | The scenario contract, the declarative model, every field of the experiment file and the analysis, interventions, checks, dataset export - signatures checked against the code |
 | [Command line](cli.md) | Every command and option: checks, experiments, datasets, validation, reports |
 | [Changelog](../CHANGELOG.md) | What changed, release by release |
 

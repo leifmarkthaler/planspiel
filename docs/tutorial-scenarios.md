@@ -830,6 +830,10 @@ guarantees.
   a world: ~110 MB for 4 or 12 large worlds); one task holds the whole export
   (Gleitzeit's limit: an hour) - larger exports would need several tasks
   (not built).
+- **Worlds without decisions** (`DECIDES = False`) run as one Gleitzeit task from start to end - no
+  checkpoints between: a long world is one long task, lost whole if its worker is interrupted, its
+  intermediate states not recorded by Gleitzeit (playback reproduces them). Measure representative
+  world sizes before relying on it.
 - **Branching and interventions** start within the original's first Gleitzeit
   run only. Interventions continue a scripted policy (not a model agent yet);
   their effects are reported descriptively - intervals for them need their own

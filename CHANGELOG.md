@@ -14,6 +14,12 @@
 - **Reproducing the validation** (`docs/validation/reproduce.md`): every validation result with its
   commit, command, expected outcome and cost, and how to check a checkout's source digest against a
   result. Two results rerun from their commits reproduced every archived value exactly.
+- **API reference** (`docs/api.md`): the scenario contract, the declarative model, every field of the
+  experiment file and the analysis, agent specs, interventions, checks and dataset export.
+  `tests/test_api_reference.py` checks every listed signature against the code and that every field
+  is documented. Also corrected: `docs/scenarios.md` still called action-level interventions "not
+  built" (they are, since 0.4.1); the tutorial's limits now name the one-task limit of worlds
+  without decisions.
 - **Fixed: reports of an installed release said "revision of the calculation unknown"** and linked the
   documentation on `main`. The engine identity now records Planspiel's version; without a checkout the
   methodology references link the release's tag, stated as such.
