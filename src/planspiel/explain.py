@@ -237,6 +237,14 @@ BLOCKS: Dict[str, tuple] = {
         "world sizes and rare counts make the resampled distribution a poorer guide with few seeds - the benchmark "
         "measures at which number of seeds coverage is adequate for each.",
         [(ADEMP2, "Module B - continuous and count outcomes")]),
+    "alternative_intervals": (
+        "Studentized and wild cluster bootstrap",
+        "Two alternatives to the percentile interval. The studentized (bootstrap-t) interval resamples seeds and "
+        "divides each resample's deviation by its own standard error, which corrects some skewness. The wild "
+        "cluster bootstrap keeps every seed and flips the sign (or scales) each seed's contribution at random under "
+        "the hypothesis being tested; the interval is every value that test does not reject. Both are investigated "
+        "here - the percentile interval stays the default unless a rule fixed in advance says otherwise.",
+        [(ADEMP2, "Module C - studentized and wild cluster bootstrap")]),
     "seeds_vs_bias": (
         "Why more seeds do not help against selection",
         "More seeds narrow the interval around the complete-case estimate but do not move the estimate towards the "

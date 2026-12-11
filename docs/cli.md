@@ -114,7 +114,9 @@ statistics. Exits 1 when a setting undercovers or a negative control is not dete
 | `--ademp` | the extended benchmark of [ademp.md](validation/ademp.md) instead |
 | `--ademp2a` | ADEMP 2 module A - informative missingness ([ademp2.md](validation/ademp2.md)) |
 | `--ademp2b` | ADEMP 2 module B - continuous and count outcomes ([ademp2.md](validation/ademp2.md)) |
-| `--phase pilot\|final` | ADEMP: the data namespace - pilot and final never share data (default `final`; module A uses `pilot2a` / `final2a`, module B `pilot2b` / `final2b`) |
+| `--ademp2c` | ADEMP 2 module C - studentized and wild cluster bootstrap ([ademp2.md](validation/ademp2.md)) |
+| `--ademp2d` | ADEMP 2 module D - multiplicity ([ademp2.md](validation/ademp2.md)) |
+| `--phase pilot\|final` | ADEMP: the data namespace - pilot and final never share data (default `final`; modules A-D use `pilot2a` / `final2a` to `pilot2d` / `final2d`) |
 | `--reps N` | repetitions (default 5,000) |
 | `--bootstrap N` | resamples per interval (default 2,000) |
 | `--alpha A` | 1 - the confidence level (default 0.05) |
@@ -131,7 +133,7 @@ The independent comparator of the causal reference: `python independent/causal_r
 ### `python -m planspiel.report <result.json>`
 
 Renders a saved result again - an experiment's `checks.json`, or a validation result (the benchmark,
-ADEMP, ADEMP 2 modules A and B) - without running anything: no simulation, no Gleitzeit. Every report, in
+ADEMP, ADEMP 2 modules A-D) - without running anything: no simulation, no Gleitzeit. Every report, in
 both modes, ends with the calculation's provenance and methodology references linked at the revision
 the result was calculated with (a document or section that did not exist then is named, not linked as
 if it applied). The educational mode adds "How to interpret this report": fixed explanations chosen by

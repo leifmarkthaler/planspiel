@@ -5,7 +5,7 @@ anything: no simulation, no Gleitzeit.
     python -m planspiel.report docs/validation/ademp2a-pilot-7033050.json --out pilot.md
 
 Reads an experiment summary (checks.json) or a validation result (the
-benchmark, ADEMP, ADEMP 2 modules A and B). The numbers, warnings and decisions are
+benchmark, ADEMP, ADEMP 2 modules A-D). The numbers, warnings and decisions are
 the saved ones; a later Planspiel rendering them says so, and links refer to
 the revision the result was calculated with.
 """
@@ -19,6 +19,8 @@ from typing import Dict, Optional
 def kind(result: Dict) -> str:
     if "experiment" in result and "checks" in result:
         return "experiment"
+    if result.get("module") in ("2c", "2d"):
+        return "ademp" + result["module"]
     rows = result.get("rows")
     if rows and "mechanism" in rows[0]:
         return "ademp2a"
@@ -37,6 +39,10 @@ def render(result: Dict, educational: bool = False, renderer: Optional[Dict] = N
     k = kind(result)
     if k == "experiment":
         return experiment.markdown(result, educational=educational, renderer=renderer)
+    if k == "ademp2c":
+        return validation.ademp2c_report(result, educational=educational, renderer=renderer)
+    if k == "ademp2d":
+        return validation.ademp2d_report(result, educational=educational, renderer=renderer)
     if k == "ademp2b":
         return validation.ademp2b_report(result, educational=educational, renderer=renderer)
     if k == "ademp2a":
