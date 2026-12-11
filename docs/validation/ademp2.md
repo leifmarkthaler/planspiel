@@ -264,7 +264,10 @@ minutes for the pilot.
 
 ### Amendments
 
-(none yet)
+None. **Pilot (55f9dda, 500 repetitions, 442 s) reviewed 2026-12-11 03:00, before the final run:** the
+negative control detected at every S (coverage 0.53-0.55), the generators' truths as specified, the
+percentile interval weak only at 10 seeds in the pilot; projected final run about 75 minutes. No
+change to the protocol. The pilot is method development, not a finding: [report](ademp2b-pilot-55f9dda.md).
 
 ## Modules C and D - approved for an unattended run
 
@@ -385,6 +388,17 @@ non-null contrast (partial); failures (no estimate).
    otherwise the benchmark has a defect, fixed before any conclusion.
 3. Simultaneous coverage below the ADEMP adequacy threshold is reported per setting.
 4. Holm deferred.
+
+### Pilots of C and D (55f9dda, 500 repetitions) - reviewed 2026-12-11 03:00, before the final runs
+
+- C: 616 s - the final at 5,000 repetitions projects to about 1.7 hours, below the 4-hour contingency:
+  5,000 repetitions stay. No amendment. [Report](ademp2c-pilot-55f9dda.md).
+- D: 262 s. The unadjusted negative control exceeds the limit everywhere (FWER 0.13-0.22). Bonferroni
+  exceeds it at 30 seeds (0.07-0.10): its per-contrast coverage is about 0.965 against a nominal 0.983,
+  the unadjusted percentile's about 0.93 against 0.95 - the known small-S under-coverage of the
+  percentile interval, carried into the tails Bonferroni uses (checked: consistent with
+  1 - 0.93^3 for the unadjusted family). Not a defect of the benchmark; no amendment - the final run
+  decides. [Report](ademp2d-pilot-55f9dda.md).
 
 Afterwards (own designs): a simulation-based power tool with the exact planned estimand, seed unit,
 cluster sizes, missingness, multiplicity and production decision rule; survival / RMST with an
