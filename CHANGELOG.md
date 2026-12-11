@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.1 - unreleased
+## 0.5.1 - 2026-12-11
 
 - **The published package is tested as installed** (`.github/workflows/installed.yml`,
   `ci/installed-check.sh`): PyPI's release in a fresh environment, with the release's own tests (from its
