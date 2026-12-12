@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/leifmarkthaler/planspiel/v0.5.1/docs/images/planspiel.svg" alt="planspiel" width="56">
+<img src="https://raw.githubusercontent.com/leifmarkthaler/planspiel/v0.5.2/docs/images/planspiel.svg" alt="planspiel" width="56">
 
 # Planspiel
 
@@ -155,7 +155,7 @@ POLICIES = {
 ```
 
 Both versions give the same worlds - a test takes them from this README and
-compares them. [Two ways to write a scenario](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/scenarios.md)
+compares them. [Two ways to write a scenario](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/docs/scenarios.md)
 shows more examples both ways.
 
 </details>
@@ -224,7 +224,7 @@ From here: add `branching:` to switch a policy part-way through a world and
 compare the branch with a fresh rerun, or export the worlds as datasets with
 their hidden truth (`python -m planspiel.dataset export out/treatment`). Every
 command and option:
-[docs/cli.md](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/cli.md).
+[docs/cli.md](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/docs/cli.md).
 
 ## What is in it
 
@@ -232,7 +232,7 @@ command and option:
   latent states, measurements, events, actions and outcomes compiled by
   `planspiel.model` (as above), or procedurally, as Python functions. One
   engine, the same checks and experiments for both:
-  [Two ways to write a scenario](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/scenarios.md) shows worlds both ways,
+  [Two ways to write a scenario](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/docs/scenarios.md) shows worlds both ways,
   tested to give the same results.
 - **A deterministic kernel** (`planspiel.core`) - a serialisable state, a
   virtual clock and event queue, keyed random disturbances that stay aligned
@@ -264,7 +264,7 @@ command and option:
   patients in pairs sharing a treatment slot, so one patient's treatment can
   harm another (direct and spillover effects). None is a clinical model.
 
-<img src="https://raw.githubusercontent.com/leifmarkthaler/planspiel/v0.5.1/docs/images/spondylodiscitis-timeline.svg" alt="One synthetic patient of the spondylodiscitis scenario under three policies: MRI at once - decompressed at 8.8 h; MRI after 12 h - decompressed at 16.8 h; no MRI - neurological deterioration at 63 and 66 h, not decompressed" width="100%">
+<img src="https://raw.githubusercontent.com/leifmarkthaler/planspiel/v0.5.2/docs/images/spondylodiscitis-timeline.svg" alt="One synthetic patient of the spondylodiscitis scenario under three policies: MRI at once - decompressed at 8.8 h; MRI after 12 h - decompressed at 16.8 h; no MRI - neurological deterioration at 63 and 66 h, not decompressed" width="100%">
 
 *One synthetic patient (seed 7), three scripted policies - regenerate with
 `docs/images/make_spondylodiscitis_timeline.py`. Synthetic, no clinical evidence.*
@@ -275,7 +275,7 @@ Validation combines analytical targets, pathwise consistency checks, independent
 reference models, statistical simulation studies and execution-integrity checks. The degree of
 implementation independence is documented for each reference; shared-code checks do not constitute
 independent validation of the shared components
-([docs/validation](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/validation/README.md)):
+([docs/validation](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/docs/validation/README.md)):
 
 | | What is checked | Against |
 |---|---|---|
@@ -286,7 +286,7 @@ independent validation of the shared components
 | 5. Execution integrity | the recorded history and the sealed task results | Gleitzeit's graph and evidence verification (check E6) |
 
 Reports use the statistical results directly: each comparison says whether it
-lies within the [empirically tested operating conditions](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/validation/conditions.md),
+lies within the [empirically tested operating conditions](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/docs/validation/conditions.md),
 which are generated from the archived study results. Outside them a report
 gives the estimate without an interval unless one is requested. Known
 inadequate conditions get the estimate only. None of this validates a
@@ -296,15 +296,15 @@ scenario's clinical content.
 
 | | |
 |---|---|
-| [Two ways to write a scenario](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/scenarios.md) | declarative and procedural, side by side; the model reference |
-| [Writing a scenario](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/tutorial-scenarios.md) | the rules every scenario lives by, checks, calibration, experiments, inspection |
-| [API reference](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/api.md) | the scenario contract, the declarative model, the experiment file and analysis, dataset export |
-| [Command line](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/cli.md) | every command and option |
-| [Statistical foundations](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/statistical-foundations.md) | estimands, inference, assumptions |
-| [Validation](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/validation/README.md) | the ADEMP benchmarks and what they validate |
-| [Reproducing the validation](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/validation/reproduce.md) | every result with its commit, command, expected outcome and cost |
-| [Random streams](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/random-streams.md) | which disturbances each scenario keeps aligned across policies |
-| [Changelog](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/CHANGELOG.md) | what changed, release by release |
+| [Two ways to write a scenario](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/docs/scenarios.md) | declarative and procedural, side by side; the model reference |
+| [Writing a scenario](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/docs/tutorial-scenarios.md) | the rules every scenario lives by, checks, calibration, experiments, inspection |
+| [API reference](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/docs/api.md) | the scenario contract, the declarative model, the experiment file and analysis, dataset export |
+| [Command line](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/docs/cli.md) | every command and option |
+| [Statistical foundations](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/docs/statistical-foundations.md) | estimands, inference, assumptions |
+| [Validation](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/docs/validation/README.md) | the ADEMP benchmarks and what they validate |
+| [Reproducing the validation](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/docs/validation/reproduce.md) | every result with its commit, command, expected outcome and cost |
+| [Random streams](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/docs/random-streams.md) | which disturbances each scenario keeps aligned across policies |
+| [Changelog](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/CHANGELOG.md) | what changed, release by release |
 
 ## Planspiel and Gleitzeit
 
@@ -346,7 +346,7 @@ Execution, lineage and provenance are recorded through Gleitzeit, making experim
 
 Computational reproducibility, statistical validity and causal validity are distinct properties. Conclusions remain conditional on the structural assumptions and parameterization of the simulated environment. Clinical applicability requires independent validation.
 
-See [Statistical Foundations](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/statistical-foundations.md) for the underlying methodology, assumptions and limitations.
+See [Statistical Foundations](https://github.com/leifmarkthaler/planspiel/blob/v0.5.2/docs/statistical-foundations.md) for the underlying methodology, assumptions and limitations.
 
 ## Interpretability and decision attribution
 

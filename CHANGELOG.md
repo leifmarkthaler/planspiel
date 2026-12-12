@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.2 - unreleased (audit of 0.5.1: two correctness fixes)
+## 0.5.2 - unreleased (audit of 0.5.1: two correctness fixes; a stable baseline for research use)
 
 - **Observed rarity of binary outcomes** (audit section 1): declared rarity still alone decides the
   tested conditions and the method; observed rarity is now a separate diagnostic again. When an arm's
@@ -17,6 +17,12 @@
   (`tests/reference/independent_oracles.py`), compared world by world, with pinned keyed-draw vectors,
   the specification's population targets and negative controls that perturb only the production side
   (policy, risk, draw alignment, agent-spec parsing) - the shared oracle misses the first three.
+- **Archived experiments without Gleitzeit** (assessment revision 3): `planspiel.dataset` imports when
+  Gleitzeit is not installed - reading an archived experiment's run list, playing a world back and
+  exporting it work offline (tested in an interpreter where Gleitzeit cannot be imported); loading
+  recorded worlds from Gleitzeit's run results and the export task need Gleitzeit by design. A
+  Gleitzeit that is installed but broken is still an error, never a silent offline mode.
+- `pyproject.toml` names the Gleitzeit version this release is tested with (0.5.8).
 
 ## 0.5.1 - 2026-12-11
 

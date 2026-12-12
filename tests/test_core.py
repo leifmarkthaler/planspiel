@@ -386,17 +386,67 @@ def test_the_kernel_does_not_import_gleitzeit():
     assert out == "False"
 
 
-def test_the_offline_modules_import_without_gleitzeit_installed():
-    """An archival environment without Gleitzeit: reading, loading and exporting recorded worlds, the
-    report and the checks import; only the export *task* needs Gleitzeit (audit revision 3, 2.3)."""
+OFFLINE_SCRIPT = r"""
+import importlib.abc, json, os, sys, tempfile
+
+class NoGleitzeit(importlib.abc.MetaPathFinder):           # as if Gleitzeit were not installed
+    def find_spec(self, name, path=None, target=None):
+        if name == "gleitzeit" or name.startswith("gleitzeit."):
+            raise ModuleNotFoundError(f"No module named {name!r}", name=name)
+sys.meta_path.insert(0, NoGleitzeit())
+
+from planspiel import core, dataset
+from planspiel.scenarios import causal_reference as c, effective
+
+d = tempfile.mkdtemp()
+seed, agent = 4, "treat_high"
+start = c.initial_state(seed, patients=3)
+state, steps, k = start, [], 0
+while not state["done"]:                                     # the world, played back by the kernel
+    k += 1
+    obs = c.observations(state)
+    state, _, rec = core.step(state, {key: c.POLICIES[effective(agent, k)](o) for key, o in obs.items()}, c)
+    steps.append(("run-1", rec))
+with open(os.path.join(d, "runs.jsonl"), "w") as f:          # an archived experiment's run list
+    f.write(json.dumps({"id": "w1", "config": {"seed": seed, "patients": 3}, "method": "original",
+                        "agent": agent, "spec": agent, "runs": ["run-1"], "ok": True,
+                        "final_hash": core.digest(state)}) + "\n")
+worlds, left, summary = dataset.read_experiment(d)
+w = {**worlds[0], "start": start, "steps": steps}
+rows = {}
+s = dataset.export_world(w, c, "exp", "train", lambda t, r: rows.setdefault(t, []).extend(r))
+print(json.dumps({"gz": dataset.gz is None, "worlds": len(worlds), "left": len(left),
+                  "tables": sorted(t for t in rows if rows[t]), "gleitzeit_loaded": "gleitzeit" in sys.modules}))
+"""
+
+
+def test_an_archived_experiment_is_read_and_exported_without_gleitzeit_installed():
+    """An archival environment without Gleitzeit (assessment revision 3, 2.3): an archived experiment's
+    run list is read, a world played back by the kernel and exported row by row. Loading recorded
+    worlds from Gleitzeit's run results (load_worlds) and the export task need Gleitzeit by design."""
+    import json
     import subprocess
     import sys
-    code = ("import sys; sys.modules['gleitzeit'] = None; "          # `import gleitzeit` now fails
-            "import planspiel.dataset as d, planspiel.report, planspiel.checks, planspiel.stats, "
-            "planspiel.explain, planspiel.leakage, planspiel.conditions; "
-            "print(d.gz is None, callable(d.read_experiment), callable(d.load_worlds), callable(d.export_world))")
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
-    assert out == "True True True True"
+    out = subprocess.run([sys.executable, "-c", OFFLINE_SCRIPT], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr[-1500:]
+    got = json.loads(out.stdout.strip().splitlines()[-1])
+    assert got["gz"] and got["worlds"] == 1 and got["left"] == 0 and not got["gleitzeit_loaded"]
+    assert got["tables"], got
+
+
+def test_a_broken_gleitzeit_installation_is_an_error_not_offline_mode():
+    """Gleitzeit installed but failing inside (a missing dependency of its own) must surface."""
+    import subprocess
+    import sys
+    code = ("import importlib.abc, sys\n"
+            "class Broken(importlib.abc.MetaPathFinder):\n"
+            "    def find_spec(self, name, path=None, target=None):\n"
+            "        if name == 'gleitzeit':\n"
+            "            raise ModuleNotFoundError(\"No module named 'some_dependency'\", name='some_dependency')\n"
+            "sys.meta_path.insert(0, Broken())\n"
+            "import planspiel.dataset\n")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert out.returncode != 0 and "some_dependency" in out.stderr
 
 
 # ---------------------------------------------------------------- keyed values

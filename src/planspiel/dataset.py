@@ -68,9 +68,11 @@ import os
 import sys
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 
-try:                                    # only the export task and workflow need Gleitzeit: reading,
-    import gleitzeit as gz              # loading and exporting recorded worlds work without it
-except ImportError:                     # (an archival environment - audit revision 3, section 2.3)
+try:                                    # only the export task and workflow need Gleitzeit: reading an
+    import gleitzeit as gz              # archived experiment and exporting worlds work without it (an
+except ModuleNotFoundError as e:        # archival environment - assessment revision 3, section 2.3)
+    if e.name != "gleitzeit":           # Gleitzeit installed but broken (a missing dependency of its
+        raise                           # own): an error, never a silent offline mode
     gz = None
 
 from . import core
