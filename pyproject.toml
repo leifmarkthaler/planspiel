@@ -25,7 +25,7 @@ classifiers = [
 # Gleitzeit - tests/test_core.py checks that - so archived experiments can be
 # verified without a running Gleitzeit, Redis or a model.
 # 0.5.1: a loop at its limit ends completed_with_warnings (a long world goes on
-# in a continuation run); 0.5.3: the version Planspiel is tested with
+# in a continuation run); 0.5.8: the version this release is tested with
 dependencies = ["gleitzeit>=0.5.6", "pydantic>=2", "pyyaml>=6"]
 
 [project.urls]

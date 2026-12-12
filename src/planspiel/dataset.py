@@ -68,7 +68,10 @@ import os
 import sys
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 
-import gleitzeit as gz
+try:                                    # only the export task and workflow need Gleitzeit: reading,
+    import gleitzeit as gz              # loading and exporting recorded worlds work without it
+except ImportError:                     # (an archival environment - audit revision 3, section 2.3)
+    gz = None
 
 from . import core
 from .identity import engine_identity, same_engine, scenario_identity
@@ -621,7 +624,6 @@ def export_to(folder: str, worlds: List[Dict], scenario: str, experiment_id: str
         shutil.rmtree(staging, ignore_errors=True)
 
 
-@gz.task(timeout=3600)          # Gleitzeit's maximum for one task - a larger export: several tasks (not built)
 def export_worlds(worlds, scenario, experiment_id, split, fmt, left_out, experiment_summary, truth_mode, split_mode,
                   split_salt, deep=False):
     """The export as a task: its files go to the task's output folder -
@@ -635,11 +637,15 @@ def export_worlds(worlds, scenario, experiment_id, split, fmt, left_out, experim
             "left_out": len(m["left_out"]), "warnings": m["warnings"]}
 
 
-@gz.workflow
 def export_dataset(worlds, scenario, experiment_id, split=None, fmt="parquet", left_out=None, experiment_summary=None,
                    truth_mode="full", split_mode="stable", split_salt="planspiel", deep=False):
     return export_worlds(worlds, scenario, experiment_id, split, fmt, left_out or [], experiment_summary or {},
                          truth_mode, split_mode, split_salt, deep)
+
+
+if gz is not None:                      # the same decorators as before, applied when Gleitzeit is there
+    export_worlds = gz.task(timeout=3600)(export_worlds)     # Gleitzeit's maximum for one task
+    export_dataset = gz.workflow(export_dataset)
 
 
 async def download(run_id: str, to: str, chunk: int = 1 << 20) -> List[str]:

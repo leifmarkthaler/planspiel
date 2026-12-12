@@ -386,6 +386,19 @@ def test_the_kernel_does_not_import_gleitzeit():
     assert out == "False"
 
 
+def test_the_offline_modules_import_without_gleitzeit_installed():
+    """An archival environment without Gleitzeit: reading, loading and exporting recorded worlds, the
+    report and the checks import; only the export *task* needs Gleitzeit (audit revision 3, 2.3)."""
+    import subprocess
+    import sys
+    code = ("import sys; sys.modules['gleitzeit'] = None; "          # `import gleitzeit` now fails
+            "import planspiel.dataset as d, planspiel.report, planspiel.checks, planspiel.stats, "
+            "planspiel.explain, planspiel.leakage, planspiel.conditions; "
+            "print(d.gz is None, callable(d.read_experiment), callable(d.load_worlds), callable(d.export_world))")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
+    assert out == "True True True True"
+
+
 # ---------------------------------------------------------------- keyed values
 
 def test_a_keyed_value_depends_on_its_key_only():
