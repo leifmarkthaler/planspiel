@@ -120,7 +120,9 @@ def test_an_undeclared_rare_outcome_gets_no_unqualified_verdict_and_nothing_else
     for k in ("difference", "ci", "interval_computed", "tested", "inference", "seeds"):
         assert c[k] == plain[k], k                                                 # method and estimate unchanged
     text = "\n".join(stats.lines({"primary": [], "exploratory": [c], "primary_by_world": [], "reference": "B"}, None))
-    assert "CAUTION: observed event rate 0.0% in arm A" in text and "rarity was not prespecified" in text
+    assert ("CAUTION: observed event rate 0.0% in arm A (0 of 1500); observed event rate 4.0% in arm B (60 of 1500) "
+            "(patient-weighted, 30 usable paired seeds)") in text                 # both rare arms, one line
+    assert text.count("CAUTION") == 1 and "rarity was not prespecified" in text
     assert "no directional conclusion is asserted" in text
     exported = json.loads(json.dumps(c))                                           # the structured export keeps it
     assert exported["rarity"]["state"] == "caution" and exported["favours"] is None

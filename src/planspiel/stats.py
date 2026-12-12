@@ -424,6 +424,7 @@ def rarity(by_seed: Dict, estimand: str, declared: bool, agent: str, reference: 
         values = [p[i] for v in by_seed.values() for p in v]
         n = len(values)
         events = sum(values)
+        events = int(events) if float(events).is_integer() else events
         if not n:
             arms[name] = {"events": 0, "denominator": 0, "rate": None}
             continue
@@ -441,8 +442,7 @@ def rarity(by_seed: Dict, estimand: str, declared: bool, agent: str, reference: 
     else:
         state = "none"
     reasons = [f"observed event rate {arms[a]['rate']:.1%} in arm {a} ({arms[a]['events']} of "
-               f"{arms[a]['denominator']}, {estimand.replace('_', '-')}) with {seeds} usable paired seeds"
-               for a in rare_arms] if fires else []
+               f"{arms[a]['denominator']})" for a in rare_arms] if fires else []
     return {"state": state, "observed_rare": fires, "declared_rare": bool(declared), "seeds": seeds,
             "estimand": estimand, "arms": arms, "reasons": reasons,
             "thresholds": {"below": RARE_LOW, "above": RARE_HIGH, "seeds_below": RARE_SEEDS}}
@@ -664,11 +664,11 @@ def lines(result: Dict, analysis: Optional[Dict]) -> List[str]:
         if c.get("sensitivity_ci"):
             extra.append(f"sensitivity (percentile): [{r4(c['sensitivity_ci'][0])}, {r4(c['sensitivity_ci'][1])}]")
         rr = c.get("rarity") or {}
-        if rr.get("state") == "caution":
-            for reason in rr["reasons"]:
-                extra.append(f"CAUTION: {reason}; rarity was not prespecified. Coverage may be inadequate in this "
-                             "regime. The prespecified interval method is unchanged; no directional conclusion "
-                             "is asserted")
+        if rr.get("state") == "caution":                 # one line per comparison, every rare arm in it
+            extra.append(f"CAUTION: {'; '.join(rr['reasons'])} ({rr['estimand'].replace('_', '-')}, {rr['seeds']} "
+                         "usable paired seeds); rarity was not prespecified. Coverage may be inadequate in this "
+                         "regime. The prespecified interval method is unchanged; no directional conclusion is "
+                         "asserted")
         elif rr.get("state") == "unavailable":
             extra.append("event rate unavailable: no complete pair")
         if c.get("few_seeds") and c["difference"] is not None:
