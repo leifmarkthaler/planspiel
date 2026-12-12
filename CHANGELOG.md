@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.2 - unreleased (audit of 0.5.1: two correctness fixes; a stable baseline for research use)
+## 0.5.2 - 2026-12-12 (audit of 0.5.1: two correctness fixes; a stable baseline for research use)
 
 - **Observed rarity of binary outcomes** (audit section 1): declared rarity still alone decides the
   tested conditions and the method; observed rarity is now a separate diagnostic again. When an arm's
