@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.2 - unreleased (audit of 0.5.1: two correctness fixes)
+
+- **Observed rarity of binary outcomes** (audit section 1): declared rarity still alone decides the
+  tested conditions and the method; observed rarity is now a separate diagnostic again. When an arm's
+  event rate is strictly below 5% or above 95% with fewer than 100 usable paired seeds and the outcome
+  was not declared rare, the comparison keeps its prespecified estimate and interval, marks the
+  interval (`interval_caution`) and asserts no `favours`; the report says why. Per arm, over the
+  complete pairs, under the estimand; no complete pair: `unavailable`. In the structured results as
+  `rarity`. Statistical methods, estimands and the tested-conditions table are unchanged.
+- **Oracle independence** (audit section 2): the scenarios' own oracles (check E7) share the keyed
+  draws, the risk function, the policies and the agent-spec parser with the scenarios - they are
+  shared-code consistency checks, and the documentation now says so (README, docs/validation, with a
+  table of what each reference shares). New: independent oracles for `causal_reference` and
+  `causal_reference_shared`, written from their specifications with no Planspiel imports
+  (`tests/reference/independent_oracles.py`), compared world by world, with pinned keyed-draw vectors,
+  the specification's population targets and negative controls that perturb only the production side
+  (policy, risk, draw alignment, agent-spec parsing) - the shared oracle misses the first three.
+
 ## 0.5.1 - 2026-12-11
 
 - **The published package is tested as installed** (`.github/workflows/installed.yml`,

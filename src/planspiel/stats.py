@@ -405,6 +405,49 @@ def tested_state(kind: str, seeds: int, clusters: str, estimand: str, rare: bool
     return {**state, "method": method, "outcome": outcome, "conditions": query}
 
 
+RARE_LOW, RARE_HIGH, RARE_SEEDS = 0.05, 0.95, 100
+
+
+def rarity(by_seed: Dict, estimand: str, declared: bool, agent: str, reference: str) -> Dict:
+    """Observed rarity of a binary outcome - a reporting diagnostic, separate from the rarity
+    declared in advance (which alone chooses the tested conditions). Fires when an arm's observed
+    event proportion is strictly below 5% or above 95% with fewer than 100 usable paired seeds -
+    the thresholds of the earlier diagnostic, not a statistical guarantee. Each arm on its own (a
+    pooled rate can hide one rare arm), over the comparison's population (complete pairs only:
+    missing outcomes are not non-events), under the comparison's estimand (patient-weighted:
+    events / patients; seed-weighted: the mean of the seeds' proportions). Data-dependent by
+    nature: it never changes the method, the estimand, the declared rarity or the classification -
+    it only withholds an unqualified conclusion (see `paired`)."""
+    seeds = len(by_seed)
+    arms = {}
+    for i, name in ((0, agent), (1, reference)):
+        values = [p[i] for v in by_seed.values() for p in v]
+        n = len(values)
+        events = sum(values)
+        if not n:
+            arms[name] = {"events": 0, "denominator": 0, "rate": None}
+            continue
+        if estimand == "seed_weighted":
+            rate = sum(sum(p[i] for p in v) / len(v) for v in by_seed.values() if v) / seeds
+        else:
+            rate = events / n
+        arms[name] = {"events": events, "denominator": n, "rate": rate}
+    rare_arms = [a for a, v in arms.items() if v["rate"] is not None and (v["rate"] < RARE_LOW or v["rate"] > RARE_HIGH)]
+    fires = bool(rare_arms) and seeds < RARE_SEEDS
+    if declared:
+        state = "declared"                       # the declared-rare conditions govern; never upgraded by data
+    elif fires:
+        state = "caution"
+    else:
+        state = "none"
+    reasons = [f"observed event rate {arms[a]['rate']:.1%} in arm {a} ({arms[a]['events']} of "
+               f"{arms[a]['denominator']}, {estimand.replace('_', '-')}) with {seeds} usable paired seeds"
+               for a in rare_arms] if fires else []
+    return {"state": state, "observed_rare": fires, "declared_rare": bool(declared), "seeds": seeds,
+            "estimand": estimand, "arms": arms, "reasons": reasons,
+            "thresholds": {"below": RARE_LOW, "above": RARE_HIGH, "seeds_below": RARE_SEEDS}}
+
+
 def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, alpha: float = 0.05,
            minimal_difference: Optional[float] = None, power: float = 0.8,
            estimand: str = "patient_weighted", reps: int = BOOTSTRAP, rare: bool = False,
@@ -431,7 +474,11 @@ def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, al
         b = bounds(rows, engine, agent, reference, metric)
         if b["missing_values"] or b["worlds_unknown_size"]:
             out["bounds"] = b
+    binary = OUTCOME_KIND.get(m["kind"]) == "binary"
     if not both:
+        if binary:                               # no complete pair: no denominator - unavailable, not zero
+            out["rarity"] = {"state": "unavailable", "observed_rare": None, "declared_rare": bool(rare),
+                             "reasons": ["no complete pair - no denominator for an event rate"]}
         return {**out, "difference": None, "ci": None, "favours": None, "seeds": 0, "few_seeds": True}
     by_seed: Dict = {}
     for (seed, _w, _p), (a, b) in both.items():
@@ -471,8 +518,16 @@ def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, al
         better_side = agent if (diff < 0) == (m["better"] == "lower") else reference
     # an inferential conclusion needs an interval that excludes 0, is not of zero width, and
     # enough seeds; otherwise only the descriptive direction is reported
+    caution = False
+    if binary:
+        out["rarity"] = rarity(by_seed, estimand, rare, agent, reference)
+        caution = out["rarity"]["state"] == "caution"
+        if caution:                              # the interval stays; it is marked, and no direction is asserted
+            out["interval_caution"] = ("rarity was not prespecified and an arm's observed event rate is extreme "
+                                       "with few seeds - coverage may be inadequate in this regime; the "
+                                       "prespecified interval method is unchanged")
     favours = better_side if (reported and tested["state"] == "within" and not zero_width and not few
-                              and (ci[0] > 0 or ci[1] < 0)) else None
+                              and not caution and (ci[0] > 0 or ci[1] < 0)) else None
     out.update(difference=diff, ci=reported, interval_computed=ci, favours=favours, direction=better_side, seeds=len(diffs), few_seeds=few,
                degenerate=degenerate, zero_width=zero_width,
                agent_mean=estimate(clusters_of({s: [a for a, _ in v] for s, v in by_seed.items()}), estimand),
@@ -608,6 +663,14 @@ def lines(result: Dict, analysis: Optional[Dict]) -> List[str]:
             extra.append(f"{label}: {tested['reason']}")
         if c.get("sensitivity_ci"):
             extra.append(f"sensitivity (percentile): [{r4(c['sensitivity_ci'][0])}, {r4(c['sensitivity_ci'][1])}]")
+        rr = c.get("rarity") or {}
+        if rr.get("state") == "caution":
+            for reason in rr["reasons"]:
+                extra.append(f"CAUTION: {reason}; rarity was not prespecified. Coverage may be inadequate in this "
+                             "regime. The prespecified interval method is unchanged; no directional conclusion "
+                             "is asserted")
+        elif rr.get("state") == "unavailable":
+            extra.append("event rate unavailable: no complete pair")
         if c.get("few_seeds") and c["difference"] is not None:
             extra.append(f"few seeds ({c['seeds']}) - weak evidence")
         if c.get("degenerate"):

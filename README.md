@@ -271,13 +271,16 @@ command and option:
 
 ## How Planspiel is validated
 
-Five kinds of evidence, each checked independently of the code it tests
+Validation combines analytical targets, pathwise consistency checks, independently implemented
+reference models, statistical simulation studies and execution-integrity checks. The degree of
+implementation independence is documented for each reference; shared-code checks do not constitute
+independent validation of the shared components
 ([docs/validation](https://github.com/leifmarkthaler/planspiel/blob/v0.5.1/docs/validation/README.md)):
 
 | | What is checked | Against |
 |---|---|---|
 | 1. Simulation correctness | the event queue, shared resources, waiting times | M/M/c queueing theory (Erlang C, Little's law) and an independent SimPy model - customer by customer identical in every replication |
-| 2. Counterfactual correctness | branches, action-level interventions, interference through a shared resource | closed-form potential outcomes (`causal_reference`, `causal_reference_shared`, the agentless `exposure_reference`) - every world, exactly |
+| 2. Counterfactual correctness | branches, action-level interventions, interference through a shared resource | closed-form potential outcomes, every world exactly: for `causal_reference` and `causal_reference_shared` from oracles written independently from their specifications (no shared code; an independent SimPy model for `causal_reference`); the scenarios' built-in oracles (check E7, `exposure_reference`) are shared-code consistency checks |
 | 3. Statistical validity | estimators and intervals: binary, continuous and count outcomes, missingness, multiplicity, intervention effects | Monte Carlo studies (ADEMP 1-3), about 450 settings at 5,000 repetitions each - which designs they hold for, and where they fail |
 | 4. Computational reproducibility | playback, branch = fresh rerun, isolation of the original | every run of every experiment (checks E1-E3) |
 | 5. Execution integrity | the recorded history and the sealed task results | Gleitzeit's graph and evidence verification (check E6) |

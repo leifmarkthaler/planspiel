@@ -56,4 +56,6 @@ and harms the system. With S = 2, Z = 0: the negative control - interference dis
 above, computed from the keyed X and U and the agent spec (a policy, a switch `A>B@k`, or an
 intervention `A!k=<action>`) - without the event queue or the resource pool. It shares the keyed random
 numbers, the risk function and the policy resolution with the scenario, so it is an independent check of
-allocation and outcome, not a fully independent implementation (there is no SimPy counterpart yet).
+allocation and outcome, not a fully independent implementation. The independent oracle written from this
+specification alone is `tests/reference/independent_oracles.py` (`shared`), checked world by world in
+`tests/test_independent_oracles.py`.
