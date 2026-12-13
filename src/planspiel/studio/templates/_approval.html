@@ -1,0 +1,7 @@
+<div class="state-box valid approval">
+<b>Approved</b> - the {{ a.kind }} of snapshot <code>{{ h[7:19] }}</code> as shown ({{ a.plan.worlds }} worlds, at most {{ a.plan.runs_at_most }}
+Gleitzeit runs, at most {{ a.plan.model_decisions_at_most }} model calls, at <code>{{ a.plan.gleitzeit }}</code>). This approval starts it once.
+<form hx-post="/approvals/{{ a.id }}/start" hx-target="closest .approval" hx-swap="outerHTML" hx-disabled-elt="find button">
+  <button class="retry primary" type="submit">Start the {{ a.kind }} in Gleitzeit</button>
+</form>
+</div>

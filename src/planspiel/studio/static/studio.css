@@ -168,3 +168,6 @@ tr.differs td:last-child { color: #9a3412; font-weight: 500; }
 .draft-actions { display: flex; gap: 0.5rem; align-items: center; margin: 0.75rem 0; flex-wrap: wrap; }
 .retry.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
 .state-box.valid { background: #f0fdf4; border-color: #86efac; }
+.plans { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+.card.plan { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 0.9rem 1.1rem; }
+.card.plan h2 { margin-top: 0; }

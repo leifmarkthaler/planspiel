@@ -118,7 +118,7 @@ def test_a_symlinked_workspace_or_drafts_folder_is_refused(tmp_path):
     assert _snapshot(out) == {"keep.txt": b"untouched"}
 
 
-def test_two_saves_at_the_same_time_cannot_both_pass_the_revision_check(tmp_path):
+def test_two_saves_at_the_same_time_cannot_both_pass_the_revision_check(tmp_path, monkeypatch):
     """Two tabs saving from the same revision at once (the auditor's point on 81b7690): the second
     waits for the first's lock, then sees revision 2 and is a conflict - never two revisions 2."""
     import threading
@@ -126,10 +126,14 @@ def test_two_saves_at_the_same_time_cannot_both_pass_the_revision_check(tmp_path
     ws = Workspace(str(tmp_path / "ws"))
     i = ws.create("a", "t")
     gate = threading.Barrier(2)
+    # the same window as the control below: between reading the revision and writing
+    write = Workspace._write
 
-    def slow(draft_id):
-        time.sleep(0.2)                                                   # inside the lock: widen the window
-    racer = Workspace(str(tmp_path / "ws"), between=slow)
+    def late_write(self, d, name, text):
+        time.sleep(0.3)
+        return write(self, d, name, text)
+    monkeypatch.setattr(Workspace, "_write", late_write)
+    racer = Workspace(str(tmp_path / "ws"))
     results = []
 
     def save(text):
@@ -157,7 +161,14 @@ def test_without_the_lock_the_race_is_real(tmp_path, monkeypatch):
     ws = Workspace(str(tmp_path / "ws"))
     i = ws.create("a", "t")
     gate = threading.Barrier(2)
-    racer = Workspace(str(tmp_path / "ws"), between=lambda d: time.sleep(0.2))
+    # the window between reading the revision and writing: both saves read revision 1 before either writes
+    write = Workspace._write
+
+    def late_write(self, d, name, text):
+        time.sleep(0.3)
+        return write(self, d, name, text)
+    monkeypatch.setattr(Workspace, "_write", late_write)
+    racer = Workspace(str(tmp_path / "ws"))
     passed = []
 
     def save(text):

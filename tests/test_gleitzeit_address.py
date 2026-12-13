@@ -28,7 +28,7 @@ def test_the_experiment_runner_submits_to_the_configured_gleitzeit(monkeypatch):
     monkeypatch.setattr(branch, "API", ADDRESS)
     fn = Seen(result="run")
     runner = experiment.Runner.__new__(experiment.Runner)
-    runner.gate = asyncio.Semaphore(1)
+    runner.gate, runner.snapshot, runner.encounter = asyncio.Semaphore(1), None, None
     run, _ = asyncio.run(runner._submit(fn, 1, 2))
     assert run == "run" and fn.calls == [ADDRESS]
 

@@ -1,0 +1,3 @@
+{% if problems %}<div class="state-box mismatch"><b>The experiment is not valid</b>
+<ul class="plain">{% for p in problems %}<li><code>{{ p }}</code></li>{% endfor %}</ul></div>
+{% else %}<div class="state-box valid"><b>The experiment is valid for this model</b> - {{ raw.name }} · checked statically; nothing ran</div>{% endif %}

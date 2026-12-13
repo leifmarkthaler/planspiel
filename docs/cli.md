@@ -84,6 +84,7 @@ outside them.
 | `--out DIR` | the output folder (default `experiments/out/<name>-<time>`): experiment.yaml, runs.jsonl, checks.json, summary.md |
 | `--educational` | also write summary-educational.md: the report plus "How to interpret this report" ([reports](#reports---standard-and-educational)) |
 | `--allow-dirty` | run with uncommitted changes - for trials, not results |
+| `--snapshot sha256:<hex>` | the Studio snapshot this experiment was approved for (Studio passes it): an input of every world's first Gleitzeit run, recorded in `experiment.yaml` (`_snapshot`) and `checks.json` (`snapshot`) |
 
 ## Datasets
 

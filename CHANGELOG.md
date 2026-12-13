@@ -71,6 +71,13 @@ Planspiel Studio - authoring and access (decisions 0029, 0030):
 - **Access**: Gleitzeit's single token - log in once; a signed session cookie (never the token);
   every write from Studio's own pages with the session's CSRF token. Sessions are stateless: change
   the token to end them all.
+- **Running a draft**: snapshot -> approval -> start, each an explicit POST. A snapshot freezes the saved
+  draft's model and experiment with the code's identities (named by its hash, immutable, duplicates
+  found); an approval names exactly one snapshot, its kind (a bounded preview or the run) and the plan
+  shown - worlds, Gleitzeit runs and model calls at most, the Gleitzeit address; a start uses the
+  approval up atomically and runs the experiment runner as a separate process against the configured
+  Gleitzeit. Every world's first run carries the snapshot's hash as an input (`admit`'s `snapshot`);
+  `experiment.yaml` and `checks.json` name it (`--snapshot`). A Runs page follows them.
 - Studio runs nothing new itself: previews and experiments go through Gleitzeit; a recorded world is
   replayed locally only to inspect it, every step and its observations checked against their hashes,
   the hidden truth marked as derived by replay.

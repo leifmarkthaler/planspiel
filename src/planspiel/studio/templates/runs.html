@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Runs - Planspiel Studio{% endblock %}
+{% block content %}
+<h1>Runs</h1>
+<p class="muted">What was started from Studio - each from one approved snapshot, in Gleitzeit. A finished run's results appear under
+Experiments.</p>
+<div class="scroll"><table class="table">
+<tr><th>Started</th><th>Kind</th><th>Experiment</th><th>Snapshot</th><th>Draft</th><th>Status</th><th>Results</th></tr>
+{% for r in rows %}
+<tr><td class="muted">{{ r.started }}</td><td>{{ r.kind }}</td><td>{{ r.experiment }}</td>
+<td><a href="/snapshots/{{ r.snapshot }}"><code>{{ r.snapshot[7:19] }}</code></a></td>
+<td>{% if r.draft %}<a href="/drafts/{{ r.draft.id }}">{{ r.draft.title }}</a> (rev. {{ r.draft.revision }}){% endif %}</td>
+<td>{{ r.status }}{% if r.ended %} <span class="muted small">{{ r.ended }}</span>{% endif %}</td>
+<td>{% if r.key %}<a href="/experiments/{{ r.key }}">open</a>{% else %}<span class="muted small">not yet</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">Nothing started yet.</td></tr>{% endfor %}
+</table></div>
+{% if rows %}<p class="muted small"><button class="retry" hx-get="/runs" hx-select="table" hx-target="table" hx-swap="outerHTML">Refresh</button></p>{% endif %}
+{% endblock %}

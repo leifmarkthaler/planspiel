@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Snapshot {{ h[7:19] }} - Planspiel Studio{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/drafts">Drafts</a> / <a href="/drafts/{{ snap.draft.id }}">{{ snap.draft.title }}</a> /</p>
+<h1>Snapshot <code>{{ h[7:19] }}</code></h1>
+<p class="muted">Frozen from revision {{ snap.draft.revision }} of the draft - its model ({{ snap.model.name }} {{ snap.model.version }},
+digest <code>{{ snap.model_digest[7:19] }}</code>) and its experiment, with the code that will run them (Planspiel {{ snap.planspiel.version }},
+simulation <code>{{ snap.planspiel.simulation_digest[7:19] }}</code>). It does not change: a changed draft is a new snapshot.
+The full hash, which every run of it carries into Gleitzeit: <code class="small">{{ h }}</code></p>
+{% for p in problems %}<div class="state-box mismatch"><code>{{ p }}</code></div>{% endfor %}
+<div class="plans">
+{% for kind in ["preview", "run"] if kind in plans %}{% set p = plans[kind] %}
+<div class="card plan">
+  <h2>{{ "Preview" if kind == "preview" else "Run" }}</h2>
+  {% if kind == "preview" %}<p class="muted small">A real Gleitzeit run of a reduction: the first {{ p.experiment.seeds|length }} seeds, at most
+  {{ p.max_moments }} moments, no branching or interventions - stopped after {{ p.timeout_s }} s.</p>
+  {% else %}<p class="muted small">The experiment as written.</p>{% endif %}
+  <table class="table compact">
+    <tr><td>Worlds</td><td>{{ p.worlds }}</td></tr>
+    <tr><td>Branch runs</td><td>{{ p.branch_runs }}</td></tr>
+    <tr><td>Gleitzeit runs, at most</td><td>{{ p.runs_at_most }}</td></tr>
+    <tr><td>Model agents</td><td>{{ p.model_agents|join(", ") or "none - scripted or declared policies only" }}</td></tr>
+    <tr><td>Model calls, at most</td><td>{{ p.model_decisions_at_most }}</td></tr>
+    <tr><td>Gleitzeit</td><td><code>{{ p.gleitzeit }}</code></td></tr>
+    <tr><td>Results into</td><td><code class="small">{{ run_into }}</code></td></tr>
+  </table>
+  <form hx-post="/snapshots/{{ h }}/approve" hx-target="#approval-{{ kind }}" hx-swap="innerHTML">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <button class="retry" type="submit">Approve this {{ kind }}…</button>
+  </form>
+  <div id="approval-{{ kind }}"></div>
+</div>
+{% endfor %}
+</div>
+{% endblock %}

@@ -40,10 +40,12 @@ def model_input(scenario):
 
 
 @gz.task(timeout=60)
-def admit(seed, scenario, world, model=None):
+def admit(seed, scenario, world, model=None, snapshot=None):
     """The world's start: state 0 and who decides first. `scenario`: the
     scenario module (scenarios.load); `world`: its initial_state's arguments;
     `model`: a declarative scenario's canonical model (checked against the module).
+    `snapshot`: the hash of the Studio snapshot this run was approved for - carried only so the run
+    names it in Gleitzeit (one of its recorded inputs); it changes nothing here.
     The scenario's name travels next to the state (not in it) to every step."""
     from planspiel import core
     from planspiel.model import check_run_model
@@ -188,10 +190,12 @@ def world_args(patients=1, spacing_min=30, mri_units=None, world=None):
 
 @gz.workflow
 def encounter(seed, policy, patients=1, spacing_min=30, mri_units=None, options=None, max_moments=MAX_MOMENTS,
-              scenario=DEFAULT, world=None):
+              scenario=DEFAULT, world=None, snapshot=None):
     """One world. scenario: a module name (scenarios.load); world: its
-    initial_state's arguments (default: patients / spacing_min / mri_units)."""
-    start = admit(seed, scenario, world_args(patients, spacing_min, mri_units, world), model_input(scenario))
+    initial_state's arguments (default: patients / spacing_min / mri_units); snapshot: a Studio
+    snapshot's hash - an input of the first task, so Gleitzeit shows which snapshot a run belongs to."""
+    start = admit(seed, scenario, world_args(patients, spacing_min, mri_units, world), model_input(scenario),
+                  snapshot)
     return gz.loop(lambda previous: course(previous, policy, options, scenario),
                    start=start, until="done == True", max_iterations=max_moments, name="course")
 

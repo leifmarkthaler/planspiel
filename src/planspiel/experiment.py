@@ -99,6 +99,7 @@ Output (DIR, default experiments/out/<name>-<time>):
   summary.md        the tables
 """
 import argparse
+import re
 import asyncio
 import itertools
 import json
@@ -459,21 +460,23 @@ def world_id(cfg: Dict, agent: str, axes: Dict) -> str:
 # ---------------------------------------------------------------- running through Gleitzeit
 
 class Runner:
-    def __init__(self, exp: Experiment):
+    def __init__(self, exp: Experiment, snapshot: Optional[str] = None):
         from .branch import encounter_from, replay
         from .workflow import encounter
         self.exp, self.encounter, self.encounter_from, self.replay = exp, encounter, encounter_from, replay
         self.engine = exp.engine()
         self.gate = asyncio.Semaphore(exp.concurrency)
         self.rows: List[Dict] = []
+        self.snapshot = snapshot           # a Studio snapshot's hash: an input of every world's first run
 
     async def _submit(self, fn, *args):
+        kwargs = {"snapshot": self.snapshot} if self.snapshot and fn is self.encounter else {}
         async with self.gate:
             t0 = time.perf_counter()
             from . import branch
             # the configured Gleitzeit (GLEITZEIT_API_URL) explicitly: Gleitzeit 0.5.8's builder ignores it
             # and goes to localhost:8000 (F12) - runs and their verification must reach the same server
-            run = await fn.run_async(*args, timeout=3600, api_url=branch.API)
+            run = await fn.run_async(*args, timeout=3600, api_url=branch.API, **kwargs)
             return run, time.perf_counter() - t0
 
     @staticmethod
@@ -889,9 +892,11 @@ def evaluate(rows: List[Dict], pairs: List[Dict], engine: ModuleType, branching:
 
 # ---------------------------------------------------------------- an experiment
 
-async def run_experiment(exp: Experiment, out: str) -> Dict:
+async def run_experiment(exp: Experiment, out: str, snapshot: Optional[str] = None) -> Dict:
+    """snapshot: the hash of the Studio snapshot (model + experiment + identities) this experiment was
+    approved for - an input of every world's first Gleitzeit run, and in the summary."""
     from .branch import history, task_results, verification_counts, verify_runs
-    runner = Runner(exp)
+    runner = Runner(exp, snapshot)
     engine = runner.engine
     t_start = time.perf_counter()
     configs = exp.world_configs()
@@ -946,7 +951,8 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
 
     from .identity import scenario_identity
     found = analyse(exp, rows, pairs, engine, ev["checks"])          # the analysis (analysis.py)
-    summary = {"experiment": exp.name, "engine": engine_identity(), "scenario_identity": scenario_identity(engine),
+    summary = {"experiment": exp.name, **({"snapshot": snapshot} if snapshot else {}),
+               "engine": engine_identity(), "scenario_identity": scenario_identity(engine),
                "scenario": {"module": engine.__name__, "name": engine.SCENARIO.get("name"),
                             "version": engine.SCENARIO.get("version")},
                # a carried declarative model: the model itself (data, no code) - what Studio and a
@@ -992,7 +998,12 @@ if __name__ == "__main__":
     parser.add_argument("--allow-dirty", action="store_true",
                         help="run with uncommitted changes - the runs then cannot be replayed later "
                              "(only their hash is recorded, not the changes): for trials, not results")
+    parser.add_argument("--snapshot", default=None,
+                        help="the hash of the Studio snapshot this experiment was approved for (Studio passes "
+                             "it): an input of every world's first run, in experiment.yaml and the summary")
     args = parser.parse_args()
+    if args.snapshot is not None and not re.fullmatch(r"sha256:[0-9a-f]{64}", args.snapshot):
+        sys.exit("--snapshot: a snapshot hash, sha256:<64 hex digits>")
     identity_now = engine_identity()
     if identity_now["dirty"] and not args.allow_dirty:
         sys.exit("the simulator has uncommitted changes - runs recorded now could not be replayed "
@@ -1008,8 +1019,9 @@ if __name__ == "__main__":
     out = args.out or os.path.join("experiments", "out", f"{exp.name}-{stamp}")
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "experiment.yaml"), "w") as f:
-        yaml.safe_dump({**raw, "_engine": engine_identity()}, f, sort_keys=False)
-    summary = asyncio.run(run_experiment(exp, out))
+        yaml.safe_dump({**raw, "_engine": engine_identity(), **({"_snapshot": args.snapshot} if args.snapshot else {})},
+                       f, sort_keys=False)
+    summary = asyncio.run(run_experiment(exp, out, args.snapshot))
     if args.educational:
         with open(os.path.join(out, "summary-educational.md"), "w") as f:
             f.write(markdown(summary, educational=True))

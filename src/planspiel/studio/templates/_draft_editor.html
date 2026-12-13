@@ -7,14 +7,22 @@
     <span class="muted small">revision {{ d.revision }}</span>
   </div>
   <nav class="tabs view-tabs">
-    {% for v in ["visual", "source", "split"] %}<a href="/drafts/{{ d.id }}?view={{ v }}" class="{% if v == view %}active{% endif %}">{{ v|capitalize }}</a>{% endfor %}
+    {% for v in ["visual", "source", "split", "experiment"] %}<a href="/drafts/{{ d.id }}?view={{ v }}" class="{% if v == view %}active{% endif %}">{{ v|capitalize }}</a>{% endfor %}
   </nav>
   <div class="editor-body {{ view }}">
+    {% if view == "experiment" %}
+    <div class="pane source-pane">
+      <textarea name="experiment" spellcheck="false" aria-label="experiment">{{ d.experiment if d.experiment is not none else experiment_template }}</textarea>
+      <p class="muted small">The experiment for this model (YAML: seeds, agents, worlds, parameters, analysis ...) - Studio sets
+      its scenario. Saved with the draft; frozen with the model when you take a snapshot.</p>
+    </div>
+    <input type="hidden" name="source" value="{{ d.source }}">
+    {% else %}<input type="hidden" name="experiment" value="{{ d.experiment if d.experiment is not none else experiment_template }}">{% endif %}
     {% if view in ("source", "split") %}
     <div class="pane source-pane">
       <textarea name="source" spellcheck="false" aria-label="source">{{ d.source }}</textarea>
     </div>
-    {% else %}<input type="hidden" name="source" value="{{ d.source }}">{% endif %}
+    {% elif view != "experiment" %}<input type="hidden" name="source" value="{{ d.source }}">{% endif %}
     {% if view in ("visual", "split") %}
     <div class="pane visual-pane">
       {% if state.ok or state.rows %}
@@ -36,8 +44,11 @@
   <div class="draft-actions">
     {% if view in ("visual", "split") %}<button class="retry" hx-post="/drafts/{{ d.id }}/edit" hx-include="#draft-form" hx-target="#editor" hx-swap="outerHTML">Apply to source</button>{% endif %}
     {% if view == "split" %}<button class="retry" hx-post="/drafts/{{ d.id }}/edit" hx-include="#draft-form [name=source], #draft-form [name=title], #draft-form [name=revision], #draft-form [name=view]" hx-target="#editor" hx-swap="outerHTML">Update view from source</button>{% endif %}
-    <button class="retry" hx-post="/drafts/{{ d.id }}/validate" hx-include="#draft-form" hx-target="#state" hx-swap="innerHTML">Validate</button>
+    {% if view == "experiment" %}<button class="retry" hx-post="/drafts/{{ d.id }}/experiment/check" hx-include="#draft-form" hx-target="#state" hx-swap="innerHTML">Check experiment</button>
+    {% else %}<button class="retry" hx-post="/drafts/{{ d.id }}/validate" hx-include="#draft-form" hx-target="#state" hx-swap="innerHTML">Validate</button>{% endif %}
     <button class="retry primary" hx-post="/drafts/{{ d.id }}/save" hx-include="#draft-form" hx-target="#saved" hx-swap="innerHTML">Save</button>
+    <button class="retry" hx-post="/drafts/{{ d.id }}/snapshot" hx-include="#draft-form [name=revision]" hx-target="#state" hx-swap="innerHTML"
+            title="Freeze the draft as saved - model and experiment - to preview or run it in Gleitzeit">Snapshot to run…</button>
     <span id="saved"></span>
   </div>
 </form>

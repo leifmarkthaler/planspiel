@@ -1,10 +1,12 @@
 """The Studio web application (FastAPI + Jinja2 + HTMX 2, all files vendored).
 
-Read-only: only GET routes; result folders are found under the given roots and
-addressed by an opaque id, never by a path from the URL. Worlds are loaded from
-Gleitzeit with their runs verified (planspiel.dataset.load_worlds) and played
-back by the kernel - Studio shows what the records say, it computes nothing."""
+Results are read-only: result folders are found under the given roots and addressed by an opaque
+id, never by a path from the URL. Worlds are loaded from Gleitzeit with their runs verified
+(planspiel.dataset.load_worlds) and replayed by the kernel only to inspect them, every step checked
+against its hash. Drafts are written in Studio's own workspace; anything new runs in Gleitzeit
+(execution.py: snapshot -> approval -> start, each an explicit POST) - Studio computes no results."""
 import os
+import time
 from importlib import metadata
 from typing import Callable, Dict, List, Optional
 
@@ -241,7 +243,8 @@ def play(module, start: Dict, steps: List[Dict], allowed: Optional[List[str]] = 
 
 def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] = None,
                host: Optional[str] = None, scenario_modules: Optional[List[str]] = None,
-               token: Optional[str] = None, workspace: Optional[str] = None) -> FastAPI:
+               token: Optional[str] = None, workspace: Optional[str] = None, results_dir: Optional[str] = None,
+               launcher: Optional[Callable] = None) -> FastAPI:
     """`host`: the loopback address Studio listens on, if not one of LOCAL_HOSTS (e.g. 127.0.0.2);
     requests naming any other host are refused (protection against DNS rebinding).
     `scenario_modules`: modules besides the packaged scenarios that playback may import.
@@ -517,11 +520,16 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
         except WorkspaceError as exc:
             raise HTTPException(404, str(exc))
 
+    def experiment_template(d: Dict) -> str:
+        from .execution import template
+        return template(d["model"]) if d.get("model") else "name: my-experiment\nseeds: {start: 0, stop: 10}\n"
+
     @app.get("/drafts/{draft_id}", response_class=HTMLResponse)
     def draft(request: Request, draft_id: str, view: str = "split"):
         d = draft_or_404(draft_id)
-        return page(request, "draft.html", d=d, view=view if view in ("source", "visual", "split") else "split",
-                    state=authoring.state(d["source"]), nav="drafts")
+        return page(request, "draft.html", d=d,
+                    view=view if view in ("source", "visual", "split", "experiment") else "split",
+                    state=authoring.state(d["source"]), experiment_template=experiment_template(d), nav="drafts")
 
     @app.post("/drafts/{draft_id}/validate", response_class=HTMLResponse)
     async def validate(request: Request, draft_id: str):
@@ -537,14 +545,16 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
         d = draft_or_404(draft_id)
         f = form_of(await request.form())
         source, problems = authoring.apply_edits(f.get("source", ""), f)
-        return page(request, "_draft_editor.html", d={**d, "source": source}, view=f.get("view", "split"),
-                    state=authoring.state(source, extra=problems))
+        return page(request, "_draft_editor.html", d={**d, "source": source, "experiment": f.get("experiment", d.get("experiment"))},
+                    view=f.get("view", "split"), state=authoring.state(source, extra=problems),
+                    experiment_template=experiment_template(d))
 
     @app.post("/drafts/{draft_id}/save", response_class=HTMLResponse)
     async def save(request: Request, draft_id: str):
         from .workspace import Conflict
         d = draft_or_404(draft_id)
         f = form_of(await request.form())
+        experiment_text = f.get("experiment")
         source = f.get("source", "")
         model, _ = authoring.read(source)
         try:
@@ -553,10 +563,135 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
             raise HTTPException(400, "revision")
         try:
             revision = ws.save(draft_id, source, (f.get("title") or d["title"])[:200], based_on=based_on,
-                               model=model.spec() if model else None)
+                               model=model.spec() if model else None, experiment=experiment_text)
         except Conflict as exc:
             return page(request, "_draft_saved.html", conflict=str(exc), revision=based_on)
         return page(request, "_draft_saved.html", conflict=None, revision=revision, valid=model is not None)
+
+    # ------------------------------------------------------------ execution (decision 0030; design note 8)
+
+    from . import execution
+    from .workspace import WorkspaceError
+    run_into = os.path.realpath(results_dir or roots[0]) if (results_dir or roots) else None
+    start_runner = launcher or execution.launch
+
+    @app.post("/drafts/{draft_id}/experiment/check", response_class=HTMLResponse)
+    async def check_experiment(request: Request, draft_id: str):
+        """Static: the experiment's schema against the draft's model as the source now reads."""
+        draft_or_404(draft_id)
+        f = form_of(await request.form())
+        model, _ = authoring.read(f.get("source", ""))
+        raw, problems = execution.check_experiment(f.get("experiment", ""), model.spec() if model else None)
+        return page(request, "_experiment_state.html", raw=raw, problems=problems)
+
+    @app.post("/drafts/{draft_id}/snapshot")
+    async def snapshot(request: Request, draft_id: str):
+        """Freeze the draft as saved (not the editor's unsaved text) - its model and experiment."""
+        from planspiel.model import Model, ModelError
+        d = draft_or_404(draft_id)
+        f = form_of(await request.form())
+        if str(d["revision"]) != f.get("revision"):
+            return page(request, "_snapshot_refused.html", problems=[
+                f"the draft is at revision {d['revision']}, the editor at {f.get('revision')} - reload it"])
+        problems = []
+        spec = d.get("model")
+        if spec is None:
+            problems.append("the saved source does not read as a model")
+        else:
+            try:
+                problems += Model.from_spec(spec).problems()
+            except ModelError as exc:
+                problems.append(str(exc))
+        raw, more = execution.check_experiment(d.get("experiment") or "", spec if not problems else None)
+        problems += more if not problems else []
+        if problems:
+            return page(request, "_snapshot_refused.html", problems=problems)
+        h, _new = ws.freeze(execution.freeze(spec, raw, d))
+        from fastapi.responses import Response
+        return Response(status_code=200, headers={"HX-Redirect": f"/snapshots/{h}"})
+
+    def snapshot_or_404(h: str) -> Dict:
+        try:
+            return ws.snapshot(h)
+        except WorkspaceError as exc:
+            raise HTTPException(404, str(exc))
+
+    @app.get("/snapshots/{h}", response_class=HTMLResponse)
+    def snapshot_page(request: Request, h: str):
+        snap = snapshot_or_404(h)
+        plans, problems = {}, []
+        for kind in ("preview", "run"):
+            try:
+                plans[kind] = execution.plan(snap, kind)
+            except Exception as exc:                          # noqa: BLE001 - shown, nothing approvable
+                problems.append(f"{kind}: {exc}")
+        return page(request, "snapshot.html", h=h, snap=snap, plans=plans, problems=problems,
+                    run_into=run_into, nav="drafts")
+
+    @app.post("/snapshots/{h}/approve", response_class=HTMLResponse)
+    async def approve(request: Request, h: str):
+        """The approval: exactly this snapshot (by hash), this kind, this plan - its own POST."""
+        snap = snapshot_or_404(h)
+        kind = form_of(await request.form()).get("kind")
+        if kind not in ("preview", "run"):
+            raise HTTPException(400, "kind: preview or run")
+        if run_into is None:
+            raise HTTPException(409, "Studio has no results folder to run into")
+        plan = execution.plan(snap, kind)
+        approval_id = ws.approve(h, kind, plan)
+        return page(request, "_approval.html", a=ws.approval(approval_id), h=h)
+
+    @app.post("/approvals/{approval_id}/start", response_class=HTMLResponse)
+    async def start(request: Request, approval_id: str):
+        """Start what was approved: the approval is used up first (atomically - a second click or a
+        reload finds it gone); the snapshot must still have its hash, and the plan must be the one
+        approved (the same experiment, the same Gleitzeit)."""
+        from planspiel import core
+        try:
+            a = ws.consume(approval_id)
+            snap = ws.snapshot(a["snapshot"])
+        except WorkspaceError as exc:
+            return page(request, "_start_refused.html", problem=str(exc))
+        plan = execution.plan(snap, a["kind"])
+        if core.digest(plan) != a["plan_digest"]:
+            return page(request, "_start_refused.html",
+                        problem="what would run is no longer what was approved (the Gleitzeit address or the "
+                                "code changed) - approve again")
+        import json as _json
+        import yaml as _yaml
+        stamp = time.strftime("%Y%m%dT%H%M%S")
+        name = plan["experiment"]["name"]
+        out = os.path.join(run_into, f"{name}-{a['snapshot'][7:19]}-{stamp}")
+        inputs = ws.launch_inputs(approval_id, {
+            "model.json": _json.dumps(snap["model"]),
+            "experiment.yaml": _yaml.safe_dump({**plan["experiment"], "scenario": "model:model.json"},
+                                               sort_keys=False)})
+        os.makedirs(out)
+        record = {"id": approval_id, "snapshot": a["snapshot"], "kind": a["kind"], "experiment": name,
+                  "out": out, "gleitzeit": plan["gleitzeit"], "started": time.strftime("%Y-%m-%d %H:%M:%S"),
+                  "status": "running", "draft": snap["draft"]}
+        ws.record_run(approval_id, record)
+        pid = start_runner(execution.command(os.path.join(inputs, "experiment.yaml"), out, a["snapshot"]),
+                           execution.environment(), os.path.join(out, "studio-run.log"),
+                           execution.PREVIEW_TIMEOUT_S if a["kind"] == "preview" else None,
+                           lambda outcome: ws.record_run(approval_id, outcome))
+        ws.record_run(approval_id, {"pid": pid})
+        return page(request, "_started.html", r={**record, "pid": pid})
+
+    def run_view(r: Dict) -> Dict:
+        if r.get("status") == "running" and r.get("pid"):
+            try:
+                os.kill(r["pid"], 0)
+            except ProcessLookupError:
+                r = {**r, "status": "ended - outcome not seen by this Studio (restarted?); see the results"}
+            except PermissionError:
+                pass
+        key = results._key(os.path.realpath(r["out"])) if os.path.isfile(os.path.join(r["out"], "checks.json")) else None
+        return {**r, "key": key}
+
+    @app.get("/runs", response_class=HTMLResponse)
+    def runs(request: Request):
+        return page(request, "runs.html", rows=[run_view(r) for r in ws.runs()], nav="runs")
 
     @app.get("/scenarios", response_class=HTMLResponse)
     def scenario_list(request: Request):

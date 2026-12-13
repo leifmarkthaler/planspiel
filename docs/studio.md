@@ -32,6 +32,28 @@ that does not read as a model is kept as it is.
 
 Studio runs nothing new itself (decision 0030): a preview or an experiment of a draft is a Gleitzeit run.
 
+## Running a draft (snapshot, approval, start)
+
+A draft runs only in Gleitzeit, and only after three explicit steps (each a POST from Studio's pages,
+with the session's CSRF token - never a link or a GET):
+
+1. **Snapshot** - the draft *as saved* (its model and its experiment, the Experiment view's YAML) is frozen
+   with the identities of the code that will run it. Its hash names it; the same content is the same
+   snapshot; a changed draft is a new one. A snapshot whose stored content no longer has its hash is refused.
+2. **Approve** - the snapshot's page shows two plans: a **preview** (the first 2 seeds, at most 30 moments,
+   no branching or interventions, stopped after 10 minutes) and the **run** as written - worlds, Gleitzeit
+   runs at most, model calls at most, the Gleitzeit address, the results folder. An approval names exactly
+   one snapshot by hash, its kind and that plan.
+3. **Start** - uses the approval up atomically (a reload or a double click finds it gone), checks that the
+   snapshot still has its hash and that the plan is still the one approved (the same Gleitzeit, the same
+   code), then starts `python -m planspiel.experiment ... --snapshot <hash>` as a separate process. Every
+   world's first Gleitzeit run carries the snapshot's hash as an input; `experiment.yaml` and `checks.json`
+   name it. **Runs** lists what was started, its status and its results.
+
+Studio passes the Gleitzeit address explicitly (`GLEITZEIT_API_URL`); the token is never in a snapshot,
+an approval, a run record or the runner's arguments - the runner's Gleitzeit client authenticates as the
+CLI does. Results are written under Studio's first results folder (`create_app(results_dir=...)`).
+
 ## Access
 
 Studio is single-user and uses **Gleitzeit's single token** (decision 0030) - found as Gleitzeit finds
