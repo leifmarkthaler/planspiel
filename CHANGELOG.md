@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.3 - unreleased (computational identity)
+
+The computational identity split (decision 0028); no new statistical method, no change to any result:
+
+- **Three fingerprints** in every record and result (`fingerprint_schema: 2`): `simulation_digest`
+  (everything that can influence a world, and every unlisted file), `analysis_digest` (the analysis
+  and its reporting - `analysis.py`, `stats.py`, `conditions.py`, `tested_conditions.json`,
+  `report.py`, `explain.py`, `validation*.py`), `application_digest` (the package version; the
+  application layer, `studio/`, when present). The legacy `source_digest` is still recorded,
+  unchanged.
+- **Playback follows the simulation fingerprint**: a new report wording or a new package version no
+  longer makes recorded worlds "another engine". Records from before 0.5.3 keep the legacy rule -
+  nothing is reinterpreted.
+- **A later report says whether it is the original analysis**: with other analysis code, the saved
+  numbers and decisions are shown with this Planspiel's wording - "a rendering, not a reproduction
+  of the original analysis"; for older results, "cannot be compared".
+- **`planspiel.analysis`**: the analysis of an experiment, moved unchanged out of `experiment.py`
+  (re-exported there - interfaces and result formats unchanged). Checked: every CI experiment run
+  before and after the move gives identical comparisons, checks, intervention effects, outcomes,
+  worlds and final states.
+- Tests: the partition, the dependency boundaries (nothing a world executes reaches analysis or
+  application code), the change matrix, legacy records, an installed wheel's fingerprints equal to
+  the source tree's. Docs: `docs/identity.md`.
+
 ## 0.5.2 - 2026-12-12 (audit of 0.5.1: two correctness fixes; a stable baseline for research use)
 
 - **Observed rarity of binary outcomes** (audit section 1): declared rarity still alone decides the

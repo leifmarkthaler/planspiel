@@ -4,7 +4,7 @@ Split out of experiment.py (decision 0028) so the analysis has its own fingerpri
 (identity.analysis_digest): per-agent outcomes and their intervals, the comparisons
 (stats.compare / compare_axis), the descriptive intervention effects, the coupling
 statement, and the report (markdown). Nothing here runs a world or changes one; the
-simulation never imports this module (tests/test_identity.py). Moved unchanged -
+simulation never imports this module (tests/test_identity_split.py). Moved unchanged -
 methods, interfaces and result formats are the same; experiment.py re-exports every
 name.
 """
