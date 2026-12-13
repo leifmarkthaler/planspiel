@@ -9,10 +9,13 @@ operation goes through directory descriptors opened one component at a time with
 workspace root; a file is written to a new temporary name (O_CREAT | O_EXCL | O_NOFOLLOW) in that open
 directory and renamed into place within it (os.replace with the same dir_fd) - the path is never
 resolved again. Draft ids are generated ([0-9a-f]{20}); a save carries the revision it was based on and
-is refused when the draft has moved on (one user, but two tabs). Result folders and installed
+is refused when the draft has moved on (one user, but two tabs) - the read, the compare and the write
+under an exclusive flock on the draft's directory descriptor (released when it is closed). Result folders
+and installed
 examples are never written.
 """
 import errno
+import fcntl
 import json
 import os
 import secrets
@@ -117,6 +120,9 @@ class Workspace:
         the source reads as one, else None (model.json is then removed - it would be stale)."""
         _valid_id(draft_id)
         with self._dir("drafts", draft_id) as d:
+            # read - compare - write under an exclusive lock on the draft's directory descriptor: two
+            # near-simultaneous saves (two tabs) cannot both pass the revision check
+            fcntl.flock(d, fcntl.LOCK_EX)
             if self._between:
                 self._between(draft_id)
             meta = json.loads(self._read(d, "meta.json") or "null")

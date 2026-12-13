@@ -116,3 +116,59 @@ def test_a_symlinked_workspace_or_drafts_folder_is_refused(tmp_path):
     with pytest.raises(WorkspaceError, match="symlink"):
         Workspace(str(ws_dir)).create("a", "t")
     assert _snapshot(out) == {"keep.txt": b"untouched"}
+
+
+def test_two_saves_at_the_same_time_cannot_both_pass_the_revision_check(tmp_path):
+    """Two tabs saving from the same revision at once (the auditor's point on 81b7690): the second
+    waits for the first's lock, then sees revision 2 and is a conflict - never two revisions 2."""
+    import threading
+    import time
+    ws = Workspace(str(tmp_path / "ws"))
+    i = ws.create("a", "t")
+    gate = threading.Barrier(2)
+
+    def slow(draft_id):
+        time.sleep(0.2)                                                   # inside the lock: widen the window
+    racer = Workspace(str(tmp_path / "ws"), between=slow)
+    results = []
+
+    def save(text):
+        gate.wait()
+        try:
+            results.append(("saved", racer.save(i, text, "t", based_on=1)))
+        except Conflict as exc:
+            results.append(("conflict", str(exc)))
+    threads = [threading.Thread(target=save, args=(t,)) for t in ("tab one", "tab two")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(r[0] for r in results) == ["conflict", "saved"], results
+    assert [r[1] for r in results if r[0] == "saved"] == [2]
+    assert ws.read(i)["revision"] == 2 and ws.read(i)["source"] in ("tab one", "tab two")
+
+
+def test_without_the_lock_the_race_is_real(tmp_path, monkeypatch):
+    """The control: with flock made a no-op, the same race lets both saves pass."""
+    import fcntl
+    import threading
+    import time
+    monkeypatch.setattr(fcntl, "flock", lambda fd, op: None)
+    ws = Workspace(str(tmp_path / "ws"))
+    i = ws.create("a", "t")
+    gate = threading.Barrier(2)
+    racer = Workspace(str(tmp_path / "ws"), between=lambda d: time.sleep(0.2))
+    passed = []
+
+    def save(text):
+        gate.wait()
+        try:
+            passed.append(racer.save(i, text, "t", based_on=1))
+        except Conflict:
+            pass
+    threads = [threading.Thread(target=save, args=(t,)) for t in ("one", "two")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert passed == [2, 2]
