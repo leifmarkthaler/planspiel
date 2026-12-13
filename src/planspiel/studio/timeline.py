@@ -61,3 +61,39 @@ def build(records: List[Dict]) -> Optional[Dict]:
     height = TOP + LANE_H * len(LANES) + 24
     return {"width": WIDTH, "height": height, "left": LEFT, "right": WIDTH - RIGHT, "marks": marks, "ticks": ticks,
             "lanes": [{"name": name, "y": lane_y[name]} for name in LANES], "axis_y": TOP + LANE_H * len(LANES)}
+
+
+FAMILY_W, FAMILY_LEFT, FAMILY_ROW = 960, 250, 30
+
+
+def family_layout(fam: Dict) -> Dict:
+    """An original and its derived worlds on one decision axis: the original from 0 to its last
+    decision; a branch or intervention leaves it after its branch point k (replayed history shared
+    up to k); a full rerun runs from 0 again (nothing reused, the switch at k)."""
+    rows = [fam["original"]] + fam["members"]
+    last = max([r.get("moments") or 0 for r in rows] + [1])
+    x = lambda n: FAMILY_LEFT + n / last * (FAMILY_W - FAMILY_LEFT - 20)      # noqa: E731
+    out = []
+    for i, r in enumerate(rows):
+        y = 20 + FAMILY_ROW * i
+        k = r.get("k")
+        start = 0 if r["kind"] in ("original", "full rerun") or k is None else k
+        out.append({**r, "y": y, "x0": x(start), "x1": x(r.get("moments") or 0), "xk": x(k) if k is not None else None,
+                    "shared": r["kind"] in ("branch", "intervention") and k is not None})
+    ticks = [{"x": x(n), "label": str(n)} for n in range(0, last + 1, max(1, last // 10))]
+    return {"width": FAMILY_W, "height": 20 + FAMILY_ROW * len(rows) + 22, "rows": out, "ticks": ticks,
+            "left": FAMILY_LEFT, "axis_y": 20 + FAMILY_ROW * len(rows), "x0": x(0)}
+
+
+def align(a: List[Dict], b: List[Dict]) -> List[Dict]:
+    """Two worlds' records side by side by decision number - what each recorded, and whether the
+    recorded actions and resulting states are the same (by their recorded hashes)."""
+    by_a = {r.get("decision"): r for r in a}
+    by_b = {r.get("decision"): r for r in b}
+    out = []
+    for n in sorted(set(by_a) | set(by_b), key=lambda v: (v is None, v)):
+        ra, rb = by_a.get(n), by_b.get(n)
+        out.append({"decision": n, "a": ra, "b": rb,
+                    "same_action": bool(ra and rb and ra.get("action_hash") == rb.get("action_hash")),
+                    "same_state": bool(ra and rb and ra.get("resulting_state_hash") == rb.get("resulting_state_hash"))})
+    return out

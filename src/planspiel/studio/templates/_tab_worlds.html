@@ -8,14 +8,15 @@
   <select name="agent" aria-label="agent"><option value="">every agent</option>{% for a in w.agents %}<option {% if a == w.agent %}selected{% endif %}>{{ a }}</option>{% endfor %}</select>
   <span class="muted">{{ w.total }} world{{ "" if w.total == 1 else "s" }}</span>
 </form>
-<p class="muted small">One line of <code>runs.jsonl</code> per world. A world opens with its runs verified by Gleitzeit;</p>
+<p class="muted small">One line of <code>runs.jsonl</code> per world. A world opens with its runs verified by Gleitzeit; "family" shows an original with its branches, interventions and full reruns.</p>
 <div class="scroll"><table class="table" id="worlds-table">
-<tr><th>World</th><th>Kind</th><th>Agent</th><th>Seed</th><th>Decisions</th><th>Gleitzeit runs</th><th>Complete</th></tr>
+<tr><th>World</th><th>Kind</th><th>Agent</th><th>Seed</th><th>Decisions</th><th>Gleitzeit runs</th><th>Complete</th><th></th></tr>
 {% for r in w.rows %}
 <tr><td><a href="/experiments/{{ e.id }}/worlds/{{ r.id }}">{{ r.id }}</a></td>
 <td>{{ r.kind }}{% if r.k is not none %} after {{ r.k }}{% endif %}</td><td><code>{{ r.agent }}</code></td><td>{{ r.config.seed }}</td><td>{{ r.moments }}</td>
 <td>{% for x in r.runs %}<a href="{{ gleitzeit() }}/workflows/{{ x }}" target="_blank" rel="noopener"><code>{{ x[9:17] }}</code></a> {% endfor %}</td>
-<td>{% if r.ok %}<span class="badge passed">yes</span>{% else %}<span class="badge failed">no</span>{% endif %}</td></tr>
+<td>{% if r.ok %}<span class="badge passed">yes</span>{% else %}<span class="badge failed">no</span>{% endif %}</td>
+<td><a href="/experiments/{{ e.id }}/family/{{ r.original or r.id }}">family</a></td></tr>
 {% endfor %}
 </table></div>
 {% if w.pages > 1 %}

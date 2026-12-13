@@ -815,3 +815,76 @@ def test_the_inspector_holds_every_steps_full_record_and_keeps_truth_apart(clien
     assert page.index("what the deciders saw") < page.index("Hidden truth at the end")
     inspector = page[page.index('<div class="inspector">'):page.index("Hidden truth at the end")]
     assert '"u":' not in inspector and '"y0":' not in inspector         # truth fields never in a step
+
+
+# ---------------------------------------------------------------- stage 1.1: counterfactual explorer
+
+def test_a_family_is_its_original_and_every_recorded_world_derived_from_it(root):
+    import json
+    folder = os.path.join(root, "ci-dataset")
+    with open(os.path.join(folder, "runs.jsonl")) as f:
+        rows = [json.loads(l) for l in f]
+    original = "s0-p10-nkeyed-treat_none"
+    derived = {r["id"] for r in rows if r["id"].startswith(original + "/")}
+    fam = results.family(folder, original)
+    assert fam["original"]["id"] == original and {m["id"] for m in fam["members"]} == derived and derived
+    kinds = {m["id"]: (m["kind"], m["k"]) for m in fam["members"]}
+    assert kinds[original + "/k3-treat_all"] == ("branch", 3)
+    assert kinds[original + "/full-k3-treat_all"][0] == "full rerun" and kinds[original + "/full-k3-treat_all"][1] == 3
+    assert results.family(folder, original + "/k3-treat_all") is None      # not an original
+
+
+def test_an_intervention_is_recognised_from_its_recorded_spec():
+    row = {"id": "s0-p6/k3-do1", "method": "replay_branch", "parent": "s0-p6", "after_decision": 3,
+           "agent": 'treat_none!3|p04={"treat":true}', "spec": 'treat_none!3|p04={"treat":true}'}
+    assert results.kind_of(row) == "intervention" and results.original_of(row) == "s0-p6" and results.branch_point(row) == 3
+    assert results.kind_of({**row, "agent": "treat_none>treat_all@3", "spec": "treat_none>treat_all@3"}) == "branch"
+
+
+def test_the_family_page_draws_shared_history_and_branch_points(client):
+    import re
+    key = _key(client)
+    original = "s0-p10-nkeyed-treat_none"
+    page = client.get(f"/experiments/{key}/family/{original}").text
+    worlds = re.findall(r'<g class="world ([a-z-]+)" data-world="([^"]+)"', page)
+    assert worlds[0] == ("original", original)
+    assert ("branch", original + "/k3-treat_all") in worlds and ("full-rerun", original + "/full-k3-treat_all") in worlds
+    assert page.count('class="shared"') == sum(1 for kind, _ in worlds if kind in ("branch", "intervention"))
+    assert f"compare?a={original}&amp;b={original}%2Fk3-treat_all" in page or "compare with the original" in page
+    assert client.get(f"/experiments/{key}/family/nope").status_code == 404
+    assert "family" in client.get(f"/experiments/{key}?tab=worlds").text
+
+
+def _two_originals():
+    import json
+    with open(os.path.join(FIXTURE, "runs.jsonl")) as f:
+        rows = [json.loads(l) for l in f]
+    a = next(r for r in rows if r["id"] == "s0-p10-nkeyed-treat_none")
+    b = next(r for r in rows if r["id"] == "s0-p10-nkeyed-treat_all")
+    return a, b
+
+
+def test_two_recorded_worlds_side_by_side(client):
+    a, b = _two_originals()
+    key = _key(client)
+    shell = client.get(f"/experiments/{key}/compare", params={"a": a["id"], "b": b["id"]}).text
+    assert "compare-details" in shell and 'hx-trigger="load"' in shell and "no statistical comparison" in shell
+    page = client.get(f"/experiments/{key}/compare-details", params={"a": a["id"], "b": b["id"]}).text
+    assert "First difference" in page and "decision 1" in page                 # treat_none vs treat_all: from the start
+    assert "Hidden truth at the end" in page and "differs" in page
+    same = client.get(f"/experiments/{key}/compare-details", params={"a": a["id"], "b": a["id"]}).text
+    assert "none - every recorded step is the same" in same and "differs</td>" not in same
+
+
+def test_a_comparison_shows_nothing_of_a_world_that_did_not_verify(root):
+    a, b = _two_originals()
+
+    def loader(line):
+        if line["id"] == b["id"]:
+            return {"state": "mismatch", "world": None, "reason": None,
+                    "sources": {"w": {"state": "mismatch", "reason": "w: evidence does not match its seal"}}}
+        return _kernel_world(line)
+    c = TestClient(create_app([root], world_loader=loader))
+    page = c.get(f"/experiments/{_key(c)}/compare-details", params={"a": a["id"], "b": b["id"]}).text
+    assert "World B: mismatch" in page and "evidence does not match its seal" in page
+    assert "First difference" not in page and "Hidden truth" not in page

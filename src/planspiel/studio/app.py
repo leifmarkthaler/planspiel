@@ -291,32 +291,78 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
         """The world's verification and steps - requested by the world page after it has loaded
         (HTMX), so the page shows a loading state while Gleitzeit is asked."""
         e, line = world_line(key, world_id)
-        got, problem, played = None, None, None
-        if not line.get("ok"):
-            problem = f"this world is incomplete: {line.get('incomplete')}"
-        else:
-            try:
-                got = load_world(line)
-            except Exception as exc:          # noqa: BLE001 - shown on the page
-                problem = f"{type(exc).__name__}: {exc}"
-        w = None
-        if got and got["state"] == "verified" and got["world"] is not None:
-            steps = [record for _, record in got["world"]["steps"]]
-            w = {**got["world"], "records": steps}
-            module = (e["scenario"] or {}).get("module")
-            try:
-                played = play(module, w["start"], steps) if module else \
-                    {"played": False, "reason": "the scenario module is not recorded"}
-            except Exception as exc:          # noqa: BLE001
-                played = {"played": False, "reason": f"{type(exc).__name__}: {exc}"}
-        return page(request, "_world_details.html", e=e, line=line, got=got, w=w, problem=problem,
-                    played=played)
+        got = loaded_world(e, line)
+        return page(request, "_world_details.html", e=e, **got)
 
     @app.get("/experiments/{key}/worlds/{world_id:path}", response_class=HTMLResponse)
     def world(request: Request, key: str, world_id: str):
         e, line = world_line(key, world_id)
         return page(request, "world.html", e=e, line=line, nav="experiments", pending_wait=PENDING_WAIT_S,
+                    original=results.original_of(line),
                     load_limit=LOAD_LIMIT_S)
+
+    def loaded_world(e: Dict, line: Dict) -> Dict:
+        """A world for display: its verification, records and kernel playback - or why not."""
+        out = {"line": line, "got": None, "problem": None, "w": None, "played": None}
+        if not line.get("ok"):
+            out["problem"] = f"this world is incomplete: {line.get('incomplete')}"
+            return out
+        try:
+            out["got"] = got = load_world(line)
+        except Exception as exc:              # noqa: BLE001 - shown on the page
+            out["problem"] = f"{type(exc).__name__}: {exc}"
+            return out
+        if got["state"] == "verified" and got["world"] is not None:
+            steps = [record for _, record in got["world"]["steps"]]
+            out["w"] = {**got["world"], "records": steps}
+            module = (e["scenario"] or {}).get("module")
+            try:
+                out["played"] = play(module, out["w"]["start"], steps) if module else \
+                    {"played": False, "reason": "the scenario module is not recorded"}
+            except Exception as exc:          # noqa: BLE001
+                out["played"] = {"played": False, "reason": f"{type(exc).__name__}: {exc}"}
+        return out
+
+    @app.get("/experiments/{key}/family/{original_id:path}", response_class=HTMLResponse)
+    def family(request: Request, key: str, original_id: str):
+        """An original world and every recorded world derived from it - from runs.jsonl only."""
+        folder = folder_of(key)
+        e = results.overview(key, folder)
+        fam = results.family(folder, original_id)
+        if fam is None:
+            raise HTTPException(404, "no such original world in this experiment")
+        from . import timeline as tl
+        return page(request, "family.html", e=e, fam=fam, layout=tl.family_layout(fam), nav="experiments")
+
+    @app.get("/experiments/{key}/compare", response_class=HTMLResponse)
+    def compare(request: Request, key: str, a: str, b: str):
+        folder = folder_of(key)
+        e = results.overview(key, folder)
+        la, lb = results.world(folder, a), results.world(folder, b)
+        if la is None or lb is None:
+            raise HTTPException(404, "no such world in this experiment")
+        return page(request, "compare.html", e=e, la=la, lb=lb, nav="experiments", pending_wait=PENDING_WAIT_S,
+                    load_limit=LOAD_LIMIT_S, original=results.original_of(lb) or results.original_of(la) or a)
+
+    @app.get("/experiments/{key}/compare-details", response_class=HTMLResponse)
+    def compare_details(request: Request, key: str, a: str, b: str):
+        """Both worlds verified and played back, side by side by decision; nothing compared statistically."""
+        folder = folder_of(key)
+        e = results.overview(key, folder)
+        la, lb = results.world(folder, a), results.world(folder, b)
+        if la is None or lb is None:
+            raise HTTPException(404, "no such world in this experiment")
+        from . import timeline as tl
+        A, B = loaded_world(e, la), loaded_world(e, lb)
+        rows = tl.align(A["w"]["records"], B["w"]["records"]) if A["w"] and B["w"] else None
+        truth = None
+        if A["played"] and B["played"] and A["played"].get("played") and B["played"].get("played"):
+            ta, tb = A["played"]["truth"], B["played"]["truth"]
+            truth = [{"subject": k, "a": ta.get(k), "b": tb.get(k), "same": ta.get(k) == tb.get(k)}
+                     for k in sorted(set(ta) | set(tb))]
+        diverge = next((r["decision"] for r in rows or [] if not (r["same_action"] and r["same_state"])), None)
+        return page(request, "_compare_details.html", e=e, A=A, B=B, rows=rows, truth=truth, diverge=diverge,
+                    final_same=la.get("final_hash") == lb.get("final_hash"))
 
     @app.get("/scenarios", response_class=HTMLResponse)
     def scenario_list(request: Request):
