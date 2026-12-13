@@ -91,6 +91,7 @@ class Model:
         self.outcomes: Dict[str, Dict] = {}
         self.interventions: Dict[str, Dict] = {}
         self.hooks: Dict[str, Dict] = {}
+        self.policies: Dict[str, Dict] = {}
         self.revealing: Dict[str, Dict[str, str]] = {}
         self._hook_fns: Dict[str, Callable] = {}
 
@@ -177,6 +178,21 @@ class Model:
                                     "until": until_min, "doc": doc}
         return self
 
+    def policy(self, name: str, role: str, fields: Dict[str, Any], doc: str = "") -> "Model":
+        """A scripted policy in the model's own language - no Python. For every action of `role` that
+        is available at a decision, each field named here takes the value of its expression. An
+        expression reads only what the role observes: released measurements (their value), observed
+        baselines and events, the role's own earlier action fields, `now` and `since_start` - and the
+        model's parameters. A name the role cannot see, a random draw or a node function
+        (occurred/when/previous/elapsed: they read the subject's record) is refused when the model is
+        built. A field whose expression gives None is not set (an unreleased measurement is None)."""
+        if not name.isidentifier() or name in self.policies:
+            raise ModelError(f"policy {name!r}: a new identifier")
+        if not fields:
+            raise ModelError(f"policy {name}: at least one field")
+        self.policies[name] = {"role": role, "fields": {f: parse(e).text for f, e in fields.items()}, "doc": doc}
+        return self
+
     def hook(self, name: str, fn: Callable, on=()) -> "Model":
         """Procedural code at a trigger - fn(state, subject) - e.g. the resource lifecycle
         (planspiel.resources). Identified in the model by its module and name."""
@@ -201,7 +217,8 @@ class Model:
         return {"name": self.name, "version": self.version, "doc": self.doc, "horizon_min": self.horizon_min,
                 "subjects": self.subjects, "arrival": self.arrival.text, "params": self.params,
                 "nodes": self.nodes, "outcomes": self.outcomes, "revealing": self.revealing, "interventions": self.interventions, "hooks": self.hooks,
-                "order": declaration_order(self.nodes, self.hooks, self.interventions, self.outcomes),
+                "policies": self.policies,
+                "order": declaration_order(self.nodes, self.hooks, self.interventions, self.outcomes, self.policies),
                 "model_schema": MODEL_SCHEMA,
                 "priorities": PRIORITIES, "key_scheme": KEY_SCHEME, "compiler": COMPILER_VERSION,
                 "temporal_semantics": TEMPORAL_SEMANTICS}
@@ -269,6 +286,8 @@ class Model:
         for node, fields in spec["revealing"].items():
             for field, reason in fields.items():
                 M.reveals(node, field, reason)
+        for k, pol in (spec.get("policies") or {}).items():
+            M.policy(k, pol["role"], pol["fields"], doc=pol.get("doc", ""))
         for k, h in spec["hooks"].items():
             fn = (hooks or {}).get(k)
             if fn is None:
@@ -286,10 +305,10 @@ class Model:
         return problems(self.spec())
 
 
-def declaration_order(nodes: Dict, hooks: Dict, interventions: Dict, outcomes: Dict) -> Dict:
+def declaration_order(nodes: Dict, hooks: Dict, interventions: Dict, outcomes: Dict, policies: Dict) -> Dict:
     """The order of everything the compiler iterates over - as lists, which canonical JSON keeps."""
     return {"nodes": list(nodes), "hooks": list(hooks), "interventions": list(interventions),
-            "outcomes": list(outcomes),
+            "outcomes": list(outcomes), "policies": list(policies),
             "fields": {k: list(n["fields"]) for k, n in nodes.items() if n.get("kind") == "action"}}
 
 
@@ -304,7 +323,7 @@ def in_declared_order(spec: Dict) -> Dict:
     out["nodes"] = {k: dict(spec["nodes"][k]) for k in order["nodes"]}
     for k, names in (order.get("fields") or {}).items():
         out["nodes"][k]["fields"] = {f: spec["nodes"][k]["fields"][f] for f in names}
-    for part in ("hooks", "interventions", "outcomes"):
+    for part in ("hooks", "interventions", "outcomes", "policies"):
         out[part] = {k: spec[part][k] for k in order[part]}
     return out
 
@@ -315,12 +334,46 @@ def order_problems(spec: Dict) -> List[str]:
     if order is None:
         return [] if spec.get("model_schema") is None else ["model_schema 2 without its declaration order"]
     out = []
-    for part in ("nodes", "hooks", "interventions", "outcomes"):
-        if sorted(order.get(part) or []) != sorted(spec[part]) or len(set(order.get(part) or [])) != len(spec[part]):
+    for part in ("nodes", "hooks", "interventions", "outcomes", "policies"):
+        if sorted(order.get(part) or []) != sorted(spec.get(part) or {}) or \
+                len(set(order.get(part) or [])) != len(spec.get(part) or {}):
             out.append(f"order.{part} does not name exactly the model's {part}")
     for k, n in spec["nodes"].items():
         if n.get("kind") == "action" and sorted((order.get("fields") or {}).get(k) or []) != sorted(n["fields"]):
             out.append(f"order.fields.{k} does not name exactly the action's fields")
+    return out
+
+
+POLICY_NAMES = {"now", "since_start"}
+
+
+def policy_inputs(spec: Dict, role: str) -> set:
+    """What a policy of `role` may read: what the role sees, its own fields, the parameters, the clock."""
+    return visible_names(spec, role) | set(spec["params"]) | POLICY_NAMES
+
+
+def policy_problems(spec: Dict) -> List[str]:
+    out = []
+    roles = {n["role"] for n in spec["nodes"].values() if n["kind"] == "action"}
+    fields = fields_of(spec)
+    for k, pol in (spec.get("policies") or {}).items():
+        role = pol["role"]
+        if role not in roles:
+            out.append(f"policy {k}: no action of role {role!r}")
+            continue
+        allowed = policy_inputs(spec, role)
+        for f, text in pol["fields"].items():
+            if fields.get(f) is None or spec["nodes"][fields[f]]["role"] != role:
+                out.append(f"policy {k}: {f} is not a field of an action of role {role}")
+            e = parse(text)
+            hidden = sorted(e.names - allowed)
+            if hidden:
+                out.append(f"policy {k}.{f}: reads {hidden} - a policy sees only what role {role} observes")
+            if e.draws:
+                out.append(f"policy {k}.{f}: a random draw - a scripted policy is deterministic")
+            if e.refs:
+                out.append(f"policy {k}.{f}: occurred/when/previous/elapsed read the subject's record - not "
+                           "what the role observes")
     return out
 
 
@@ -361,6 +414,7 @@ def problems(spec: Dict) -> List[str]:
     if out:
         return out
     spec = in_declared_order(spec)
+    out += policy_problems(spec)
     nodes = spec["nodes"]
     fields = fields_of(spec)
     clash = sorted(set(fields) & (set(nodes) | set(spec["params"]) | RESERVED))
@@ -479,8 +533,15 @@ def compile_into(namespace: Dict, model: Model, policies: Optional[Dict] = None)
     if found:
         raise ModelError(f"model {model.name}: " + "; ".join(found))
     namespace.update(build(model, namespace["__name__"]))
-    if policies is not None:
-        namespace["POLICIES"] = policies
+    declared = namespace.pop("DECLARED_POLICIES", {})
+    if policies is not None or declared:
+        merged = {role: dict(fns) for role, fns in (policies or {}).items()}
+        for role, fns in declared.items():
+            clash = sorted(set(fns) & set(merged.get(role, {})))
+            if clash:
+                raise ModelError(f"policies {clash} of role {role}: declared in the model and given in Python")
+            merged.setdefault(role, {}).update(fns)
+        namespace["POLICIES"] = merged
     # procedural code the model runs (hooks) or is played by (policies) is part of the scenario's
     # source identity: their modules go into SOURCE_MODULES (identity.scenario_identity), unless they
     # are the scenario's own module or Planspiel's (covered by the engine's source digest)

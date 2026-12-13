@@ -133,6 +133,7 @@ called in the scenario's module as `compile_into(globals(), M)`.
 | `Model.hook(name, fn, on=())` | procedural code at a trigger, `fn(state, subject)` (e.g. resources) |
 | `Model.reveals(node, field, reason)` | declares an intended revelation (see `REVEALING`) |
 | `Model.spec()`, `Model.digest()`, `Model.problems()` | the canonical model as JSON (model schema 2: with its declaration order), its digest, what is wrong with it |
+| `Model.policy(name, role, fields, doc='')` | a declared scripted policy - `{field: expression}` over what `role` observes and the parameters; in `POLICIES` after `compile_into` |
 | `Model.from_spec(spec, hooks=None)` | the model a canonical spec describes, rebuilt through the same constructors (every check again); its digest must equal the spec's. Schema 2 and this compiler's version, priorities, key scheme and temporal semantics only; hooks are code - their functions are passed in `hooks`, never looked up from the spec |
 
 A model without actions decides nothing (`DECIDES = False`).

@@ -38,7 +38,8 @@ import sys
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .. import core
-from . import COMPILER_VERSION, PRIORITIES, Model, ModelError, fields_of, in_declared_order, visible_names
+from . import (COMPILER_VERSION, POLICY_NAMES, PRIORITIES, Model, ModelError, fields_of, in_declared_order,
+               policy_inputs, visible_names)
 from .expr import parse
 
 MAX_OPS_PER_MINUTE = 1000
@@ -449,10 +450,43 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                                  "doc": "none or one of " + ", ".join(sorted(spec["interventions"]))}
     METRICS = {k: {kk: vv for kk, vv in o_["metric"].items() if vv is not None or kk == "better"}
                for k, o_ in spec["outcomes"].items()}
+
+    CAST = {"bool": bool, "int": int, "float": float, "str": str}
+
+    def declared_policy(pname: str):
+        """A policy of the model (Model.policy): its fields from the role's observation only."""
+        pol = spec["policies"][pname]
+        role = pol["role"]
+        exprs = {f: parse(t) for f, t in pol["fields"].items()}
+        inputs = sorted(policy_inputs(spec, role) - POLICY_NAMES - set(spec["params"]))
+
+        def act(obs: Dict) -> Dict:
+            env = dict(spec["params"])
+            env.update({n: None for n in inputs})                           # not seen yet: None
+            env.update(now=obs["minute"], since_start=obs["since_start"])
+            env.update({k: v["value"] for k, v in obs["measurements"].items()})
+            env.update(obs["known"])
+            for k, values in obs["own_actions"].items():
+                env[k] = True
+                env.update(values)
+            out = {}
+            for k in obs["decide"]:                                          # the actions available now
+                for f, fs in nodes[k]["fields"].items():
+                    if f in exprs:
+                        v = exprs[f].evaluate(env)
+                        if v is not None:
+                            out[f] = CAST.get(fs.get("type"), lambda x: x)(v)
+            return out
+        act.__qualname__ = act.__name__ = f"declared_policy_{pname}"
+        return act
+
+    DECLARED_POLICIES: Dict[str, Dict] = {}
+    for pname, pol in spec["policies"].items():
+        DECLARED_POLICIES.setdefault(pol["role"], {})[pname] = declared_policy(pname)
     return {
         "SCENARIO": SCENARIO, "MODEL": spec, "MODEL_DIGEST": model_digest, "ACTIONS": ACTIONS,
         "ROLES": {r: {"doc": f"the {r}"} for r in roles}, "DECIDES": bool(roles), "WORLD": WORLD, "METRICS": METRICS,
-        "HIDDEN_KEYS": tuple(hidden_keys),
+        "HIDDEN_KEYS": tuple(hidden_keys), "DECLARED_POLICIES": DECLARED_POLICIES,
         "REVEALING": {r: copy.deepcopy(spec.get("revealing", {})) for r in roles},
         "initial_state": initial_state, "handle": handle, "validate": validate, "apply": apply,
         "observe": observe, "observations": observations, "finished": finished, "outcome": outcome,

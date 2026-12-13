@@ -396,6 +396,7 @@ every scenario lives by, the checks, calibration and experiments in detail.
 | `intervention` | do(node = value) in a window - a WORLD axis `intervention` | - |
 | `hook` | procedural code at a trigger (e.g. `planspiel.resources`) | - |
 | `reveals` | declares that an observed field is meant to reveal a hidden node (the information check reports it as intended) | - |
+| `policy` | a scripted policy in the model's own language: per field of the role's available actions, an expression over what the role observes - released measurements, observed baselines and events, its own earlier fields, `now`, `since_start` - and the parameters (since 0.5.4) | name, role, fields |
 
 Triggers: `"start"`, an event's name, `"released:<measure>"`,
 `"decided:<action>"`, `every(minutes, origin, until)`. Expressions are a
@@ -409,6 +410,12 @@ included - at most 1e15 in magnitude, finite and real (a power is refused before
 is computed when it would exceed that); arithmetic on numbers and booleans only.
 A part made only of constants is checked when the model is built; the rest when a
 world reaches it - an `ExprError`, the same on every machine.
+
+A `policy` needs no Python and no model: `M.policy("threshold", "clinician", {"antibiotics": "crp_lab > cutoff"})`.
+It sees exactly what its role observes - a hidden node, a random draw or a node function
+(`occurred`, `when`, `previous`, `elapsed`) is refused when the model is built - and it is part of the
+model and its digest. Declared policies appear in `POLICIES` next to any given in Python (one name,
+one policy).
 
 An `intervention` replaces a node's equation - do(infected = False) for a
 whole world, a structural intervention compared across worlds with the same

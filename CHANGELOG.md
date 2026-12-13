@@ -22,6 +22,14 @@ The declarative core (decision 0029):
   trajectories (both declarative references, every policy, several world shapes and seeds). Hooks are
   code - passed in, never taken from a spec.
 
+- **Declarative scripted policies** (`Model.policy(name, role, fields)`): a policy in the model's own
+  language - each field of the role's available actions an expression over what the role observes and
+  the parameters; hidden nodes, random draws and node functions are refused when the model is built.
+  Part of the model and its digest; no Python and no LLM needed to test or compare a model. Declared
+  twins of declarative_reference's Python policies give identical trajectories; against an
+  independent oracle written from the specification (no Planspiel code), 960 subjects agree, and a
+  policy with the opposite rule is caught in every world.
+
 Planspiel Studio (decisions 0027, 0029) - the read-only viewer, stages 1 and 1.1:
 
 Stage 1.1 - an exploration environment, still read-only and computing nothing:
