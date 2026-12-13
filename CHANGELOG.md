@@ -46,6 +46,11 @@ The declarative core (decision 0029):
 - **Experiment metadata** (`description`, `research_question`, `authors`, `tags`): in the summary and
   at the top of the report; descriptive, part of no identity.
 
+- **Runs go to the configured Gleitzeit**: every submission (experiments, worlds, continuations, the
+  branch demo, the dataset export) passes `GLEITZEIT_API_URL` as `api_url` - Gleitzeit 0.5.8's builder
+  ignores the variable and went to localhost:8000 (its F12, fixed in Gleitzeit 0.5.9), while Planspiel
+  verified the runs at the configured address. A source check keeps every new call site honest.
+
 Planspiel Studio - authoring and access (decisions 0029, 0030):
 
 - **Drafts**: declarative models written in Studio - one native source text, three views (Visual,

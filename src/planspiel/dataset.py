@@ -714,9 +714,10 @@ if __name__ == "__main__":
         exp = yaml.safe_load(f)
     worlds, left, summary = read_experiment(args.experiment_out)
     keep = {k: summary.get(k) for k in ("checks", "scenario_identity", "engine")}
+    from .branch import API              # the configured Gleitzeit explicitly - 0.5.8's builder ignores it (F12)
     run = export_dataset.run(worlds, exp.get("scenario", "spondylodiscitis"), exp["name"], parse_split(args.split),
                              args.format, left, keep, args.truth, args.split_mode, args.split_salt, args.deep,
-                             timeout=3600)
+                             timeout=3600, api_url=API)
     out = {"run": run.workflow_id, "status": run.status}
     out.update({"result": run.result} if run.ok else {"errors": run.errors})
     print(json.dumps(out, indent=1, default=str))

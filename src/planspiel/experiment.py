@@ -470,7 +470,10 @@ class Runner:
     async def _submit(self, fn, *args):
         async with self.gate:
             t0 = time.perf_counter()
-            run = await fn.run_async(*args, timeout=3600)
+            from . import branch
+            # the configured Gleitzeit (GLEITZEIT_API_URL) explicitly: Gleitzeit 0.5.8's builder ignores it
+            # and goes to localhost:8000 (F12) - runs and their verification must reach the same server
+            run = await fn.run_async(*args, timeout=3600, api_url=branch.API)
             return run, time.perf_counter() - t0
 
     @staticmethod

@@ -295,7 +295,8 @@ if __name__ == "__main__":
     parser.add_argument("--policies", nargs="+", default=["mri_12h", "no_mri"])
     args = parser.parse_args()
 
-    original = encounter.run(args.seed, args.policy, None, None, None, None, 90, "spondylodiscitis", None, timeout=600)
+    original = encounter.run(args.seed, args.policy, None, None, None, None, 90, "spondylodiscitis", None, timeout=600,
+                             api_url=API)
     assert original.ok, original.status
     out = {"original": original.workflow_id, "branched_after_decision": args.after, "branches": {}}
     for policy in args.policies:

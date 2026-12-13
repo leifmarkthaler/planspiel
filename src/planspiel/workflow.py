@@ -219,8 +219,10 @@ def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=No
     from planspiel import core
     from planspiel.branch import encounter_from, task_results
 
+    from planspiel import branch
+    # the configured Gleitzeit (GLEITZEIT_API_URL) explicitly: Gleitzeit 0.5.8's builder ignores it (F12)
     run = encounter.run(seed, agent, patients, spacing_min, mri_units, options, max_moments, scenario, world,
-                        timeout=1800)
+                        timeout=1800, api_url=branch.API)
     runs, records = [run.workflow_id], []
     while True:
         # completed_with_warnings: the loop reached max_moments before the world
@@ -235,7 +237,8 @@ def run_world(seed, agent, patients=1, max_runs=10, spacing_min=30, mri_units=No
         if state["done"] or len(runs) >= max_runs:
             return runs, records, state
         run = encounter_from.run(state, agent, run.workflow_id, state["decisions"], core.digest(state),
-                                 "continuation", options, max_moments, scenario, timeout=1800)
+                                 "continuation", options, max_moments, scenario, timeout=1800,
+                                 api_url=branch.API)
         runs.append(run.workflow_id)
 
 
