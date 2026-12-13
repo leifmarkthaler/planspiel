@@ -5,6 +5,14 @@ type: software
 authors:
   - family-names: Markthaler
     given-names: Leif
+doi: 10.5281/zenodo.25163549
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25163549
+    description: "The concept DOI: every version of Planspiel (resolves to the newest)"
+  - type: doi
+    value: 10.5281/zenodo.25163550
+    description: "Planspiel 0.5.3"
 repository-code: "https://github.com/leifmarkthaler/planspiel"
 license: Apache-2.0
 abstract: >
