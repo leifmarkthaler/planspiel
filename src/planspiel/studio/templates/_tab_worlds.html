@@ -17,7 +17,7 @@
 <td>{{ r.kind }}{% if r.k is not none %} after {{ r.k }}{% endif %}</td><td><code>{{ r.agent }}</code></td><td>{{ r.config.seed }}</td><td>{{ r.moments }}</td>
 <td>{% for x in r.runs %}<a href="{{ gleitzeit() }}/workflows/{{ x }}" target="_blank" rel="noopener"><code>{{ x[9:17] }}</code></a> {% endfor %}</td>
 <td>{% if r.ok %}<span class="badge passed">yes</span>{% else %}<span class="badge failed">no</span>{% endif %}</td>
-<td><a href="/experiments/{{ e.id }}/family/{{ r.original or r.id }}">family</a></td></tr>
+<td>{% if r.family %}<a href="/experiments/{{ e.id }}/family/{{ r.family }}">family</a>{% endif %}</td></tr>
 {% endfor %}
 </table></div>
 {% if w.pages > 1 %}

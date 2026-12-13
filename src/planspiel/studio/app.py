@@ -298,7 +298,8 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
     def world(request: Request, key: str, world_id: str):
         e, line = world_line(key, world_id)
         return page(request, "world.html", e=e, line=line, nav="experiments", pending_wait=PENDING_WAIT_S,
-                    original=results.original_of(line),
+                    original=results.original_of(line) or (line["id"] if (results.family(folder_of(key), line["id"])
+                                                                              or {}).get("members") else None),
                     load_limit=LOAD_LIMIT_S)
 
     def loaded_world(e: Dict, line: Dict) -> Dict:

@@ -21,7 +21,7 @@ the computed interval is not shown. Dashed: an exploratory interval, asked for o
       <line x1="{{ fig.zero }}" x2="{{ fig.zero }}" y1="{{ fig.top }}" y2="{{ fig.bottom }}" class="zero"/>
       {% for r in fig.rows %}
       <g class="row{% if r.caution %} caution{% endif %}" data-interval="{{ 'reported' if r.line else 'not-reported' }}">
-        <text x="{{ fig.label_w - 10 }}" y="{{ r.y + 4 }}" class="label">{{ r.label }}</text>
+        <text x="{{ fig.label_w - 10 }}" y="{{ r.y + 4 }}" class="label">{{ r.short }}<title>{{ r.label }}</title></text>
         {% if r.line %}<line x1="{{ r.line[0] }}" x2="{{ r.line[1] }}" y1="{{ r.y }}" y2="{{ r.y }}" class="ci{% if r.exploratory %} exploratory{% endif %}"/>{% endif %}
         <circle cx="{{ r.cx }}" cy="{{ r.y }}" r="5" class="est{% if not r.line %} alone{% endif %}"><title>{{ r.value }} {{ r.interval }}</title></circle>
       </g>
@@ -55,7 +55,7 @@ over seeds; none with fewer than two seeds. Synthetic - no clinical evidence.</p
     {% for t in o.plot.ticks %}<line x1="{{ t.x }}" x2="{{ t.x }}" y1="{{ o.plot.top }}" y2="{{ o.plot.bottom }}" class="grid"/><text x="{{ t.x }}" y="{{ o.plot.bottom + 16 }}" class="tick">{{ t.label }}</text>{% endfor %}
     {% for r in o.plot.rows %}
     <g class="row" data-interval="{{ 'reported' if r.line else 'not-reported' }}">
-      <text x="{{ o.plot.label_w - 10 }}" y="{{ r.y + 4 }}" class="label">{{ r.label }}{% if r.few %} (few seeds){% endif %}</text>
+      <text x="{{ o.plot.label_w - 10 }}" y="{{ r.y + 4 }}" class="label">{{ r.short }}{% if r.few %} (few seeds){% endif %}<title>{{ r.label }}</title></text>
       {% if r.line %}<line x1="{{ r.line[0] }}" x2="{{ r.line[1] }}" y1="{{ r.y }}" y2="{{ r.y }}" class="ci"/>{% endif %}
       <circle cx="{{ r.cx }}" cy="{{ r.y }}" r="5" class="est"><title>{{ r.value }} {{ r.ci or "-" }}</title></circle>
     </g>

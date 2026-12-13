@@ -194,7 +194,8 @@ Examples, both from the same saved pilot result:
 
 ### `python -m planspiel.studio [DIR ...]`
 
-Planspiel Studio (stage 1, read-only; needs `planspiel[studio]`): the experiment results found under
+Planspiel Studio (stage 1.1, read-only; needs `planspiel[studio]`; pages and guarantees:
+[docs/studio.md](studio.md)): the experiment results found under
 the folders (default `experiments/out`) - the saved reports (standard and educational; an educational
 report not saved is rendered from `checks.json` by `planspiel.report`), the checks,
 the worlds with a link to each Gleitzeit run, the experiment as run - and the packaged scenarios and

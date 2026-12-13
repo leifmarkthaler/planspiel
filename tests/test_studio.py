@@ -725,7 +725,7 @@ def test_the_results_tab_draws_reported_intervals_only(root):
         json.dump(_variants(_summary()), f)
     c = TestClient(create_app([root]))
     page = c.get(f"/experiments/{_key(c)}?tab=results").text
-    rows = re.findall(r'<g class="row[^"]*" data-interval="([a-z-]+)">\s*<text[^>]*>([^<]+)</text>', page)
+    rows = re.findall(r'<g class="row[^"]*" data-interval="([a-z-]+)">\s*<text[^>]*>([^<]+)<title>', page)
     state = {label.split(" - ")[0]: kind for kind, label in rows}
     assert state["treat_all"] == "not-reported" and state["one"] == "not-reported" and state["missing"] == "not-reported"
     assert state["within"] == state["explore"] == state["zero"] == state["degen"] == "reported"
@@ -889,3 +889,27 @@ def test_a_comparison_shows_nothing_of_a_world_that_did_not_verify(root):
     page = c.get(f"/experiments/{_key(c)}/compare-details", params={"a": a["id"], "b": b["id"]}).text
     assert "World B: mismatch" in page and "evidence does not match its seal" in page
     assert "First difference" not in page and "Hidden truth" not in page
+
+
+def test_the_family_link_appears_only_where_there_is_a_family(client):
+    import re
+    key = _key(client)
+    page = client.get(f"/experiments/{key}?tab=worlds").text
+    links = set(re.findall(r'/family/([^"]+)">family', page))
+    assert "s0-p10-nkeyed-treat_none" in links                      # branched in this experiment
+    assert "s0-p10-nkeyed-treat_all" not in links                   # an original nothing was derived from
+    assert "counterfactual family" not in client.get(f"/experiments/{key}/worlds/s0-p10-nkeyed-treat_all").text
+    assert "counterfactual family" in client.get(f"/experiments/{key}/worlds/s0-p10-nkeyed-treat_none").text
+
+
+def test_figure_labels_get_room_for_their_length():
+    """Seen in the screenshots: 'intervention=low_exposure - intervention=none' was cut off on the left."""
+    from planspiel.studio import plots
+    s = _summary()
+    row = dict(s["comparisons"]["exploratory"][0], agent="intervention=low_exposure", reference="intervention=none")
+    fig = plots.forest([row])
+    assert fig["label_w"] >= len("intervention=low_exposure - intervention=none") * 6.6
+    assert fig["rows"][0]["short"] == fig["rows"][0]["label"]
+    long = dict(row, agent="x" * 80)
+    got = plots.forest([long])
+    assert got["label_w"] <= 330 and got["rows"][0]["short"].endswith("…") and len(got["rows"][0]["short"]) == plots.MAX_LABEL

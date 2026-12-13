@@ -1,6 +1,27 @@
 # Changelog
 
-## Unreleased - Planspiel Studio, stage 1 (decision 0027)
+## Unreleased - Planspiel Studio, stages 1 and 1.1 (decision 0027)
+
+Stage 1.1 - an exploration environment, still read-only and computing nothing:
+- **Experiment workspace**: Overview, Results, Worlds, Checks, Definition as tabs with their own
+  addresses (direct links, reload, browser history); worlds filtered and paginated, `runs.jsonl`
+  read as a stream.
+- **Statistical figures** from the structured saved results: forest plots per comparison family
+  and measure (agent-free conditions per stratum), outcomes per agent, interventions (descriptive).
+  Only reported intervals are drawn - a suppressed one is not, the stored computed interval is
+  never used; exploratory intervals dashed and labelled; each row carries the report's
+  annotations (checked against `planspiel.report`).
+- **World timeline** (decisions, events, resource transitions on the virtual clock) and a step
+  inspector with the full record; observations from kernel playback; the hidden truth apart.
+- **Counterfactual explorer**: an original and its branches, interventions and full reruns with
+  their branch points and shared history; two recorded worlds side by side, the first difference.
+- **Verification**: each run's own state (`not checked` for one not answered within the 60 s
+  bound); the records read after verification bound to `runs.jsonl`'s start and final hash and an
+  unbroken chain of steps (a difference is a mismatch).
+- Tests: browser tests (Python Playwright, required in CI on 3.12); `tests/live/check_studio.py`
+  in CI's live job (every kind of world, a corrupted one refused). Docs: `docs/studio.md`.
+
+Stage 1:
 
 - **`python -m planspiel.studio`** (extra `planspiel[studio]`): a local, read-only view of experiment
   results - the saved reports (standard and educational tabs), checks, worlds with links to their

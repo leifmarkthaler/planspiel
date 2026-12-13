@@ -9,6 +9,23 @@ simulation and never writes into a result folder. The core never imports it.
 
 Options and environment: [docs/cli.md](cli.md#studio---results-in-the-browser).
 
+## Pages
+
+| Page | What it shows | Source |
+|---|---|---|
+| Experiments | every result folder under the given folders; one that cannot be read, with its reason | `checks.json`, `experiment.yaml` |
+| Experiment - Overview | completion, Gleitzeit runs verified at run time (E6), the design, coupling, operating conditions | `checks.json`, `experiment.yaml` |
+| Experiment - Results | forest plots of the comparisons (per family and measure; agent-free conditions per stratum), outcomes per agent, single-decision interventions (descriptive), the standard and educational reports | `checks.json` (structured), `summary*.md` |
+| Experiment - Worlds | every world, filtered by id, method and agent, 50 per page | `runs.jsonl`, read as a stream |
+| Experiment - Checks / Definition | checks, verification counts; the experiment as run, engine and scenario identity | `checks.json`, `experiment.yaml` |
+| World | its runs' verification, a timeline on the virtual clock (decisions, events, resource transitions), a step inspector, the hidden truth apart | Gleitzeit (verified), kernel playback |
+| Family | an original and every world derived from it - branches, interventions, full reruns - with branch points and shared history | `runs.jsonl` |
+| Compare | two recorded worlds side by side by decision, the first difference, the hidden truth per subject | Gleitzeit (verified), kernel playback |
+| Scenarios, Validation | the packaged scenarios (unavailable ones with the reason); the tested operating conditions | the package |
+
+Every tab and page has its own address (`?tab=`, filters, page) - links, reload and browser history
+work.
+
 ## What a world page guarantees
 
 A world is shown only when all of the following hold - otherwise its state says why, and nothing of
@@ -42,3 +59,24 @@ Studio shows the saved results: the reports as the runner wrote them (an educati
 saved is rendered from `checks.json` by `planspiel.report`, labelled as such). Intervals are the
 reported ones (`ci`): an interval Planspiel suppressed - outside or known inadequate for the tested
 operating conditions - is not drawn, even though the computed one is stored (`interval_computed`).
+
+Figures draw the saved numbers only, with every annotation the report gives the same comparison
+(tested-conditions state and reason, CAUTION, few seeds, degenerate or zero-width intervals, favours
+or direction only, missing data). Single-decision interventions are descriptive - counts and mean
+differences, no interval. A comparison of two worlds is a description of two trajectories, not a
+statistical comparison.
+
+## Known limitations
+
+- **Engine identity covers Studio's files.** Planspiel's source digest is taken over the whole
+  installed package, `planspiel/studio` included. Records made before an update of Studio count as
+  other engine code: their steps are shown, their observations and hidden truth are not (playback
+  is refused, with the reason). Recorded for the core: exclude `studio/` from the digest.
+- **Outcome distributions** are the saved per-agent summaries (mean or rate, interval over seeds,
+  min/max); per-subject values are not stored in `checks.json`.
+- **Older result formats** (early 0.5.x) lack per-check status, tested-conditions fields and
+  verification counts; Studio says "not recorded". `planspiel.report` drops the word "OUTSIDE" when
+  rendering such a summary (recorded for the core); the saved report keeps it.
+- **Large worlds**: the timeline and inspector render every step of a world; worlds with thousands of
+  decisions are not paginated yet.
+- **A world is loaded twice** when it is opened and then compared - nothing is cached between pages.

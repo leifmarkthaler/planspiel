@@ -9,7 +9,7 @@
   <div><span>Seed</span>{{ line.config.seed }}</div>
   <div><span>Gleitzeit runs</span>{% for r in line.runs %}<a href="{{ gleitzeit() }}/workflows/{{ r }}" target="_blank" rel="noopener"><code>{{ r }}</code></a> {% endfor %}</div>
 </div>
-<p class="muted">World configuration <code>{{ line.config|tojson }}</code> · <a href="/experiments/{{ e.id }}/family/{{ original or line.id }}">counterfactual family</a></p>
+<p class="muted">World configuration <code>{{ line.config|tojson }}</code>{% if original %} · <a href="/experiments/{{ e.id }}/family/{{ original }}">counterfactual family</a>{% endif %}</p>
 
 <div id="details" hx-get="/experiments/{{ e.id }}/details/{{ line.id }}" hx-trigger="load" hx-swap="outerHTML"
      hx-on:htmx:response-error="this.innerHTML = '<div class=&quot;state-box unavailable&quot;><b>Failed</b> - Studio answered ' + event.detail.xhr.status + ' while loading this world.</div>'"

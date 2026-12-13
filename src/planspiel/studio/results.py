@@ -162,11 +162,13 @@ def worlds_page(folder: str, q: str = "", method: str = "", agent: str = "", pag
                 per: int = PAGE_SIZE) -> Dict:
     """One page of the worlds, filtered - read through once, only the page's lines kept."""
     q = q.strip().lower()
-    rows, total, methods, agents = [], 0, set(), set()
+    rows, total, methods, agents, with_family = [], 0, set(), set(), set()
     first = (max(page, 1) - 1) * per
     for r in iter_runs(folder):
         methods.add(r.get("method"))
         agents.add(r.get("agent"))
+        if original_of(r):
+            with_family.add(original_of(r))
         if q and q not in r.get("id", "").lower():
             continue
         if method and r.get("method") != method:
@@ -176,6 +178,8 @@ def worlds_page(folder: str, q: str = "", method: str = "", agent: str = "", pag
         if first <= total < first + per:
             rows.append({**r, "kind": kind_of(r), "original": original_of(r), "k": branch_point(r)})
         total += 1
+    for row in rows:                       # a family link only where there is a family
+        row["family"] = row["original"] or (row["id"] if row["id"] in with_family else None)
     pages = max(1, -(-total // per))
     return {"rows": rows, "total": total, "page": min(max(page, 1), pages), "pages": pages, "per": per,
             "methods": sorted(m for m in methods if m), "agents": sorted(a for a in agents if a),

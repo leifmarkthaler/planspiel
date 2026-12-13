@@ -71,6 +71,19 @@ def notes(c: Dict) -> List[Tuple[str, str]]:
     return out
 
 
+MAX_LABEL = 46                       # characters; a longer label is shortened, the full one in its tooltip
+
+
+def label_width(labels: List[str]) -> int:
+    """Room for the longest label (about 6.6 px a character at 12 px), between 150 and 330 px."""
+    longest = max((min(len(t), MAX_LABEL) for t in labels), default=10)
+    return max(150, min(330, int(longest * 6.6) + 24))
+
+
+def short(text: str) -> str:
+    return text if len(text) <= MAX_LABEL else text[:MAX_LABEL - 1] + "…"
+
+
 def _scale(values: List[float]) -> Tuple[float, float]:
     lo, hi = min(values + [0.0]), max(values + [0.0])
     if lo == hi:
@@ -100,15 +113,16 @@ def forest(rows: List[Dict], label=lambda c: f"{c['agent']} - {c['reference']}")
         return None
     values = [c["difference"] for c in rows] + [x for c in rows if c.get("ci") for x in c["ci"]]
     lo, hi = _scale(values)
-    plot_w = WIDTH - LABEL_W - PAD
-    x = lambda v: LABEL_W + (v - lo) / (hi - lo) * plot_w        # noqa: E731
+    lw = label_width([label(c) for c in rows])
+    plot_w = WIDTH - lw - PAD
+    x = lambda v: lw + (v - lo) / (hi - lo) * plot_w        # noqa: E731
     height = PAD + ROW_H * len(rows) + 28
     items = []
     for i, c in enumerate(rows):
         y = PAD + ROW_H * i + ROW_H / 2
         ci = c.get("ci")
         items.append({
-            "label": label(c), "y": y, "cx": x(c["difference"]), "value": f"{_r4(c['difference']):+}",
+            "label": label(c), "short": short(label(c)), "y": y, "cx": x(c["difference"]), "value": f"{_r4(c['difference']):+}",
             "line": (x(ci[0]), x(ci[1])) if ci else None, "exploratory": bool(ci and c.get("exploratory")),
             "interval": interval_text(c), "caution": bool(c.get("interval_caution")
                                                          or (c.get("rarity") or {}).get("state") == "caution"),
@@ -117,7 +131,7 @@ def forest(rows: List[Dict], label=lambda c: f"{c['agent']} - {c['reference']}")
         })
     return {"width": WIDTH, "height": height, "zero": x(0.0), "top": PAD - 4, "bottom": PAD + ROW_H * len(rows),
             "ticks": [{"x": x(t), "label": f"{t:g}"} for t in _ticks(lo, hi)], "rows": items,
-            "label_w": LABEL_W}
+            "label_w": lw}
 
 
 def by_metric(rows: List[Dict]) -> List[Tuple[str, Dict, Optional[Dict]]]:
@@ -182,19 +196,20 @@ def outcomes(summary: Dict) -> List[Dict]:
         else:
             pad = (hi - lo) * 0.08
             lo, hi = lo - pad, hi + pad
-        plot_w = WIDTH - LABEL_W - PAD
-        x = lambda v: LABEL_W + (v - lo) / (hi - lo) * plot_w    # noqa: E731,B023
+        lw = label_width([t["agent"] + (" (few seeds)" if (t.get("seeds") or 0) < FEW_SEEDS else "") for t in rows])
+        plot_w = WIDTH - lw - PAD
+        x = lambda v: lw + (v - lo) / (hi - lo) * plot_w    # noqa: E731,B023
         items = []
         for i, t in enumerate(rows):
             ci = t.get("ci95_seeds")
-            items.append({"label": t["agent"], "y": PAD + ROW_H * i + ROW_H / 2, "cx": x(value(t)),
+            items.append({"label": t["agent"], "short": short(t["agent"]), "y": PAD + ROW_H * i + ROW_H / 2, "cx": x(value(t)),
                           "value": value(t), "line": (x(ci[0]), x(ci[1])) if ci else None,
                           "few": t.get("seeds") is not None and t["seeds"] < FEW_SEEDS, "seeds": t.get("seeds"),
                           "n": t.get("n"), "patients": t.get("patients"), "true": t.get("true"),
                           "min": t.get("min"), "max": t.get("max"), "ci": ci})
         out.append({"metric": metric, "first": first, "rows": ts,
                     "plot": {"width": WIDTH, "height": PAD + ROW_H * len(rows) + 28, "rows": items,
-                             "top": PAD - 4, "bottom": PAD + ROW_H * len(rows), "label_w": LABEL_W,
+                             "top": PAD - 4, "bottom": PAD + ROW_H * len(rows), "label_w": lw,
                              "ticks": [{"x": x(v), "label": f"{v:g}"} for v in _ticks(lo, hi)],
                              "rate": "rate" in first}})
     return out
