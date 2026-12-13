@@ -8,7 +8,7 @@ statistics benchmark: [ademp.md](ademp.md). Three layers, each where it belongs:
 | Layer | What | Where it runs |
 |---|---|---|
 | Estimator | `stats.estimate`, `stats.cluster_bootstrap` on generated data with known truth | local (`python -m planspiel.validation`) - pure statistics, no worlds |
-| Structural equations | `scenarios/causal_reference.py` against a closed-form oracle that shares no code with the kernel | local / CI (`tests/test_causal_reference.py`) |
+| Structural equations | `scenarios/causal_reference.py` and `causal_reference_shared.py` against oracles written from their specifications that import nothing from Planspiel (`tests/reference/independent_oracles.py`) | local / CI (`tests/test_independent_oracles.py`, `tests/test_causal_reference.py`) |
 | Runs, branches, reruns | the causal reference as Gleitzeit runs: every original, branch and full rerun checked against the oracle (E7) | Gleitzeit (`experiments/causal-reference*.yaml`) |
 
 ## Estimator benchmark - commit c0918fb
@@ -340,11 +340,22 @@ replaces every record and every hash together. Anchoring in the archive is a sec
 storage or an external authentication. Signing and independently protected archives would be separate
 design decisions.
 
-**The closed-form oracles are independent of the queue, not of all code.** `causal_reference` and
-`causal_reference_shared` compute every outcome without the event queue or the resource pool, but they
-share the keyed random numbers, the risk function and the policy resolution with the scenario. The SimPy
-implementation of `causal_reference` (above), written from its specification alone, is the separate
-check; there is none yet for `causal_reference_shared`.
+**How independent each reference is** (0.5.2, after the audit of 0.5.1). A check that shares a component
+with the code it checks cannot find a defect in that component.
+
+| Reference | Shares with the production code | Independent of |
+|---|---|---|
+| Scenario oracles `causal_reference.expected` / `oracle`, `causal_reference_shared.expected` / `oracle` (check E7 in experiments) | the keyed draws (`core.keyed`), the risk function, the policies, the agent-spec parser | the event queue, the resource pool - a **shared-code pathwise consistency check** |
+| `tests/reference/exposure_reference.py` (agentless) | the keyed draws, the declarative model compiler | the event queue - a shared-code consistency check |
+| `tests/reference/independent_oracles.py` - both causal references | nothing: written from the specifications; only variable names, patient ids, policy names and the agent-spec syntax are shared inputs | everything - keyed draws, risk, policies, agent specs, queue, pool |
+| `independent/causal_reference_simpy.py` | nothing (SimPy, from the specification) | everything |
+| `independent/queue_simpy.py`, Erlang C | nothing | everything |
+
+`tests/test_independent_oracles.py` shows the difference: a defect put into the production policy, risk
+function, draw alignment or agent-spec parser - and only there - is found by the independent oracles; the
+scenario's own oracle passes the first three, because it shares them. Pinned keyed-draw vectors fix the
+specification's hash mapping for both sides. Experiments still run E7 with the scenario oracles: it checks
+that runs, branches and reruns agree pathwise, not the shared components.
 
 ## Queueing reference - M/M/c against Erlang C and an independent SimPy model (0.4.1)
 

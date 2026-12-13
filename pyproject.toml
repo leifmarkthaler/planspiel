@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "planspiel"
-version = "0.5.1"
+version = "0.5.3"
 description = "Reproducible stochastic discrete-event simulation for the evaluation of clinical AI agents"
 readme = "README.md"
 license = "Apache-2.0"
@@ -25,7 +25,7 @@ classifiers = [
 # Gleitzeit - tests/test_core.py checks that - so archived experiments can be
 # verified without a running Gleitzeit, Redis or a model.
 # 0.5.1: a loop at its limit ends completed_with_warnings (a long world goes on
-# in a continuation run); 0.5.3: the version Planspiel is tested with
+# in a continuation run); 0.5.8: the version this release is tested with
 dependencies = ["gleitzeit>=0.5.6", "pydantic>=2", "pyyaml>=6"]
 
 [project.urls]
@@ -35,7 +35,8 @@ Source = "https://github.com/leifmarkthaler/planspiel"
 [project.optional-dependencies]
 leakage = ["scikit-learn>=1.4"]                   # planspiel.leakage
 dataset = ["pyarrow>=14"]                         # planspiel.dataset (Parquet; JSON lines need nothing)
-test = ["pytest>=8", "scikit-learn>=1.4", "jsonschema>=4", "simpy>=4", "pyarrow>=14"]   # jsonschema: schema = check(); simpy: the independent comparator
+test = ["pytest>=8", "scikit-learn>=1.4", "jsonschema>=4", "simpy>=4", "pyarrow>=14",
+        "setuptools>=68"]   # jsonschema: schema = check(); simpy: the independent comparator; setuptools: the wheel fingerprint test
 
 [tool.setuptools.packages.find]
 where = ["src"]

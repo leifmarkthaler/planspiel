@@ -19,3 +19,6 @@ audit/
 
 # the decision log - private (what was decided, why, by whom)
 decisions/
+
+# paper planning (JSS manuscript) - private, its own local git repository
+paperplanning/

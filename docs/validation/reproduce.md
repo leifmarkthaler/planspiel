@@ -23,7 +23,9 @@ python -c "from planspiel.identity import engine_identity as e; print(e()['sourc
 ```
 
 and compare it with `engine.source_digest` in the result's JSON. The digest covers Planspiel's own
-files; dependency versions are listed separately (`engine.environment.dependencies`).
+files; dependency versions are listed separately (`engine.environment.dependencies`). Results from
+0.5.3 on also carry the simulation, analysis and application fingerprints
+([identity.md](../identity.md)): a validation result's statistics are the analysis fingerprint's.
 
 **Exact or statistical.** The simulation studies draw every random number from fixed, documented
 seeds - a rerun from the same commit is expected to give the same numbers. Checked on 2026-12-11: the
@@ -83,10 +85,9 @@ random numbers. Every command takes `--json` and `--markdown` for the output.
 Pilots: the same commands with `--phase pilot` (`pilot2a` ... `pilot2d`) and `--reps 500`; their
 reports are archived next to the finals.
 
-**ADEMP 2D ran with uncommitted changes** on top of 5968213 (its JSON records `dirty: true` and the
-diff's hash). The archived report is the result of that run; the exact source is identified by the
-source digest in the JSON, not by a commit. A rerun from 5968213 alone is not guaranteed to be the same
-code.
+**ADEMP 2D records `dirty: true`**: it ran with an uncommitted change on top of 5968213 - documentation
+only (the validation README). Its package source digest equals that of ADEMP 2B and 2C, which ran on the
+clean 5968213, so the calculation's code is 5968213; check it with the digest as above.
 
 The [tested operating conditions](conditions.md) the reports use are derived from the six final
 results: `python -m planspiel.conditions --write` regenerates the table, and

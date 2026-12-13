@@ -193,10 +193,16 @@ def test_every_record_names_the_engine_and_scenario():
 def test_playback_refuses_records_of_other_engine_code():
     import pytest
     start, final, records = world()
-    other = [dict(r, engine=dict(r["engine"], source_digest="sha256:" + "0" * 64)) for r in records]
+    # schema 2 (decision 0028): other simulation code is another engine
+    other = [dict(r, engine=dict(r["engine"], simulation_digest="sha256:" + "0" * 64)) for r in records]
     with pytest.raises(ValueError, match="made by engine"):
         core.playback(start, other, engine)
     assert core.digest(core.playback(start, other, engine, allow_other_engine=True)) == core.digest(final)
+    # a legacy record (no schema 2 fingerprints): the legacy source digest decides, as before
+    legacy = [dict(r, engine={k: v for k, v in dict(r["engine"], source_digest="sha256:" + "0" * 64).items()
+                              if not k.endswith("_digest") or k == "source_digest"}) for r in records]
+    with pytest.raises(ValueError, match="made by engine"):
+        core.playback(start, legacy, engine)
 
 
 def test_the_source_digest_identifies_the_code_wherever_it_lies(tmp_path):
@@ -384,6 +390,69 @@ def test_the_kernel_does_not_import_gleitzeit():
             "print('gleitzeit' in sys.modules)")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
     assert out == "False"
+
+
+OFFLINE_SCRIPT = r"""
+import importlib.abc, json, os, sys, tempfile
+
+class NoGleitzeit(importlib.abc.MetaPathFinder):           # as if Gleitzeit were not installed
+    def find_spec(self, name, path=None, target=None):
+        if name == "gleitzeit" or name.startswith("gleitzeit."):
+            raise ModuleNotFoundError(f"No module named {name!r}", name=name)
+sys.meta_path.insert(0, NoGleitzeit())
+
+from planspiel import core, dataset
+from planspiel.scenarios import causal_reference as c, effective
+
+d = tempfile.mkdtemp()
+seed, agent = 4, "treat_high"
+start = c.initial_state(seed, patients=3)
+state, steps, k = start, [], 0
+while not state["done"]:                                     # the world, played back by the kernel
+    k += 1
+    obs = c.observations(state)
+    state, _, rec = core.step(state, {key: c.POLICIES[effective(agent, k)](o) for key, o in obs.items()}, c)
+    steps.append(("run-1", rec))
+with open(os.path.join(d, "runs.jsonl"), "w") as f:          # an archived experiment's run list
+    f.write(json.dumps({"id": "w1", "config": {"seed": seed, "patients": 3}, "method": "original",
+                        "agent": agent, "spec": agent, "runs": ["run-1"], "ok": True,
+                        "final_hash": core.digest(state)}) + "\n")
+worlds, left, summary = dataset.read_experiment(d)
+w = {**worlds[0], "start": start, "steps": steps}
+rows = {}
+s = dataset.export_world(w, c, "exp", "train", lambda t, r: rows.setdefault(t, []).extend(r))
+print(json.dumps({"gz": dataset.gz is None, "worlds": len(worlds), "left": len(left),
+                  "tables": sorted(t for t in rows if rows[t]), "gleitzeit_loaded": "gleitzeit" in sys.modules}))
+"""
+
+
+def test_an_archived_experiment_is_read_and_exported_without_gleitzeit_installed():
+    """An archival environment without Gleitzeit (assessment revision 3, 2.3): an archived experiment's
+    run list is read, a world played back by the kernel and exported row by row. Loading recorded
+    worlds from Gleitzeit's run results (load_worlds) and the export task need Gleitzeit by design."""
+    import json
+    import subprocess
+    import sys
+    out = subprocess.run([sys.executable, "-c", OFFLINE_SCRIPT], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr[-1500:]
+    got = json.loads(out.stdout.strip().splitlines()[-1])
+    assert got["gz"] and got["worlds"] == 1 and got["left"] == 0 and not got["gleitzeit_loaded"]
+    assert got["tables"], got
+
+
+def test_a_broken_gleitzeit_installation_is_an_error_not_offline_mode():
+    """Gleitzeit installed but failing inside (a missing dependency of its own) must surface."""
+    import subprocess
+    import sys
+    code = ("import importlib.abc, sys\n"
+            "class Broken(importlib.abc.MetaPathFinder):\n"
+            "    def find_spec(self, name, path=None, target=None):\n"
+            "        if name == 'gleitzeit':\n"
+            "            raise ModuleNotFoundError(\"No module named 'some_dependency'\", name='some_dependency')\n"
+            "sys.meta_path.insert(0, Broken())\n"
+            "import planspiel.dataset\n")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert out.returncode != 0 and "some_dependency" in out.stderr
 
 
 # ---------------------------------------------------------------- keyed values

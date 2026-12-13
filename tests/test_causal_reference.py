@@ -1,9 +1,12 @@
 """The analytical causal reference (scenarios/causal_reference.py): known
-structural equations, checked against an oracle that shares no code with the
-simulation - and negative controls that must fail."""
+structural equations, checked against the independent oracle written from the
+specification (tests/reference/independent_oracles.py - no Planspiel imports)
+and the scenario's own shared-code oracle (check E7) - and negative controls
+that must fail. Defects in shared components: tests/test_independent_oracles.py."""
 
-import hashlib
 import json
+import os
+import sys
 
 import pytest
 
@@ -15,22 +18,14 @@ from planspiel.experiment import evaluate, oracle_check
 RISK = {(False, False): 0.20, (False, True): 0.40, (True, False): 0.10, (True, True): 0.20}   # (treated, high)
 
 
-def keyed(seed, stream, key):
-    """core.keyed reimplemented from its definition - the oracle shares no code with the kernel."""
-    h = hashlib.sha256(b"keyed|" + json.dumps([seed, stream, key], sort_keys=True, separators=(",", ":"),
-                                              ensure_ascii=False).encode()).digest()
-    return int.from_bytes(h[:8], "big") / 2 ** 64
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "reference"))
+import independent_oracles as ind  # noqa: E402
+
+keyed = ind.keyed
 
 
 def oracle(seed, patients, agent):
-    out = {}
-    for i in range(1, patients + 1):
-        pid = f"p{i:02d}"
-        x = keyed(seed, "baseline_x", pid) < 0.5
-        rule = effective(agent, i)
-        treat = {"treat_none": False, "treat_all": True, "treat_high": x}[rule]
-        out[pid] = {"high_risk": x, "treated": treat, "adverse": keyed(seed, "outcome_u", pid) < RISK[(treat, x)]}
-    return out
+    return ind.causal(seed, patients, agent)
 
 
 def simulate(seed, agent, patients=10, noise="keyed"):

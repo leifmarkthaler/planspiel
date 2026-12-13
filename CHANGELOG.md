@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.5.3 - 2026-12-13 (computational identity)
+
+The computational identity split (decision 0028); no new statistical method, no change to any result:
+
+- **Three fingerprints** in every record and result (`fingerprint_schema: 2`): `simulation_digest`
+  (everything that can influence a world, and every unlisted file), `analysis_digest` (the analysis
+  and its reporting - `analysis.py`, `stats.py`, `conditions.py`, `tested_conditions.json`,
+  `report.py`, `explain.py`, `validation*.py`), `application_digest` (the package version; the
+  application layer, `studio/`, when present). The legacy `source_digest` is still recorded,
+  unchanged.
+- **Playback follows the simulation fingerprint**: a new report wording or a new package version no
+  longer makes recorded worlds "another engine". Records from before 0.5.3 keep the legacy rule -
+  nothing is reinterpreted.
+- **A later report says whether it is the original analysis**: with other analysis code, the saved
+  numbers and decisions are shown with this Planspiel's wording - "a rendering, not a reproduction
+  of the original analysis"; for older results, "cannot be compared".
+- **`planspiel.analysis`**: the analysis of an experiment, moved unchanged out of `experiment.py`
+  (re-exported there - interfaces and result formats unchanged). Checked: every CI experiment run
+  before and after the move gives identical comparisons, checks, intervention effects, outcomes,
+  worlds and final states.
+- Tests: the partition, the dependency boundaries (nothing a world executes reaches analysis or
+  application code), the change matrix, legacy records, an installed wheel's fingerprints equal to
+  the source tree's. Docs: `docs/identity.md`.
+
+## 0.5.2 - 2026-12-12 (audit of 0.5.1: two correctness fixes; a stable baseline for research use)
+
+- **Observed rarity of binary outcomes** (audit section 1): declared rarity still alone decides the
+  tested conditions and the method; observed rarity is now a separate diagnostic again. When an arm's
+  event rate is strictly below 5% or above 95% with fewer than 100 usable paired seeds and the outcome
+  was not declared rare, the comparison keeps its prespecified estimate and interval, marks the
+  interval (`interval_caution`) and asserts no `favours`; the report says why. Per arm, over the
+  complete pairs, under the estimand; no complete pair: `unavailable`. In the structured results as
+  `rarity`. Statistical methods, estimands and the tested-conditions table are unchanged.
+- **Oracle independence** (audit section 2): the scenarios' own oracles (check E7) share the keyed
+  draws, the risk function, the policies and the agent-spec parser with the scenarios - they are
+  shared-code consistency checks, and the documentation now says so (README, docs/validation, with a
+  table of what each reference shares). New: independent oracles for `causal_reference` and
+  `causal_reference_shared`, written from their specifications with no Planspiel imports
+  (`tests/reference/independent_oracles.py`), compared world by world, with pinned keyed-draw vectors,
+  the specification's population targets and negative controls that perturb only the production side
+  (policy, risk, draw alignment, agent-spec parsing) - the shared oracle misses the first three.
+- **Archived experiments without Gleitzeit** (assessment revision 3): `planspiel.dataset` imports when
+  Gleitzeit is not installed - reading an archived experiment's run list, playing a world back and
+  exporting it work offline (tested in an interpreter where Gleitzeit cannot be imported); loading
+  recorded worlds from Gleitzeit's run results and the export task need Gleitzeit by design. A
+  Gleitzeit that is installed but broken is still an error, never a silent offline mode.
+- `pyproject.toml` names the Gleitzeit version this release is tested with (0.5.8).
+
 ## 0.5.1 - 2026-12-11
 
 - **The published package is tested as installed** (`.github/workflows/installed.yml`,
