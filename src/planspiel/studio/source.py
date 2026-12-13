@@ -18,6 +18,7 @@ problem with its line and column, and the text is kept as it is.
 """
 import ast
 import json
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from planspiel.model import Model, ModelError, every, fire, set_
@@ -190,6 +191,7 @@ def from_source(text: str) -> Tuple[Optional[Model], List[str]]:
     name = None
     problems: List[str] = []
     compiled = False
+    declared_at: Dict[str, int] = {}                  # an element's name -> the line declaring it
     for stmt in tree.body:
         try:
             if isinstance(stmt, ast.ImportFrom) and stmt.module == "planspiel.model" and stmt.level == 0:
@@ -229,6 +231,8 @@ def from_source(text: str) -> Tuple[Optional[Model], List[str]]:
                         raise SourceProblem(f"M.{method}(...) - not a model method", stmt)
                     args, kwargs = _args(call)
                     getattr(model, method)(*args, **kwargs)
+                    if args and isinstance(args[0], str):
+                        declared_at.setdefault(args[0], stmt.lineno)
                     continue
             raise SourceProblem(f"not supported here: {ast.unparse(stmt).splitlines()[0][:80]}", stmt)
         except SourceProblem as e:
@@ -238,7 +242,10 @@ def from_source(text: str) -> Tuple[Optional[Model], List[str]]:
     if model is None and not problems:
         problems.append("no M = Model(...)")
     if model is not None and not problems:
-        problems += [f"model: {p}" for p in model.problems()]
+        for p in model.problems():
+            found = sorted({line for name, line in declared_at.items()
+                            if re.search(rf"(?<![\w.]){re.escape(name)}(?![\w])", p)})
+            problems.append(f"line {found[0]}: {p}" if found else f"model: {p}")
     return (model if not problems else None), problems
 
 

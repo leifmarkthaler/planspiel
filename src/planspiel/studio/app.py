@@ -241,7 +241,7 @@ def play(module, start: Dict, steps: List[Dict], allowed: Optional[List[str]] = 
 
 def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] = None,
                host: Optional[str] = None, scenario_modules: Optional[List[str]] = None,
-               token: Optional[str] = None) -> FastAPI:
+               token: Optional[str] = None, workspace: Optional[str] = None) -> FastAPI:
     """`host`: the loopback address Studio listens on, if not one of LOCAL_HOSTS (e.g. 127.0.0.2);
     requests naming any other host are refused (protection against DNS rebinding).
     `scenario_modules`: modules besides the packaged scenarios that playback may import.
@@ -279,6 +279,8 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS + ([host] if host else []))
     allowed = list(scenario_modules or [])
+    from .workspace import Workspace, default_workspace
+    ws = Workspace(workspace or default_workspace())
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
     templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
     templates.env.filters["markdown"] = render_markdown
@@ -482,6 +484,79 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
         diverge = next((r["decision"] for r in rows or [] if not (r["same_action"] and r["same_state"])), None)
         return page(request, "_compare_details.html", e=e, A=A, B=B, rows=rows, truth=truth, diverge=diverge,
                     final_same=la.get("final_hash") == lb.get("final_hash"))
+
+    # ------------------------------------------------------------ drafts (authoring; decisions 0029, 0030)
+
+    from . import authoring
+
+    def form_of(request_form) -> Dict[str, str]:
+        return {k: str(v) for k, v in request_form.items()}
+
+    @app.get("/drafts", response_class=HTMLResponse)
+    def drafts(request: Request):
+        return page(request, "drafts.html", rows=ws.list(), templates_=authoring.starting_points(), nav="drafts")
+
+    @app.post("/drafts")
+    async def new_draft(request: Request):
+        f = form_of(await request.form())
+        try:
+            source, title = authoring.starting_source(f.get("start", "blank"))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+        model, _ = authoring.read(source)
+        draft_id = ws.create(source, title, model=model.spec() if model else None)
+        if request.headers.get("hx-request"):          # an XHR follows a 303 unseen: HTMX navigates itself
+            from fastapi.responses import Response
+            return Response(status_code=200, headers={"HX-Redirect": f"/drafts/{draft_id}"})
+        return RedirectResponse(f"/drafts/{draft_id}", status_code=303)
+
+    def draft_or_404(draft_id: str) -> Dict:
+        from .workspace import WorkspaceError
+        try:
+            return ws.read(draft_id)
+        except WorkspaceError as exc:
+            raise HTTPException(404, str(exc))
+
+    @app.get("/drafts/{draft_id}", response_class=HTMLResponse)
+    def draft(request: Request, draft_id: str, view: str = "split"):
+        d = draft_or_404(draft_id)
+        return page(request, "draft.html", d=d, view=view if view in ("source", "visual", "split") else "split",
+                    state=authoring.state(d["source"]), nav="drafts")
+
+    @app.post("/drafts/{draft_id}/validate", response_class=HTMLResponse)
+    async def validate(request: Request, draft_id: str):
+        """Static only: the model's constructors and checks - no world is created (decision 0030)."""
+        draft_or_404(draft_id)
+        f = form_of(await request.form())
+        return page(request, "_draft_state.html", state=authoring.state(f.get("source", ""), validated=True))
+
+    @app.post("/drafts/{draft_id}/edit", response_class=HTMLResponse)
+    async def visual_edit(request: Request, draft_id: str):
+        """A visual edit: the changed values applied to the model the current source describes; the
+        source regenerated from it (unsaved until Save)."""
+        d = draft_or_404(draft_id)
+        f = form_of(await request.form())
+        source, problems = authoring.apply_edits(f.get("source", ""), f)
+        return page(request, "_draft_editor.html", d={**d, "source": source}, view=f.get("view", "split"),
+                    state=authoring.state(source, extra=problems))
+
+    @app.post("/drafts/{draft_id}/save", response_class=HTMLResponse)
+    async def save(request: Request, draft_id: str):
+        from .workspace import Conflict
+        d = draft_or_404(draft_id)
+        f = form_of(await request.form())
+        source = f.get("source", "")
+        model, _ = authoring.read(source)
+        try:
+            based_on = int(f.get("revision", ""))
+        except ValueError:
+            raise HTTPException(400, "revision")
+        try:
+            revision = ws.save(draft_id, source, (f.get("title") or d["title"])[:200], based_on=based_on,
+                               model=model.spec() if model else None)
+        except Conflict as exc:
+            return page(request, "_draft_saved.html", conflict=str(exc), revision=based_on)
+        return page(request, "_draft_saved.html", conflict=None, revision=revision, valid=model is not None)
 
     @app.get("/scenarios", response_class=HTMLResponse)
     def scenario_list(request: Request):

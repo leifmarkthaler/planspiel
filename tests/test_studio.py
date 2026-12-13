@@ -26,8 +26,10 @@ TOKEN = "studio-test-token"
 
 
 def create_app(*args, **kwargs):
-    """Studio with a test token (decision 0030: Gleitzeit's single token guards it)."""
-    return _create_app(*args, **{"token": TOKEN, **kwargs})
+    """Studio with a test token (decision 0030: Gleitzeit's single token guards it) and a workspace of
+    its own (never the user's ~/.planspiel/studio)."""
+    import tempfile
+    return _create_app(*args, **{"token": TOKEN, "workspace": tempfile.mkdtemp(prefix="studio-ws-"), **kwargs})
 
 
 class TestClient(RawClient):
@@ -1141,7 +1143,7 @@ def test_the_page_labels_replayed_observations_verified_and_truth_derived(client
 # ---------------------------------------------------------------- the access guard (decision 0030)
 
 def test_every_page_needs_a_session_and_the_login_page_does_not(root):
-    raw = RawClient(_create_app([root], token=TOKEN), base_url="http://127.0.0.1")
+    raw = RawClient(create_app([root]), base_url="http://127.0.0.1")
     r = raw.get("/", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/login?next=/"
     assert raw.get("/scenarios", headers={"hx-request": "true"}).status_code == 401
@@ -1149,7 +1151,7 @@ def test_every_page_needs_a_session_and_the_login_page_does_not(root):
 
 
 def test_logging_in_takes_gleitzeits_token_and_never_stores_it(root):
-    raw = RawClient(_create_app([root], token=TOKEN), base_url="http://127.0.0.1")
+    raw = RawClient(create_app([root]), base_url="http://127.0.0.1")
     own = {"origin": "http://127.0.0.1"}
     bad = raw.post("/login", data={"token": "wrong"}, headers=own, follow_redirects=False)
     assert bad.status_code == 303 and "error=1" in bad.headers["location"]
@@ -1164,10 +1166,10 @@ def test_a_forged_session_or_another_tokens_session_is_refused(root):
     c = TestClient(create_app([root]))
     cookie = c.cookies.get("planspiel_studio_session")
     sid, sig = cookie.rsplit(".", 1)
-    raw = RawClient(_create_app([root], token=TOKEN), base_url="http://127.0.0.1")
+    raw = RawClient(create_app([root]), base_url="http://127.0.0.1")
     raw.cookies.set("planspiel_studio_session", f"{sid}.{'0' * len(sig)}")
     assert raw.get("/", follow_redirects=False).status_code == 303
-    rotated = RawClient(_create_app([root], token="a-new-token"), base_url="http://127.0.0.1")
+    rotated = RawClient(create_app([root], token="a-new-token"), base_url="http://127.0.0.1")
     rotated.cookies.set("planspiel_studio_session", cookie)
     assert rotated.get("/", follow_redirects=False).status_code == 303              # a new token: sessions end
 

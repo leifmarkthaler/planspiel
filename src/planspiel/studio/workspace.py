@@ -62,6 +62,8 @@ class Workspace:
             for p in parts:
                 try:
                     fds.append(os.open(p, _DIR, dir_fd=fds[-1]))
+                except FileNotFoundError:
+                    raise WorkspaceError("no such draft") from None
                 except OSError as e:
                     if e.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK):
                         raise WorkspaceError(f"{'/'.join(parts)}: not a plain folder (a symlink?)") from None

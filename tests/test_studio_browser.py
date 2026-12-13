@@ -75,7 +75,8 @@ def studio(tmp_path_factory):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(create_app([str(root)], world_loader=loader, token=TOKEN),
+    server = uvicorn.Server(uvicorn.Config(create_app([str(root)], world_loader=loader, token=TOKEN,
+                                                      workspace=str(tmp_path_factory.mktemp("ws"))),
                                            host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -229,3 +230,22 @@ def test_a_browser_without_the_token_sees_only_the_login(browser, studio):
     pg.click("button[type=submit]")
     assert "That is not the token" in pg.text_content("body")
     pg.close()
+
+
+def test_a_draft_is_created_edited_validated_and_saved_in_the_browser(page):
+    """Authoring through the page - every write an HTMX POST carrying the session's CSRF token."""
+    page.goto(page.base + "/drafts")
+    page.get_by_role("button", name="Create").click()
+    page.wait_for_url("**/drafts/*")
+    page.wait_for_selector("textarea[name=source]")
+    page.fill("input[name='e:param:p_risk']", "0.6")
+    page.get_by_role("button", name="Apply to source").click()
+    page.wait_for_function("document.querySelector('textarea[name=source]').value.includes(\"'p_risk': 0.6\")")
+    page.get_by_role("button", name="Validate").click()
+    page.wait_for_selector("text=Valid - checked statically")
+    page.get_by_role("button", name="Save").click()
+    page.wait_for_selector("text=Saved - revision 2")
+    page.get_by_role("button", name="Save").click()                       # the revision moved on with it
+    page.wait_for_selector("text=Saved - revision 3")
+    page.goto(page.base + "/drafts")
+    assert "New model" in page.text_content("table")

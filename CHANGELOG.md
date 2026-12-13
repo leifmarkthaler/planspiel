@@ -46,6 +46,20 @@ The declarative core (decision 0029):
 - **Experiment metadata** (`description`, `research_question`, `authors`, `tags`): in the summary and
   at the top of the report; descriptive, part of no identity.
 
+Planspiel Studio - authoring and access (decisions 0029, 0030):
+
+- **Drafts**: declarative models written in Studio - one native source text, three views (Visual,
+  Source, Split); the source read with `ast`, never executed; model -> source -> model lossless by
+  digest; *Validate* static only (the model's checks, the carried-model limits, problems with their
+  lines); visual edits rebuilt through the constructors, invalid ones refused; *Save* with revisions,
+  atomically inside Studio's workspace - symlinks refused, also one placed between check and write.
+- **Access**: Gleitzeit's single token - log in once; a signed session cookie (never the token);
+  every write from Studio's own pages with the session's CSRF token. Sessions are stateless: change
+  the token to end them all.
+- Studio runs nothing new itself: previews and experiments go through Gleitzeit; a recorded world is
+  replayed locally only to inspect it, every step and its observations checked against their hashes,
+  the hidden truth marked as derived by replay.
+
 Planspiel Studio (decisions 0027, 0029) - the read-only viewer, stages 1 and 1.1:
 
 Stage 1.1 - an exploration environment, still read-only and computing nothing:

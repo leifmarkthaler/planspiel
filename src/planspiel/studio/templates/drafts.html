@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Drafts - Planspiel Studio{% endblock %}
+{% block content %}
+<h1>Drafts</h1>
+<p class="muted">Declarative models being written - in Studio's workspace, not in any result folder. Studio checks them
+statically; anything that runs goes through Gleitzeit.</p>
+<div class="scroll"><table class="table">
+<tr><th>Draft</th><th>Kind</th><th>Revision</th><th>Saved</th></tr>
+{% for r in rows %}
+<tr><td><a href="/drafts/{{ r.id }}">{{ r.title }}</a></td><td>{{ r.kind }}</td><td>{{ r.revision if r.revision is not none else "-" }}</td><td class="muted">{{ r.saved or "" }}</td></tr>
+{% else %}
+<tr><td colspan="4" class="muted">No drafts yet.</td></tr>
+{% endfor %}
+</table></div>
+<h2>New draft</h2>
+<form class="filters" hx-post="/drafts">
+  <select name="start" aria-label="starting point">{% for t in templates_ %}<option value="{{ t.key }}">{{ t.title }}</option>{% endfor %}</select>
+  <button type="submit" class="retry">Create</button>
+</form>
+{% endblock %}

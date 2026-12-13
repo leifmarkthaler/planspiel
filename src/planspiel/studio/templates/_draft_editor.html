@@ -1,0 +1,45 @@
+<div id="editor">
+<form id="draft-form" onsubmit="return false">
+  <div class="draft-head">
+    <input type="text" name="title" value="{{ d.title }}" aria-label="title" class="title-input">
+    <input type="hidden" name="revision" id="revision" value="{{ d.revision }}">
+    <input type="hidden" name="view" value="{{ view }}">
+    <span class="muted small">revision {{ d.revision }}</span>
+  </div>
+  <nav class="tabs view-tabs">
+    {% for v in ["visual", "source", "split"] %}<a href="/drafts/{{ d.id }}?view={{ v }}" class="{% if v == view %}active{% endif %}">{{ v|capitalize }}</a>{% endfor %}
+  </nav>
+  <div class="editor-body {{ view }}">
+    {% if view in ("source", "split") %}
+    <div class="pane source-pane">
+      <textarea name="source" spellcheck="false" aria-label="source">{{ d.source }}</textarea>
+    </div>
+    {% else %}<input type="hidden" name="source" value="{{ d.source }}">{% endif %}
+    {% if view in ("visual", "split") %}
+    <div class="pane visual-pane">
+      {% if state.ok or state.rows %}
+      {% set ns = namespace(section="") %}
+      <table class="table compact visual">
+      {% for r in state.rows %}
+        {% if r.section != ns.section %}{% set ns.section = r.section %}<tr><th colspan="3">{{ r.section }}</th></tr>{% endif %}
+        <tr><td><code>{{ r.name }}</code></td><td class="muted small">{{ r.field }}</td>
+        <td><input type="text" name="e:{{ r.key }}" value="{{ r.value }}" aria-label="{{ r.name }} {{ r.field }}"></td></tr>
+      {% endfor %}
+      </table>
+      <p class="muted small">Values and expressions edit here; elements are added or removed in the source view.</p>
+      {% else %}
+      <div class="state-box unavailable">The source does not read as a model - the visual view needs a readable source. The text is kept.</div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="draft-actions">
+    {% if view in ("visual", "split") %}<button class="retry" hx-post="/drafts/{{ d.id }}/edit" hx-include="#draft-form" hx-target="#editor" hx-swap="outerHTML">Apply to source</button>{% endif %}
+    {% if view == "split" %}<button class="retry" hx-post="/drafts/{{ d.id }}/edit" hx-include="#draft-form [name=source], #draft-form [name=title], #draft-form [name=revision], #draft-form [name=view]" hx-target="#editor" hx-swap="outerHTML">Update view from source</button>{% endif %}
+    <button class="retry" hx-post="/drafts/{{ d.id }}/validate" hx-include="#draft-form" hx-target="#state" hx-swap="innerHTML">Validate</button>
+    <button class="retry primary" hx-post="/drafts/{{ d.id }}/save" hx-include="#draft-form" hx-target="#saved" hx-swap="innerHTML">Save</button>
+    <span id="saved"></span>
+  </div>
+</form>
+<div id="state">{% include "_draft_state.html" %}</div>
+</div>

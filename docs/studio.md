@@ -9,6 +9,29 @@ simulation and never writes into a result folder. The core never imports it.
 
 Options and environment: [docs/cli.md](cli.md#studio---results-in-the-browser).
 
+## Authoring (drafts)
+
+**Drafts** holds declarative models being written - in Studio's own workspace (`~/.planspiel/studio`,
+or `create_app(workspace=...)`), never in a result folder or the installed package. A draft starts
+blank or as a copy of a packaged declarative scenario, and is one text: native `planspiel.model`
+source. Three views of it:
+
+- **Source** - the text itself.
+- **Visual** - the model that text describes: parameter values and every expression (baselines, states,
+  measures, events, actions' effects, outcomes, declared policies) as fields; *Apply to source* writes
+  the changed values into the model and the source anew. Elements are added or removed in the source.
+- **Split** - both.
+
+Source is read with Python's `ast` - never imported or executed - and only the model's own calls with
+literal values are accepted; they are made on the real `Model`, whose constructors check everything.
+*Validate* is static: the model's checks and the carried-model limits, with the line of each problem -
+no world is created. A visual edit that would make the model invalid is refused, the source unchanged.
+*Save* writes the draft (its revision must be the one the edit started from) - atomically, inside the
+workspace; a symlink in the way is refused, also one placed between the check and the write. A source
+that does not read as a model is kept as it is.
+
+Studio runs nothing new itself (decision 0030): a preview or an experiment of a draft is a Gleitzeit run.
+
 ## Access
 
 Studio is single-user and uses **Gleitzeit's single token** (decision 0030) - found as Gleitzeit finds

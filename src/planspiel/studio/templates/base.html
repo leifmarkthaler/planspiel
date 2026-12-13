@@ -15,6 +15,7 @@
   <div class="nav-menu">
     <a href="/" class="{% if nav == 'experiments' %}active{% endif %}">Experiments</a>
     <a href="/scenarios" class="{% if nav == 'scenarios' %}active{% endif %}">Scenarios</a>
+    <a href="/drafts" class="{% if nav == 'drafts' %}active{% endif %}">Drafts</a>
     <a href="/validation" class="{% if nav == 'validation' %}active{% endif %}">Validation</a>
     <span class="divider"></span>
     <a href="{{ gleitzeit() }}/workflows" target="_blank" rel="noopener">Gleitzeit ↗</a>
@@ -23,6 +24,6 @@
   </div>
 </div></nav>
 <main class="main">{% block content %}{% endblock %}</main>
-<footer class="footer">Planspiel {{ version }} · Studio stage 1 - read-only: it shows saved results and computes nothing</footer>
+<footer class="footer">Planspiel {{ version }} · Studio - single user (Gleitzeit's token); it shows results, replays recorded worlds to inspect them and checks drafts statically - anything new runs in Gleitzeit</footer>
 </body>
 </html>

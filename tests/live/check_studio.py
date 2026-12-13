@@ -38,7 +38,9 @@ def main(root: str) -> int:
     before = digest(root)
     from planspiel.studio.access import gleitzeit_token
     token, _ = gleitzeit_token()                                   # the live Gleitzeit's own token
-    c = TestClient(create_app([root], token=token), base_url="http://127.0.0.1")
+    import tempfile
+    c = TestClient(create_app([root], token=token, workspace=tempfile.mkdtemp(prefix="studio-ws-")),
+                   base_url="http://127.0.0.1")
     c.post("/login", data={"token": token}, headers={"origin": "http://127.0.0.1"})
     found = {os.path.basename(f): k for k, f in results.discover([root]).items()}
     problems = []
