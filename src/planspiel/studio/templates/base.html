@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Planspiel Studio{% endblock %}</title>
+<link rel="icon" href="{{ url_for('static', path='planspiel.svg') }}">
+<link rel="stylesheet" href="{{ url_for('static', path='studio.css') }}">
+<script src="{{ url_for('static', path=htmx) }}"></script>
+</head>
+<body>
+<nav class="navbar"><div class="nav-container">
+  <a href="/" class="brand"><img src="{{ url_for('static', path='planspiel.svg') }}" alt="" width="22" height="22">
+    <span>Planspiel <b>Studio</b></span></a>
+  <div class="nav-menu">
+    <a href="/" class="{% if nav == 'experiments' %}active{% endif %}">Experiments</a>
+    <a href="/scenarios" class="{% if nav == 'scenarios' %}active{% endif %}">Scenarios</a>
+    <a href="/validation" class="{% if nav == 'validation' %}active{% endif %}">Validation</a>
+    <span class="divider"></span>
+    <a href="{{ gleitzeit() }}/workflows" target="_blank" rel="noopener">Gleitzeit ↗</a>
+  </div>
+</div></nav>
+<main class="main">{% block content %}{% endblock %}</main>
+<footer class="footer">Planspiel {{ version }} · Studio stage 1 - read-only: it shows saved results and computes nothing</footer>
+</body>
+</html>

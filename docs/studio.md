@@ -1,0 +1,89 @@
+# Planspiel Studio
+
+A local, read-only view of Planspiel's results in the browser (decision 0027). Studio is a layer: it
+reads result folders and calls existing Planspiel functions; it computes no statistic, runs no
+simulation and never writes into a result folder. The core never imports it.
+
+    uv pip install "planspiel[studio]"
+    python -m planspiel.studio [DIR ...]          # http://127.0.0.1:8765
+
+Options and environment: [docs/cli.md](cli.md#studio---results-in-the-browser).
+
+## Pages
+
+| Page | What it shows | Source |
+|---|---|---|
+| Experiments | every result folder under the given folders; one that cannot be read, with its reason | `checks.json`, `experiment.yaml` |
+| Experiment - Overview | completion, Gleitzeit runs verified at run time (E6), the design, coupling, operating conditions | `checks.json`, `experiment.yaml` |
+| Experiment - Results | forest plots of the comparisons (per family and measure; agent-free conditions per stratum), outcomes per agent, single-decision interventions (descriptive), the standard and educational reports | `checks.json` (structured), `summary*.md` |
+| Experiment - Worlds | every world, filtered by id, method and agent, 50 per page | `runs.jsonl`, read as a stream |
+| Experiment - Checks / Definition | checks, verification counts; the experiment as run, engine and scenario identity | `checks.json`, `experiment.yaml` |
+| World | its runs' verification, a timeline on the virtual clock (decisions, events, resource transitions), a step inspector, the hidden truth apart | Gleitzeit (verified), kernel playback |
+| Family | an original and every world derived from it - branches, interventions, full reruns - with branch points and shared history | `runs.jsonl` |
+| Compare | two recorded worlds side by side by decision, the first difference, the hidden truth per subject | Gleitzeit (verified), kernel playback |
+| Scenarios, Validation | the packaged scenarios (unavailable ones with the reason); the tested operating conditions | the package |
+
+Every tab and page has its own address (`?tab=`, filters, page) - links, reload and browser history
+work.
+
+## What a world page guarantees
+
+A world is shown only when all of the following hold - otherwise its state says why, and nothing of
+the world is shown:
+
+1. **Every source run verified by Gleitzeit** (`branch.history`, the history endpoint with
+   `verify=true`): the run's history graph re-hashed, and its records recomputed against its latest
+   seal - the seal covers every task's input, result, error, attempts and files by their digests
+   (Gleitzeit, `docs/features/evidence.md`). States per run: `verified`, `pending` (not sealed yet -
+   Studio waits up to 20 s when nothing else stands in the way), `unavailable` (Gleitzeit could not
+   be asked), `not found` (the connected Gleitzeit does not have the run), `mismatch` (history or
+   records do not match the seal), `not checked` (no answer before the load's bound of 60 s).
+2. **The records read are consistent with the experiment's own record.** Gleitzeit verifies the
+   records at the moment of the request; Studio reads them in a second request
+   (`branch.task_results`, as `planspiel.dataset.load_worlds` does). The records read are checked
+   against `runs.jsonl`, written when the experiment ran: the start state must have the recorded
+   `start_hash`, every step must continue the one before (`previous_state_hash`), and the last must
+   end in the recorded `final_hash`; a difference is shown as `mismatch`. This is a consistency
+   check on the state chain, not a binding of every field: with playback (3.) the applied actions
+   and inputs are bound as well - they must reproduce every state hash - but fields that do not
+   enter the state (proposed and invalid actions, the listing of processed events, observation
+   hashes) are not checked against the seal. Binding every retrieved record to the verified
+   evidence needs Gleitzeit to expose the sealed per-task result digests to its clients (requested;
+   Gleitzeit's seal holds them, its verification answer does not return them).
+3. **Kernel playback** reproduces every step's state hash - only when the records were made by the
+   same engine code as the installed Planspiel; otherwise observations and hidden truth are not
+   shown, with the reason.
+
+What this does not establish: the window between verification and reading is narrowed, not closed
+(see 2.); a seal is not a signature - it detects changes against the sealed
+copy, not who wrote the records or edits before sealing, nor someone replacing records, seals and
+`runs.jsonl` together. `runs.jsonl` is a local file: a result folder is as trustworthy as the place
+it is kept.
+
+## Statistics
+
+Studio shows the saved results: the reports as the runner wrote them (an educational report not
+saved is rendered from `checks.json` by `planspiel.report`, labelled as such). Intervals are the
+reported ones (`ci`): an interval Planspiel suppressed - outside or known inadequate for the tested
+operating conditions - is not drawn, even though the computed one is stored (`interval_computed`).
+
+Figures draw the saved numbers only, with every annotation the report gives the same comparison
+(tested-conditions state and reason, CAUTION, few seeds, degenerate or zero-width intervals, favours
+or direction only, missing data). Single-decision interventions are descriptive - counts and mean
+differences, no interval. A comparison of two worlds is a description of two trajectories, not a
+statistical comparison.
+
+## Known limitations
+
+- **Records from before 0.5.3** are compared by the legacy fingerprint, which covers every package file:
+  after any change - Studio included - their observations and hidden truth are not replayed (their
+  steps are shown). Records from 0.5.3 on compare by the simulation fingerprint
+  ([identity.md](identity.md)): a Studio update no longer affects them.
+- **Outcome distributions** are the saved per-agent summaries (mean or rate, interval over seeds,
+  min/max); per-subject values are not stored in `checks.json`.
+- **Older result formats** (early 0.5.x) lack per-check status, tested-conditions fields and
+  verification counts; Studio says "not recorded". `planspiel.report` drops the word "OUTSIDE" when
+  rendering such a summary (recorded for the core); the saved report keeps it.
+- **Large worlds**: the timeline and inspector render every step of a world; worlds with thousands of
+  decisions are not paginated yet.
+- **A world is loaded twice** when it is opened and then compared - nothing is cached between pages.

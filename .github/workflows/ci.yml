@@ -4,7 +4,8 @@
 # (macOS: its own workflow, macos.yml - GitHub's macOS runners are often unavailable.)
 # live:    the batch pipeline through a real `gleitzeit serve` with Redis -
 #          one smoke experiment per scenario; every check must pass and the
-#          archive must verify with replay.
+#          archive must verify with replay; Studio reads the live results
+#          (tests/live/check_studio.py).
 name: CI
 
 on:
@@ -30,8 +31,14 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install
         run: python -m pip install -e ".[test]"
+      - name: A browser for Studio's browser tests (3.12 - there they must run, not skip)
+        if: matrix.python == '3.12'
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          echo "PLANSPIEL_REQUIRE_BROWSER=1" >> "$GITHUB_ENV"
       - name: Tests
-        run: python -m pytest -q
+        run: python -m pytest -q -rs
       - name: Scenario checks
         run: |
           for s in spondylodiscitis cauda_equina triage_desk; do
@@ -91,6 +98,8 @@ jobs:
           open(sys.argv[1], "w").write("".join(json.dumps(r) + "\n" for r in rows))
           PY
           if python -m planspiel.dataset export "$RUNNER_TEMP/corrupt"; then echo "a corrupted source was exported"; exit 1; fi
+      - name: Studio on the live results - every kind of world verified and played back, a corrupted one refused
+        run: python tests/live/check_studio.py "$RUNNER_TEMP"
       - name: Server log
         if: failure()
         run: tail -n 300 "$RUNNER_TEMP/serve.log"

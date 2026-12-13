@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ e.name }} - Planspiel Studio{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">Experiments</a> /</p>
+<h1>{{ e.name }}</h1>
+<p class="muted small">{{ e.scenario.name or e.scenario.module }} {{ e.scenario.version or "" }} · <code>{{ e.folder }}</code></p>
+<div id="workspace">{% include "_tab_" ~ tab ~ ".html" %}</div>
+{% endblock %}

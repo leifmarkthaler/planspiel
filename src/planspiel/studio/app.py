@@ -1,0 +1,430 @@
+"""The Studio web application (FastAPI + Jinja2 + HTMX 2, all files vendored).
+
+Read-only: only GET routes; result folders are found under the given roots and
+addressed by an opaque id, never by a path from the URL. Worlds are loaded from
+Gleitzeit with their runs verified (planspiel.dataset.load_worlds) and played
+back by the kernel - Studio shows what the records say, it computes nothing."""
+import os
+from importlib import metadata
+from typing import Callable, Dict, List, Optional
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from markdown_it import MarkdownIt
+
+from . import results
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LOCAL_HOSTS = ["127.0.0.1", "localhost", "::1", "[::1]", "testserver"]
+HTMX = "vendor/htmx-2.0.11.min.js"
+
+_md = MarkdownIt("commonmark", {"html": False}).enable("table")
+
+
+def render_markdown(text: str, base: Optional[str] = None) -> str:
+    """The runner's Markdown as HTML - raw HTML in it is escaped, not passed through.
+    Relative links point at `base` (they were written for the repository's docs folder),
+    or are dropped to plain text when there is no base."""
+    tokens = _md.parse(text)
+    for block in tokens:
+        for t in block.children or []:
+            if t.type == "link_open":
+                href = t.attrGet("href") or ""
+                if "://" not in href and not href.startswith(("/", "#", "mailto:")):
+                    t.attrSet("href", f"{base.rstrip('/')}/{href}" if base else "#")
+                if "://" in (t.attrGet("href") or ""):
+                    t.attrSet("target", "_blank")
+                    t.attrSet("rel", "noopener")
+    return _md.renderer.render(tokens, _md.options, {})
+
+
+def docs_url(path: str) -> str:
+    """The repository's docs at this installation's version."""
+    return f"https://github.com/leifmarkthaler/planspiel/tree/v{_version()}/{path}"
+
+
+def gleitzeit_ui() -> str:
+    """Gleitzeit's web UI (`gleitzeit serve` starts it on port 8004, the API on 8000)."""
+    return (os.environ.get("GLEITZEIT_UI_URL") or "http://localhost:8004").rstrip("/")
+
+
+def _version() -> str:
+    try:
+        return metadata.version("planspiel")
+    except metadata.PackageNotFoundError:
+        return "unknown"
+
+
+STATES = ("verified", "not checked", "pending", "unavailable", "not found", "mismatch")   # worst last
+PENDING_WAIT_S = 20.0          # how long Studio waits for evidence still being sealed
+LOAD_LIMIT_S = 60.0            # the bound on the whole load: reading, verifying, waiting, the steps
+
+
+def _worst(states) -> str:
+    return max(states, key=STATES.index) if states else "verified"
+
+
+def _state_of(rid: str, v: Dict) -> Dict:
+    """One run's verification result (branch.history / verify_runs) as a Studio state."""
+    from planspiel import branch
+    if v.get("verified"):
+        state = "verified"
+    elif v.get("read_error"):
+        state = "unavailable"
+    elif not v["graph"]["verified"]:
+        state = "mismatch"                     # the history does not verify
+    else:
+        state = {"mismatch": "mismatch", "pending": "pending"}.get(v["evidence"]["status"], "unavailable")
+    return {"state": state, "reason": branch.verification_problem(rid, v),
+            "evidence": v["evidence"].get("status"), "depth": v["evidence"].get("depth")}
+
+
+async def _load(line: Dict, sources: Dict) -> Optional[Dict]:
+    import asyncio
+    from planspiel import branch, dataset
+    runs = list(line["runs"])
+
+    async def first(rid):
+        """Read and verified against the seals, once; the result is kept as soon as it is in, so a
+        run checked before the load's bound is reached keeps its state when another times out."""
+        try:
+            answer = await branch.history(rid, False)
+        except Exception as exc:                          # noqa: BLE001 - shown per run
+            text = f"{type(exc).__name__}: {exc}"
+            sources[rid] = {"state": "not found" if "404" in text else "unavailable",
+                            "reason": f"could not be read from the Gleitzeit at {branch.API} - {text}"}
+            return
+        sources[rid] = _state_of(rid, answer)
+
+    await asyncio.gather(*(first(r) for r in runs))
+    pending = [r for r in runs if sources[r]["state"] == "pending"]
+    if pending and all(sources[r]["state"] in ("verified", "pending") for r in runs):
+        # only evidence still being sealed stands between the world and its display: wait for it
+        for rid, v in (await branch.verify_runs(pending, timeout_s=PENDING_WAIT_S)).items():
+            sources[rid] = _state_of(rid, v)
+    if _worst([v["state"] for v in sources.values()]) != "verified":
+        return None
+    results = [(rid, await branch.task_results(rid)) for rid in runs]
+    start, steps = dataset.steps_from_results(results)
+    problem = binding_problem(line, start, [r for _, r in steps])
+    if problem:
+        for rid in runs:
+            sources[rid] = {**sources[rid], "state": "mismatch", "reason": problem}
+        return None
+    return {"start": start, "steps": steps}
+
+
+def binding_problem(line: Dict, start: Dict, records: List[Dict]) -> Optional[str]:
+    """The records read after verification bound to the experiment's own record (runs.jsonl,
+    written when the experiment ran): the start state has the recorded start hash, every step
+    continues the one before, the last ends in the recorded final hash. Closes the window between
+    Gleitzeit's verification and the separate reading of the results; kernel playback (play)
+    then reproduces every step's hash where the engine code is the same."""
+    from planspiel import core
+    if line.get("start_hash") and core.digest(start) != line["start_hash"]:
+        return "the start state read from Gleitzeit is not the one the experiment recorded"
+    previous = core.digest(start)
+    for record in records:
+        if record.get("previous_state_hash") != previous:
+            return f"decision {record.get('decision')} does not continue the step before it"
+        previous = record.get("resulting_state_hash")
+    if line.get("final_hash") and previous != line["final_hash"]:
+        return "the steps read from Gleitzeit do not end in the final state the experiment recorded"
+    return None
+
+
+def load_world_from_gleitzeit(line: Dict) -> Dict:
+    """A world's verification and - only when every source run verified - its
+    start and steps, from Gleitzeit.
+
+    Returns {"state", "sources": {run: {"state", "reason"}}, "world", "reason"};
+    state is one of STATES, the world is None unless every run is verified.
+    Every run is read once and verified against its seals (branch.history - what
+    load_worlds does, done once here): a run this Gleitzeit does not have (404)
+    is "not found", one it cannot be asked about "unavailable", a history or
+    evidence that does not match its seal "mismatch". Evidence still being
+    sealed is waited for up to PENDING_WAIT_S ("pending" after that - retry
+    later), and only when nothing else stands in the way. The whole load is
+    bounded by LOAD_LIMIT_S; a run not answered by then is "not checked". The
+    steps are then read with the same functions load_worlds uses
+    (branch.task_results, dataset.steps_from_results)."""
+    import asyncio
+    sources = {rid: {"state": "not checked", "reason": None} for rid in line["runs"]}
+    reason = None
+    try:
+        world = asyncio.run(asyncio.wait_for(_load(line, sources), LOAD_LIMIT_S))
+    except (asyncio.TimeoutError, TimeoutError):
+        world, reason = None, f"Gleitzeit did not answer completely within {LOAD_LIMIT_S:g} s"
+    states = [v["state"] for v in sources.values()]
+    state = _worst(states)
+    if world is None and state == "verified":
+        state = "unavailable"                  # every run verified, but the steps were not read in time
+    if world is None and state == "not checked":
+        state = "unavailable"
+    return {"state": state, "sources": sources, "world": world, "reason": reason}
+
+
+def play(module: str, start: Dict, steps: List[Dict]) -> Dict:
+    """The kernel's playback, step by step, keeping each step's observations;
+    the final hidden truth. Refused (with the reason) when the records were made
+    by other engine code - a playback under other code is another experiment."""
+    from planspiel import core, dataset, scenarios
+    engine = scenarios.load(module)
+    here = core.engine_identity()
+    for record in steps:
+        if not core.same_engine(record.get("engine"), here):
+            return {"played": False, "reason": f"decision {record.get('decision')} was recorded by other "
+                    "engine code than this installation - observations and hidden truth are not replayed"}
+    state, seen = start, []
+    for record in steps:
+        state, observations, again = core.replay_step(state, record, engine)
+        if again["resulting_state_hash"] != record["resulting_state_hash"]:
+            return {"played": False, "reason": f"playback diverged at decision {record.get('decision')}"}
+
+        seen.append(observations)
+    return {"played": True, "observations": seen, "truth": dataset.truth_of(engine, state)}
+
+
+def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] = None,
+               host: Optional[str] = None) -> FastAPI:
+    """`host`: the loopback address Studio listens on, if not one of LOCAL_HOSTS (e.g. 127.0.0.2);
+    requests naming any other host are refused (protection against DNS rebinding)."""
+    app = FastAPI(title="Planspiel Studio", docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS + ([host] if host else []))
+    app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
+    templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
+    templates.env.filters["markdown"] = render_markdown
+    from planspiel.stats import FEW_SEEDS
+    from . import plots, timeline
+    templates.env.globals.update(version=_version(), htmx=HTMX, gleitzeit=gleitzeit_ui, docs_url=docs_url,
+                                 comparison_sets=plots.comparison_sets, outcomes=plots.outcomes, few_seeds=FEW_SEEDS,
+                                 timeline=timeline.build)
+    load_world = world_loader or load_world_from_gleitzeit
+    roots = [os.path.realpath(r) for r in roots]
+
+    def page(request: Request, name: str, **context) -> HTMLResponse:
+        return templates.TemplateResponse(request, name, {"roots": roots, **context})
+
+    def folder_of(key: str) -> str:
+        folder = results.discover(roots).get(key)
+        if folder is None:
+            raise HTTPException(404, "no such experiment under the given folders")
+        return folder
+
+    @app.get("/", response_class=HTMLResponse)
+    def experiments(request: Request):
+        rows = [results.safe_overview(k, f) for k, f in results.discover(roots).items()]
+        rows.sort(key=lambda r: r["modified"], reverse=True)
+        return page(request, "experiments.html", rows=rows, nav="experiments")
+
+    def read(key: str):
+        """(experiment, None) or (None, overview line with the problem) for a folder that cannot
+        be read - the problem is the experiment's own error (runs.jsonl included), not the
+        overview's."""
+        folder = folder_of(key)
+        try:
+            e = results.experiment(key, folder)
+        except Exception as exc:              # noqa: BLE001 - the diagnostic page says why
+            return None, {**results.safe_overview(key, folder), "problem": f"{type(exc).__name__}: {exc}"}
+        e["reports"] = reports_of(e)
+        return e, None
+
+    def tab_context(e: Dict, tab: str, request: Request) -> Dict:
+        if tab not in TABS:
+            raise HTTPException(404, "no such tab")
+        ctx = {"e": e, "tab": tab}
+        if tab == "worlds":
+            p = request.query_params
+            try:
+                number = int(p.get("page", "1"))
+            except ValueError:
+                number = 1
+            ctx["w"] = results.worlds_page(e["folder"], p.get("q", ""), p.get("method", ""), p.get("agent", ""),
+                                           number)
+        if tab == "results":
+            ctx["mode"] = (e["reports"] and list(e["reports"])[0]) or None
+        if tab == "overview":
+            from planspiel.identity import engine_identity, same_analysis, same_engine
+            here, recorded = engine_identity(), (e["summary"] or {}).get("engine") or {}
+            ctx["code"] = {"simulation": same_engine(recorded, here), "analysis": same_analysis(recorded, here),
+                           "schema": recorded.get("fingerprint_schema") or 1}
+        return ctx
+
+    @app.get("/experiments/{key}", response_class=HTMLResponse)
+    def experiment(request: Request, key: str, tab: str = "overview"):
+        """The experiment workspace; ?tab= opens a tab directly (links, reload, browser history)."""
+        e, broken = read(key)
+        if e is None:
+            return page(request, "experiment_problem.html", r=broken, nav="experiments")
+        return page(request, "experiment.html", nav="experiments", tabs=TABS, **tab_context(e, tab, request))
+
+    @app.get("/experiments/{key}/tab/{tab}", response_class=HTMLResponse)
+    def experiment_tab(request: Request, key: str, tab: str):
+        """One tab's content (HTMX swaps it in and pushes ?tab= to the address bar)."""
+        from urllib.parse import urlencode
+        params = {k: v for k, v in request.query_params.items() if k != "tab" and v}
+        address = f"/experiments/{key}?" + urlencode({"tab": tab, **params})
+        if not request.headers.get("HX-Request"):
+            return RedirectResponse(address, status_code=303)    # a reload of a pushed address: the full page
+        e, broken = read(key)
+        if e is None:
+            raise HTTPException(404, "this result folder cannot be read")
+        response = page(request, f"_tab_{tab}.html" if tab in TABS else "_missing.html", **tab_context(e, tab, request))
+        response.headers["HX-Push-Url"] = address               # the address bar names the full page
+        return response
+
+    @app.get("/experiments/{key}/report/{mode}", response_class=HTMLResponse)
+    def report(request: Request, key: str, mode: str):
+        e, _ = read(key)
+        if e is None or mode not in e["reports"]:
+            raise HTTPException(404, "no such report")
+        return page(request, "_report.html", e=e, mode=mode)
+
+    def world_line(key: str, world_id: str):
+        folder = folder_of(key)
+        e = results.overview(key, folder)
+        line = results.world(folder, world_id)
+        if line is None:
+            raise HTTPException(404, "no such world in this experiment")
+        return e, line
+
+    @app.get("/experiments/{key}/details/{world_id:path}", response_class=HTMLResponse)
+    def world_details(request: Request, key: str, world_id: str):
+        """The world's verification and steps - requested by the world page after it has loaded
+        (HTMX), so the page shows a loading state while Gleitzeit is asked."""
+        e, line = world_line(key, world_id)
+        got = loaded_world(e, line)
+        return page(request, "_world_details.html", e=e, **got)
+
+    @app.get("/experiments/{key}/worlds/{world_id:path}", response_class=HTMLResponse)
+    def world(request: Request, key: str, world_id: str):
+        e, line = world_line(key, world_id)
+        return page(request, "world.html", e=e, line=line, nav="experiments", pending_wait=PENDING_WAIT_S,
+                    original=results.original_of(line) or (line["id"] if (results.family(folder_of(key), line["id"])
+                                                                              or {}).get("members") else None),
+                    load_limit=LOAD_LIMIT_S)
+
+    def loaded_world(e: Dict, line: Dict) -> Dict:
+        """A world for display: its verification, records and kernel playback - or why not."""
+        out = {"line": line, "got": None, "problem": None, "w": None, "played": None}
+        if not line.get("ok"):
+            out["problem"] = f"this world is incomplete: {line.get('incomplete')}"
+            return out
+        try:
+            out["got"] = got = load_world(line)
+        except Exception as exc:              # noqa: BLE001 - shown on the page
+            out["problem"] = f"{type(exc).__name__}: {exc}"
+            return out
+        if got["state"] == "verified" and got["world"] is not None:
+            steps = [record for _, record in got["world"]["steps"]]
+            out["w"] = {**got["world"], "records": steps}
+            module = (e["scenario"] or {}).get("module")
+            try:
+                out["played"] = play(module, out["w"]["start"], steps) if module else \
+                    {"played": False, "reason": "the scenario module is not recorded"}
+            except Exception as exc:          # noqa: BLE001
+                out["played"] = {"played": False, "reason": f"{type(exc).__name__}: {exc}"}
+        return out
+
+    @app.get("/experiments/{key}/family/{original_id:path}", response_class=HTMLResponse)
+    def family(request: Request, key: str, original_id: str):
+        """An original world and every recorded world derived from it - from runs.jsonl only."""
+        folder = folder_of(key)
+        e = results.overview(key, folder)
+        fam = results.family(folder, original_id)
+        if fam is None:
+            raise HTTPException(404, "no such original world in this experiment")
+        from . import timeline as tl
+        return page(request, "family.html", e=e, fam=fam, layout=tl.family_layout(fam), nav="experiments")
+
+    @app.get("/experiments/{key}/compare", response_class=HTMLResponse)
+    def compare(request: Request, key: str, a: str, b: str):
+        folder = folder_of(key)
+        e = results.overview(key, folder)
+        la, lb = results.world(folder, a), results.world(folder, b)
+        if la is None or lb is None:
+            raise HTTPException(404, "no such world in this experiment")
+        return page(request, "compare.html", e=e, la=la, lb=lb, nav="experiments", pending_wait=PENDING_WAIT_S,
+                    load_limit=LOAD_LIMIT_S, original=results.original_of(lb) or results.original_of(la) or a)
+
+    @app.get("/experiments/{key}/compare-details", response_class=HTMLResponse)
+    def compare_details(request: Request, key: str, a: str, b: str):
+        """Both worlds verified and played back, side by side by decision; nothing compared statistically."""
+        folder = folder_of(key)
+        e = results.overview(key, folder)
+        la, lb = results.world(folder, a), results.world(folder, b)
+        if la is None or lb is None:
+            raise HTTPException(404, "no such world in this experiment")
+        from . import timeline as tl
+        A, B = loaded_world(e, la), loaded_world(e, lb)
+        rows = tl.align(A["w"]["records"], B["w"]["records"]) if A["w"] and B["w"] else None
+        truth = None
+        if A["played"] and B["played"] and A["played"].get("played") and B["played"].get("played"):
+            ta, tb = A["played"]["truth"], B["played"]["truth"]
+            truth = [{"subject": k, "a": ta.get(k), "b": tb.get(k), "same": ta.get(k) == tb.get(k)}
+                     for k in sorted(set(ta) | set(tb))]
+        diverge = next((r["decision"] for r in rows or [] if not (r["same_action"] and r["same_state"])), None)
+        return page(request, "_compare_details.html", e=e, A=A, B=B, rows=rows, truth=truth, diverge=diverge,
+                    final_same=la.get("final_hash") == lb.get("final_hash"))
+
+    @app.get("/scenarios", response_class=HTMLResponse)
+    def scenario_list(request: Request):
+        return page(request, "scenarios.html", rows=packaged_scenarios(), nav="scenarios")
+
+    @app.get("/validation", response_class=HTMLResponse)
+    def validation(request: Request):
+        from planspiel import conditions
+        table = conditions.load_table()
+        return page(request, "validation.html", conditions=conditions.markdown(table),
+                    sources=table.get("sources"), nav="validation")
+
+    return app
+
+
+REPORT_MODES = (("standard", False), ("educational", True))
+TABS = ("overview", "results", "worlds", "checks", "definition")
+
+
+def reports_of(e: Dict) -> Dict[str, Dict]:
+    """{mode: {"text", "source"} or {"problem"}}: the saved report where the runner wrote one,
+    else rendered from the saved checks.json by planspiel.report - the same numbers, warnings
+    and classifications (the renderer says it is a later rendering); nothing recomputed."""
+    out = {}
+    for mode, educational in REPORT_MODES:
+        if mode in e["reports"]:
+            out[mode] = {"text": e["reports"][mode], "source": "saved by the experiment runner"}
+            continue
+        try:
+            from planspiel import report
+            from planspiel.identity import engine_identity
+            out[mode] = {"text": report.render(e["summary"], educational=educational, renderer=engine_identity()),
+                         "source": f"rendered from the saved checks.json by planspiel.report {_version()}"}
+        except Exception as exc:              # noqa: BLE001 - an older summary the renderer cannot read
+            out[mode] = {"problem": f"{type(exc).__name__}: {exc}"}
+    return out
+
+
+def packaged_scenarios() -> List[Dict]:
+    """The scenarios shipped with Planspiel - what each declares about itself."""
+    import importlib
+    import pkgutil
+    from planspiel import scenarios
+    rows = []
+    for info in pkgutil.iter_modules(scenarios.__path__):
+        try:
+            module = importlib.import_module(f"{scenarios.__name__}.{info.name}")
+            if not hasattr(module, "SCENARIO") and not hasattr(module, "initial_state"):
+                continue                       # a helper module (policies, shared code), not a scenario
+            engine = scenarios.load(info.name)
+        except Exception as exc:              # noqa: BLE001 - listed as unavailable, with the reason
+            rows.append({"module": info.name, "error": f"{type(exc).__name__}: {exc}"})
+            continue
+        meta = getattr(engine, "SCENARIO", {}) or {}
+        rows.append({"module": info.name, "name": meta.get("name"), "version": meta.get("version"),
+                     "doc": (engine.__doc__ or "").strip(), "decides": getattr(engine, "DECIDES", True),
+                     "policies": sorted(getattr(engine, "POLICIES", {}) or {}),
+                     "roles": sorted(getattr(engine, "ROLES", {}) or {})})
+    return rows

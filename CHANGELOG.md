@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.5.4 - unreleased (Planspiel Studio, complete; the declarative core it builds on)
+
+Planspiel Studio (decisions 0027, 0029) - the read-only viewer, stages 1 and 1.1:
+
+Stage 1.1 - an exploration environment, still read-only and computing nothing:
+- **Experiment workspace**: Overview, Results, Worlds, Checks, Definition as tabs with their own
+  addresses (direct links, reload, browser history); worlds filtered and paginated, `runs.jsonl`
+  read as a stream.
+- **Statistical figures** from the structured saved results: forest plots per comparison family
+  and measure (agent-free conditions per stratum), outcomes per agent, interventions (descriptive).
+  Only reported intervals are drawn - a suppressed one is not, the stored computed interval is
+  never used; exploratory intervals dashed and labelled; each row carries the report's
+  annotations (checked against `planspiel.report`).
+- **World timeline** (decisions, events, resource transitions on the virtual clock) and a step
+  inspector with the full record; observations from kernel playback; the hidden truth apart.
+- **Counterfactual explorer**: an original and its branches, interventions and full reruns with
+  their branch points and shared history; two recorded worlds side by side, the first difference.
+- **Verification**: each run's own state (`not checked` for one not answered within the 60 s
+  bound); the records read after verification bound to `runs.jsonl`'s start and final hash and an
+  unbroken chain of steps (a difference is a mismatch).
+- Tests: browser tests (Python Playwright, required in CI on 3.12); `tests/live/check_studio.py`
+  in CI's live job (every kind of world, a corrupted one refused). Docs: `docs/studio.md`.
+
+Stage 1:
+
+- **`python -m planspiel.studio`** (extra `planspiel[studio]`): a local, read-only view of experiment
+  results - the saved reports (standard and educational tabs), checks, worlds with links to their
+  Gleitzeit runs, the experiment as run; a world's steps loaded from Gleitzeit (every source run
+  verified) and played back by the kernel, with observations and the hidden truth shown apart; the
+  packaged scenarios; the tested statistical operating conditions. FastAPI, Jinja2 and HTMX 2.0.11
+  (vendored, 0BSD) - works offline, no JavaScript build.
+- A world loads after its page (HTMX, with a loading state) and shows each run's own verification
+  result - verified, pending (evidence still being sealed; Studio waits up to 20 s, only when nothing else
+  stands in the way), unavailable, not found (the connected Gleitzeit does not have the run), mismatch,
+  not checked (no answer within the load's bound of 60 s) - and nothing of the world unless every run
+  verified. Each run is verified once (branch.history); the steps are read with the functions
+  load_worlds uses, without verifying a second time. Pending and unavailable offer "Try again".
+- Without a saved `summary-educational.md` the educational tab is `planspiel.report`'s rendering of the
+  saved `checks.json` (labelled as such); a summary the renderer cannot read says so.
+- A result folder that cannot be read is listed with its reason; a scenario that cannot be loaded is
+  listed as unavailable with its reason; wide tables scroll, large records collapse.
+- Studio is a layer: the core is unchanged and never imports it (tested); it computes no statistic,
+  renders the reports as saved (Markdown with raw HTML escaped) and never writes into a result folder
+  (tested). It listens on a loopback address only and serves only requests for a local host name.
+
 ## 0.5.3 - 2026-12-13 (computational identity)
 
 The computational identity split (decision 0028); no new statistical method, no change to any result:

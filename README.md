@@ -256,10 +256,15 @@ command and option:
   tested operating conditions.
 - **Datasets** (`planspiel.dataset`) - recorded worlds exported as verified
   tables (observations, hidden truth, events, outcomes), split by seed.
+- **Studio** (`python -m planspiel.studio`, extra `planspiel[studio]`) - the
+  results in the browser, read-only: reports and figures of the saved
+  comparisons, every world's timeline with its runs verified, counterfactual
+  families side by side. It computes nothing:
+  [Planspiel Studio](https://github.com/leifmarkthaler/planspiel/blob/v0.5.3/docs/studio.md).
 - **Computational identity** - every record names its simulation, analysis
-  and application code by separate fingerprints: a new report wording leaves
-  recorded worlds replayable, and a later report says whether it is the
-  original analysis:
+  and application code by separate fingerprints: a new report wording or a
+  Studio update leaves recorded worlds replayable, and a later report says
+  whether it is the original analysis:
   [identity](https://github.com/leifmarkthaler/planspiel/blob/v0.5.3/docs/identity.md).
 - **Packaged scenarios** - spondylodiscitis with an epidural abscess (the
   reference), suspected cauda equina syndrome (the tutorial's), a triage desk
@@ -305,6 +310,7 @@ scenario's clinical content.
 | [Writing a scenario](https://github.com/leifmarkthaler/planspiel/blob/v0.5.3/docs/tutorial-scenarios.md) | the rules every scenario lives by, checks, calibration, experiments, inspection |
 | [API reference](https://github.com/leifmarkthaler/planspiel/blob/v0.5.3/docs/api.md) | the scenario contract, the declarative model, the experiment file and analysis, dataset export |
 | [Command line](https://github.com/leifmarkthaler/planspiel/blob/v0.5.3/docs/cli.md) | every command and option |
+| [Planspiel Studio](https://github.com/leifmarkthaler/planspiel/blob/v0.5.3/docs/studio.md) | the read-only browser view: pages, guarantees, how figures treat intervals |
 | [Computational identity](https://github.com/leifmarkthaler/planspiel/blob/v0.5.3/docs/identity.md) | simulation, analysis and application fingerprints; records from before 0.5.3 |
 | [Statistical foundations](https://github.com/leifmarkthaler/planspiel/blob/v0.5.3/docs/statistical-foundations.md) | estimands, inference, assumptions |
 | [Validation](https://github.com/leifmarkthaler/planspiel/blob/v0.5.3/docs/validation/README.md) | the ADEMP benchmarks and what they validate |

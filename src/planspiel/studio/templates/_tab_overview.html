@@ -1,0 +1,32 @@
+{% include "_tabbar.html" %}
+{% set s = e.summary %}{% set v = (s.verification or {}).counts or {} %}
+<div class="panel">
+<div class="facts">
+  <div><span>Worlds</span>{% if e.complete is not none %}{{ e.complete }}/{{ e.worlds }} complete{% else %}{{ e.worlds }}{% endif %}</div>
+  <div><span>Lines in runs.jsonl</span>{{ e.lines }}</div>
+  <div><span>Gleitzeit runs</span>{{ e.runs }}</div>
+  <div><span>Checks</span><span class="badge {{ e.checks|replace(' ', '-') }}">{{ e.checks }}</span></div>
+  <div><span>Runs verified (E6)</span>{% if v %}{{ v.verified }}/{{ v.runs }}{% if v.evidence_pending %} · {{ v.evidence_pending }} pending{% endif %}{% if v.evidence_mismatch %} · <b class="bad">{{ v.evidence_mismatch }} mismatch</b>{% endif %}{% else %}<span class="muted">not recorded</span>{% endif %}</div>
+  <div><span>Source</span>{% if e.dirty %}<span class="badge failed">uncommitted changes (a trial)</span>{% elif e.commit %}<code>{{ e.commit }}</code>{% else %}commit unknown{% endif %}</div>
+  {% if s.wall_total_s is not none %}<div><span>Wall time</span>{{ s.wall_total_s }} s</div>{% endif %}
+</div>
+<div class="facts">
+  <div><span>Simulation code</span>{% if code.simulation %}<span class="badge passed">this installation's</span> - worlds play back here{% else %}<span class="badge incomplete">other</span> - steps shown, observations and truth not replayed{% endif %}</div>
+  <div><span>Analysis code</span>{% if code.analysis %}<span class="badge passed">this installation's</span>{% elif code.analysis is sameas false %}<span class="badge incomplete">other</span> - saved results shown; a rendering here is not a reproduction of the original analysis{% else %}<span class="badge not-recorded">cannot be compared</span> - recorded before the analysis fingerprint{% endif %}</div>
+  <div><span>Fingerprints</span>schema {{ code.schema }} <span class="muted small">(<a href="{{ docs_url('docs/identity.md') }}" target="_blank" rel="noopener">identity</a>)</span></div>
+</div>
+{% set c = e.config_parsed or {} %}
+<h2>Design</h2>
+<div class="scroll"><table class="table kv">
+<tr><th>Scenario</th><td>{{ e.scenario.module or c.scenario or "-" }} {{ e.scenario.version or "" }}</td></tr>
+{% if c.seeds is not none %}<tr><th>Seeds</th><td>{% if c.seeds is mapping %}{{ c.seeds.start }} .. {{ c.seeds.stop - 1 }} ({{ c.seeds.stop - c.seeds.start }}){% elif c.seeds is iterable %}{{ c.seeds|length }}: {{ c.seeds|join(", ") if c.seeds|length < 15 else (c.seeds[:12]|join(", ") ~ " ...") }}{% else %}{{ c.seeds }}{% endif %}</td></tr>{% endif %}
+{% if c.agents %}<tr><th>Agents</th><td>{% for a in c.agents %}<code>{{ a }}</code> {% endfor %}</td></tr>{% endif %}
+{% if c.worlds %}<tr><th>World axes</th><td>{% for k, vals in c.worlds.items() %}<code>{{ k }}</code> = {{ vals|join(", ") if vals is iterable and vals is not string else vals }}{% if not loop.last %}; {% endif %}{% endfor %}</td></tr>{% endif %}
+{% if c.branching %}<tr><th>Branching</th><td><code>{{ c.branching|tojson }}</code></td></tr>{% endif %}
+{% if c.interventions %}<tr><th>Interventions</th><td><code>{{ c.interventions|tojson }}</code></td></tr>{% endif %}
+{% if c.analysis %}<tr><th>Analysis (fixed before the run)</th><td><code>{{ c.analysis|tojson }}</code></td></tr>{% endif %}
+</table></div>
+{% if s.coupling %}<h2>Counterfactual coupling</h2><p>{{ s.coupling }}</p>{% endif %}
+{% set oc = (s.comparisons or {}).operating_conditions %}
+{% if oc %}<h2>Statistical operating conditions</h2><ul class="plain">{% for c in oc %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+</div>

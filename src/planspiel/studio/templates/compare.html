@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}compare - Planspiel Studio{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">Experiments</a> / <a href="/experiments/{{ e.id }}?tab=worlds">{{ e.name }}</a> / <a href="/experiments/{{ e.id }}/family/{{ original }}">family</a> /</p>
+<h1>Two recorded worlds side by side</h1>
+<div class="facts">
+  <div><span>A</span><a href="/experiments/{{ e.id }}/worlds/{{ la.id }}">{{ la.id }}</a> · {{ la.method }} · <code>{{ la.agent }}</code></div>
+  <div><span>B</span><a href="/experiments/{{ e.id }}/worlds/{{ lb.id }}">{{ lb.id }}</a> · {{ lb.method }} · <code>{{ lb.agent }}</code></div>
+  <div><span>Same final state</span>{{ "yes" if la.final_hash == lb.final_hash else "no" }} <span class="muted small">(runs.jsonl)</span></div>
+</div>
+<p class="muted small">A description of two recorded trajectories - no statistical comparison; effects across worlds are in the experiment's Results.</p>
+<div id="details" hx-get="/experiments/{{ e.id }}/compare-details?a={{ la.id|urlencode }}&b={{ lb.id|urlencode }}" hx-trigger="load" hx-swap="outerHTML"
+     hx-on:htmx:response-error="this.innerHTML = '<div class=&quot;state-box unavailable&quot;><b>Failed</b> - Studio answered ' + event.detail.xhr.status + ' while loading the worlds.</div>'"
+     hx-on:htmx:send-error="this.innerHTML = '<div class=&quot;state-box unavailable&quot;><b>Failed</b> - Studio could not be reached while loading the worlds.</div>'">
+  <div class="loading"><span class="spinner"></span> Loading both worlds from Gleitzeit and verifying their runs - up to {{ load_limit|int }} s each.</div>
+</div>
+{% endblock %}

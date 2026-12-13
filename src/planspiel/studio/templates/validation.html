@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Validation</h1>
+<p>Planspiel's evidence falls into five kinds - simulation correctness, counterfactual correctness,
+statistical validity, computational reproducibility and execution integrity. Each is documented with
+its versioned reports in <a href="{{ docs_url('docs/validation') }}" target="_blank" rel="noopener">docs/validation</a>.
+None of it is clinical validation.</p>
+<h2>Tested statistical operating conditions</h2>
+<p class="muted">The table this installation uses to classify every comparison as within, known inadequate or outside the tested conditions (<code>tested_conditions.json</code>).</p>
+<div class="markdown">{{ conditions|markdown(docs_url("docs/validation"))|safe }}</div>
+{% if sources %}<p class="muted">Derived from: {% for k, v in sources.items() %}<code>{{ k }}</code> {{ v if v is string else "" }} {% endfor %}</p>{% endif %}
+{% endblock %}

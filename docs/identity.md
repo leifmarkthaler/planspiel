@@ -9,7 +9,7 @@ reported, no longer makes recorded worlds "another engine".
 |---|---|---|
 | `simulation_digest` | everything that can influence a world: initial states, scenarios and the declarative model, randomness, event scheduling, transitions, actions and observations, resources, interventions, and the orchestration that runs worlds (`core`, `dist`, `resources`, `actions`, `agents`, `geo`, `regions/`, `scenarios/`, `model/`, `workflow`, `branch`, `experiment`, `dataset`, `checks`, `leakage`, `identity`) - and **every file not listed below** | whether a recorded world may be played back (`identity.same_engine`, `core.playback`, check E1) |
 | `analysis_digest` | the analysis and its reporting: `analysis.py` (outcomes, comparisons, interventions, the report), `stats.py`, `conditions.py`, `tested_conditions.json`, `report.py`, `explain.py`, `validation.py`, `validation3.py` | whether a later rendering is the original analysis; never blocks playback |
-| `application_digest` | the package version (`__init__.py`) and every file under `studio/` - reserved for an application layer (a browser interface; not part of this release), templates, styles, scripts and images included | nothing for playback |
+| `application_digest` | Studio - every file under `studio/`, templates, styles, scripts and images included - and the package version (`__init__.py`) | nothing for playback |
 
 Each fingerprint is a SHA-256 over its files' sorted relative paths and bytes (the same rule as the
 legacy digest), so a checkout, a wheel and a container with the same files have the same
@@ -19,7 +19,7 @@ fingerprints (tested: a wheel built from the source tree).
 
 | Change | Playback of recorded worlds | Analysis identity |
 |---|---|---|
-| An application file (`studio/`) or the package version | unaffected | unchanged |
+| Studio (a style, a template, its code) or the package version | unaffected | unchanged |
 | A statistical estimator | unaffected | changed |
 | A reporting rule (a warning, an interval's presentation, an estimand's description) | unaffected | changed |
 | A kernel transition | refused - another engine | evaluated on its own |

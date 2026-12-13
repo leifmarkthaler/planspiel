@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ fam.original.id }} - counterfactuals - Planspiel Studio{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">Experiments</a> / <a href="/experiments/{{ e.id }}?tab=worlds">{{ e.name }}</a> /</p>
+<h1>Counterfactual family <span class="muted">{{ fam.original.id }}</span></h1>
+<p class="muted">The original world and every recorded world derived from it. A <b>branch</b> replays the original's first k decisions
+(Gleitzeit reuses them) and continues under another policy; an <b>intervention</b> replaces one decision and the policy continues;
+a <b>full rerun</b> runs the whole world again from the start, switching at k - nothing reused. Only recorded worlds are shown;
+nothing is executed here.</p>
+<svg class="family" viewBox="0 0 {{ layout.width }} {{ layout.height }}" role="img" aria-label="the original and its derived worlds">
+  {% for t in layout.ticks %}<line x1="{{ t.x }}" x2="{{ t.x }}" y1="8" y2="{{ layout.axis_y }}" class="grid"/><text x="{{ t.x }}" y="{{ layout.axis_y + 15 }}" class="tick">{{ t.label }}</text>{% endfor %}
+  {% for r in layout.rows %}
+  <g class="world {{ r.kind|replace(' ', '-') }}" data-world="{{ r.id }}">
+    <text x="{{ layout.left - 10 }}" y="{{ r.y + 4 }}" class="label">{{ r.kind }}{% if r.k is not none %} @{{ r.k }}{% endif %} · {{ r.agent if r.agent|length < 26 else r.agent[:24] ~ "…" }}</text>
+    {% if r.shared %}<line x1="{{ layout.x0 }}" x2="{{ r.x0 }}" y1="{{ r.y }}" y2="{{ r.y }}" class="shared"/>{% endif %}
+    <line x1="{{ r.x0 }}" x2="{{ r.x1 }}" y1="{{ r.y }}" y2="{{ r.y }}" class="own"/>
+    {% if r.xk is not none %}<circle cx="{{ r.xk }}" cy="{{ r.y }}" r="4.5" class="point"><title>leaves the original after decision {{ r.k }}</title></circle>{% endif %}
+    <circle cx="{{ r.x1 }}" cy="{{ r.y }}" r="3" class="end"><title>{{ r.moments }} decisions · final {{ (r.final_hash or "")[:19] }}</title></circle>
+  </g>
+  {% endfor %}
+</svg>
+<p class="muted small">Grey: history shared with the original (replayed). Axis: decision number.</p>
+<div class="scroll"><table class="table compact">
+<tr><th>World</th><th>Kind</th><th>After decision</th><th>Agent</th><th>Decisions</th><th>Final state</th><th>Complete</th><th></th></tr>
+{% for r in layout.rows %}
+<tr><td><a href="/experiments/{{ e.id }}/worlds/{{ r.id }}">{{ r.id }}</a></td><td>{{ r.kind }}</td><td>{{ r.k if r.k is not none else "-" }}</td>
+<td><code>{{ r.agent }}</code></td><td>{{ r.moments }}</td>
+<td><code>{{ (r.final_hash or "")[7:19] }}</code>{% if r.kind != "original" and r.final_hash == fam.original.final_hash %} <span class="tag">same as the original</span>{% endif %}</td>
+<td>{% if r.ok %}<span class="badge passed">yes</span>{% else %}<span class="badge failed">no</span>{% endif %}</td>
+<td>{% if r.kind != "original" %}<a href="/experiments/{{ e.id }}/compare?a={{ fam.original.id|urlencode }}&b={{ r.id|urlencode }}">compare with the original</a>{% endif %}</td></tr>
+{% endfor %}
+</table></div>
+<form class="filters" method="get" action="/experiments/{{ e.id }}/compare">
+  <span>Compare</span>
+  <select name="a" aria-label="first world">{% for r in layout.rows %}<option value="{{ r.id }}"{% if loop.first %} selected{% endif %}>{{ r.id }}</option>{% endfor %}</select>
+  <span>with</span>
+  <select name="b" aria-label="second world">{% for r in layout.rows %}<option value="{{ r.id }}"{% if loop.index == 2 %} selected{% endif %}>{{ r.id }}</option>{% endfor %}</select>
+  <button type="submit" class="retry">Compare</button>
+</form>
+{% endblock %}

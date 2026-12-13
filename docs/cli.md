@@ -189,3 +189,26 @@ result.
 Examples, both from the same saved pilot result:
 [standard](validation/examples/ademp2a-pilot-7033050.standard.md),
 [educational](validation/examples/ademp2a-pilot-7033050.educational.md).
+
+## Studio - results in the browser
+
+### `python -m planspiel.studio [DIR ...]`
+
+Planspiel Studio (stage 1.1, read-only; needs `planspiel[studio]`; pages and guarantees:
+[docs/studio.md](studio.md)): the experiment results found under
+the folders (default `experiments/out`) - the saved reports (standard and educational; an educational
+report not saved is rendered from `checks.json` by `planspiel.report`), the checks,
+the worlds with a link to each Gleitzeit run, the experiment as run - and the packaged scenarios and
+the tested statistical operating conditions. A world's steps are loaded from Gleitzeit with every
+source run verified (`GLEITZEIT_API_URL`; links go to Gleitzeit's UI, `GLEITZEIT_UI_URL`, default `http://localhost:8004`) and
+played back by the kernel: observations per step and, separately, the hidden truth at the end - only
+when the records were made by this installation's engine code. Each run's state is shown - verified,
+pending (evidence still being sealed, waited for up to 20 s), unavailable, not found, mismatch - and
+nothing of a world whose runs did not all verify. Studio computes nothing and never
+writes into a result folder.
+
+| Option | |
+|---|---|
+| `DIR ...` | folders searched for experiment output (a folder with `runs.jsonl` and `checks.json`), up to 4 levels deep |
+| `--host HOST` | a loopback address only - 127.0.0.1 (default), ::1 or localhost; Studio has no authentication |
+| `--port N` | the port (default 8765) |

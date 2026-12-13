@@ -1,0 +1,6 @@
+<nav class="tabs workspace-tabs" role="tablist">
+{% for t in ["overview", "results", "worlds", "checks", "definition"] %}
+  <a href="/experiments/{{ e.id }}?tab={{ t }}" role="tab" class="{% if t == tab %}active{% endif %}"
+     hx-get="/experiments/{{ e.id }}/tab/{{ t }}" hx-target="#workspace">{{ t|capitalize }}</a>
+{% endfor %}
+</nav>

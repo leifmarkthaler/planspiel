@@ -1,0 +1,81 @@
+<div id="details">
+{% if problem %}
+<div class="state-box unavailable"><b>Not loaded</b> - {{ problem }}</div>
+{% elif got.state != "verified" %}
+<div class="state-box {{ got.state|replace(' ', '-') }}">
+  <b>{{ {"pending": "Pending", "unavailable": "Unavailable", "not found": "Not found", "mismatch": "Verification failed"}[got.state] }}</b> -
+  {% if got.reason %}{{ got.reason }}. {% endif %}
+  {% if got.state == "pending" %}evidence of a run is still being sealed by Gleitzeit.
+  {% elif got.state == "not found" %}the connected Gleitzeit does not have this world's runs (recorded by another Gleitzeit?).
+  {% elif got.state == "mismatch" %}a run's history or evidence does not match its seal, or the records read do not match the experiment's recorded hashes.
+  {% else %}Gleitzeit could not be asked.{% endif %}
+  Nothing is shown from a run that is not verified. Gleitzeit's API: <code>GLEITZEIT_API_URL</code>, default <code>http://localhost:8000</code>.
+  {% if got.state in ("pending", "unavailable") %}<p><button class="retry" hx-get="/experiments/{{ e.id }}/details/{{ line.id }}" hx-target="#details" hx-swap="outerHTML" hx-indicator="#retrying">Try again</button>
+  <span id="retrying" class="htmx-indicator"><span class="spinner"></span> asking Gleitzeit again</span></p>{% endif %}
+</div>
+{% endif %}
+
+{% if got %}
+<details class="sources"{% if got.state != "verified" %} open{% endif %}><summary>Sources - {{ got.sources|length }} Gleitzeit run{{ "" if got.sources|length == 1 else "s" }}, {{ got.state }}</summary>
+<div class="scroll"><table class="table compact"><tr><th>Gleitzeit run</th><th>State</th><th>Detail</th></tr>
+{% for rid, v in got.sources.items() %}
+<tr><td><code>{{ rid }}</code></td><td><span class="badge state-{{ v.state|replace(' ', '-') }}">{{ v.state }}</span></td>
+<td>{% if v.reason %}{{ v.reason }}{% elif v.depth %}evidence {{ v.evidence }} ({{ v.depth }}){% else %}-{% endif %}</td></tr>
+{% endfor %}
+</table></div>
+<p class="muted small">The records read after verification are checked against the experiment's own record (runs.jsonl): start hash, an unbroken chain of state hashes, final hash. A consistency check - it does not bind every field of a record to the seal (docs/studio.md).</p>
+</details>
+{% endif %}
+
+{% if w %}
+{% set tl = timeline(w.records) %}
+<h2>Timeline <span class="muted small">virtual clock · {{ w.records|length }} decision{{ "" if w.records|length == 1 else "s" }}</span></h2>
+{% if played and not played.played %}<p class="muted">Observations and hidden truth not shown: {{ played.reason }}.</p>{% endif %}
+{% if tl %}
+<svg class="timeline" viewBox="0 0 {{ tl.width }} {{ tl.height }}" role="img" aria-label="timeline of the world">
+  {% for t in tl.ticks %}<line x1="{{ t.x }}" x2="{{ t.x }}" y1="10" y2="{{ tl.axis_y }}" class="grid"/><text x="{{ t.x }}" y="{{ tl.axis_y + 16 }}" class="tick">{{ t.label }}</text>{% endfor %}
+  {% for lane in tl.lanes %}<text x="{{ tl.left - 12 }}" y="{{ lane.y + 4 }}" class="lane">{{ lane.name }}</text><line x1="{{ tl.left }}" x2="{{ tl.right }}" y1="{{ lane.y }}" y2="{{ lane.y }}" class="lane-line"/>{% endfor %}
+  {% for m in tl.marks %}
+  <g class="mark {{ m.lane }}{% if m.invalid %} invalid{% endif %}" data-step="{{ m.step }}" onclick="studioStep({{ m.step }})" tabindex="-1">
+    {% if m.lane == "decisions" %}<circle cx="{{ m.x }}" cy="{{ m.y }}" r="6"/>{% elif m.lane == "events" %}<rect x="{{ m.x - 3.5 }}" y="{{ m.y - 3.5 }}" width="7" height="7" transform="rotate(45 {{ m.x }} {{ m.y }})"/>{% else %}<rect x="{{ m.x - 4 }}" y="{{ m.y - 4 }}" width="8" height="8"/>{% endif %}
+    <title>{{ m.title }}</title>
+  </g>
+  {% endfor %}
+</svg>
+{% endif %}
+<div class="steps-nav" role="tablist" aria-label="decisions">
+{% for r in w.records %}<button type="button" class="step-btn{% if r.invalid_actions %} invalid{% endif %}" data-step="{{ r.decision }}" onclick="studioStep({{ r.decision }})">{{ r.decision }}<span>t {{ r.clock }}</span></button>{% endfor %}
+</div>
+
+<div class="inspector">
+{% for r in w.records %}
+<section class="step" id="step-{{ r.decision }}" data-step="{{ r.decision }}"{% if not loop.first %} hidden{% endif %}>
+  <h3>Decision {{ r.decision }} <span class="muted small">at {{ r.clock }} · decided by {{ r.decided|join(", ") or "-" }}</span></h3>
+  <div class="inspect-grid">
+    <div><h4>Proposed</h4><pre>{{ r.proposed_actions|tojson(indent=1) }}</pre></div>
+    <div><h4>Applied</h4><pre>{{ r.applied_actions|tojson(indent=1) }}</pre></div>
+    <div><h4>Invalid</h4>{% if r.invalid_actions or r.invalid_inputs %}<pre class="bad">{{ {"actions": r.invalid_actions, "inputs": r.invalid_inputs}|tojson(indent=1) }}</pre>{% else %}<p class="muted">none</p>{% endif %}</div>
+    {% if played and played.played %}<div class="observed"><h4>Observed <span class="tag">what the deciders saw</span></h4><pre>{{ played.observations[loop.index0]|tojson(indent=1) }}</pre></div>{% endif %}
+    <div><h4>Events processed</h4>{% if r.processed_events %}<pre>{{ r.processed_events|tojson(indent=1) }}</pre>{% else %}<p class="muted">none</p>{% endif %}</div>
+    <div><h4>Resources</h4>{% if r.allocations or r.resource_ops %}<pre>{{ {"allocations": r.allocations, "operations": r.resource_ops}|tojson(indent=1) }}</pre>{% else %}<p class="muted">none</p>{% endif %}</div>
+    {% if r.inputs %}<div><h4>Inputs</h4><pre>{{ r.inputs|tojson(indent=1) }}</pre></div>{% endif %}
+  </div>
+  <details><summary>Hashes and engine</summary><pre class="wrap">{{ {"previous_state_hash": r.previous_state_hash, "resulting_state_hash": r.resulting_state_hash, "action_hash": r.action_hash, "observation_hashes": r.observation_hashes, "engine": r.engine, "scenario_version": r.scenario_version}|tojson(indent=1) }}</pre></details>
+</section>
+{% endfor %}
+</div>
+<script>
+function studioStep(n) {
+  document.querySelectorAll('.inspector .step').forEach(s => s.hidden = s.dataset.step != String(n));
+  document.querySelectorAll('[data-step]').forEach(m => { if (!m.classList.contains('step')) m.classList.toggle('selected', m.dataset.step == String(n)); });
+}
+studioStep({{ w.records[0].decision if w.records else 0 }});
+</script>
+
+{% if played and played.played %}
+<h2>Hidden truth at the end <span class="tag">never shown to an agent</span></h2>
+<details class="truth-box"{% if (played.truth|tojson)|length < 2000 %} open{% endif %}><summary>{{ played.truth|length }} subjects</summary>
+<pre class="code truth">{{ played.truth|tojson(indent=1) }}</pre></details>
+{% endif %}
+{% endif %}
+</div>

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ line.id }} - Planspiel Studio{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">Experiments</a> / <a href="/experiments/{{ e.id }}">{{ e.name }}</a> /</p>
+<h1>{{ line.id }}</h1>
+<div class="facts">
+  <div><span>Agent</span>{{ line.agent }}</div>
+  <div><span>Method</span>{{ line.method }}{% if line.after_decision %} after decision {{ line.after_decision }}{% endif %}</div>
+  <div><span>Seed</span>{{ line.config.seed }}</div>
+  <div><span>Gleitzeit runs</span>{% for r in line.runs %}<a href="{{ gleitzeit() }}/workflows/{{ r }}" target="_blank" rel="noopener"><code>{{ r }}</code></a> {% endfor %}</div>
+</div>
+<p class="muted">World configuration <code>{{ line.config|tojson }}</code>{% if original %} · <a href="/experiments/{{ e.id }}/family/{{ original }}">counterfactual family</a>{% endif %}</p>
+
+<div id="details" hx-get="/experiments/{{ e.id }}/details/{{ line.id }}" hx-trigger="load" hx-swap="outerHTML"
+     hx-on:htmx:response-error="this.innerHTML = '<div class=&quot;state-box unavailable&quot;><b>Failed</b> - Studio answered ' + event.detail.xhr.status + ' while loading this world.</div>'"
+     hx-on:htmx:send-error="this.innerHTML = '<div class=&quot;state-box unavailable&quot;><b>Failed</b> - Studio could not be reached while loading this world.</div>'">
+  <div class="loading"><span class="spinner"></span> Loading the world from Gleitzeit and verifying its runs against their seals - evidence still being sealed is waited for up to {{ pending_wait|int }} s, the whole load at most {{ load_limit|int }} s.</div>
+</div>
+{% endblock %}

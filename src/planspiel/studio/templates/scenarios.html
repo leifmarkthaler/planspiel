@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Scenarios</h1>
+<p class="muted">The scenarios shipped with Planspiel, as each declares itself. Your own scenarios are Python modules you run by name.</p>
+{% for s in rows %}
+{% if s.error %}
+<section class="card"><h2><code>{{ s.module }}</code></h2><div class="state-box unavailable"><b>Unavailable</b> - this scenario cannot be loaded: {{ s.error }}</div></section>
+{% else %}
+<section class="card">
+  <h2><code>{{ s.module }}</code> <span class="muted">{{ s.version or "" }}</span></h2>
+  <p><b>{{ s.name or "" }}</b>{% if not s.decides %} · <span class="tag">agentless</span>{% endif %}</p>
+  {% if s.policies %}<p class="muted">Scripted policies: {% for p in s.policies %}<code>{{ p }}</code> {% endfor %}</p>{% endif %}
+  {% if s.roles %}<p class="muted">Roles: {% for r in s.roles %}<code>{{ r }}</code> {% endfor %}</p>{% endif %}
+  {% if s.doc %}<details><summary>Description</summary><pre class="doc">{{ s.doc }}</pre></details>{% endif %}
+</section>
+{% endif %}
+{% endfor %}
+{% endblock %}
