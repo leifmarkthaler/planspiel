@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "planspiel"
-version = "0.5.2"
+version = "0.5.3"
 description = "Reproducible stochastic discrete-event simulation for the evaluation of clinical AI agents"
 readme = "README.md"
 license = "Apache-2.0"
@@ -35,7 +35,8 @@ Source = "https://github.com/leifmarkthaler/planspiel"
 [project.optional-dependencies]
 leakage = ["scikit-learn>=1.4"]                   # planspiel.leakage
 dataset = ["pyarrow>=14"]                         # planspiel.dataset (Parquet; JSON lines need nothing)
-test = ["pytest>=8", "scikit-learn>=1.4", "jsonschema>=4", "simpy>=4", "pyarrow>=14"]   # jsonschema: schema = check(); simpy: the independent comparator
+test = ["pytest>=8", "scikit-learn>=1.4", "jsonschema>=4", "simpy>=4", "pyarrow>=14",
+        "setuptools>=68"]   # jsonschema: schema = check(); simpy: the independent comparator; setuptools: the wheel fingerprint test
 
 [tool.setuptools.packages.find]
 where = ["src"]

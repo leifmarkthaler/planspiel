@@ -23,7 +23,9 @@ python -c "from planspiel.identity import engine_identity as e; print(e()['sourc
 ```
 
 and compare it with `engine.source_digest` in the result's JSON. The digest covers Planspiel's own
-files; dependency versions are listed separately (`engine.environment.dependencies`).
+files; dependency versions are listed separately (`engine.environment.dependencies`). Results from
+0.5.3 on also carry the simulation, analysis and application fingerprints
+([identity.md](../identity.md)): a validation result's statistics are the analysis fingerprint's.
 
 **Exact or statistical.** The simulation studies draw every random number from fixed, documented
 seeds - a rerun from the same commit is expected to give the same numbers. Checked on 2026-12-11: the

@@ -114,7 +114,11 @@ def provenance(identity: Optional[Dict], **facts) -> List[str]:
 
 
 def renderer_note(calculation: Optional[Dict], renderer: Optional[Dict]) -> List[str]:
-    """When a saved result is rendered later by a different Planspiel."""
+    """When a saved result is rendered later by a different Planspiel - and whether its analysis and
+    reporting code is the calculation's (schema 2 analysis digests, decision 0028): the numbers and
+    decisions are always the saved ones; with other analysis code the report's wording and layout are
+    the renderer's, and the rendering is not a reproduction of the original analysis."""
+    from .identity import same_analysis
     if not renderer or not calculation:
         return []
     same = (renderer.get("source_digest") and renderer.get("source_digest") == calculation.get("source_digest")) or \
@@ -122,10 +126,21 @@ def renderer_note(calculation: Optional[Dict], renderer: Optional[Dict]) -> List
             and not renderer.get("dirty") and not calculation.get("dirty"))
     if same:
         return []
-    return [f"Rendered from the saved result by Planspiel {(renderer.get('commit') or 'commit unknown')[:12]}"
-            + (" (uncommitted changes)" if renderer.get("dirty") else "")
-            + " - the numbers, warnings and decisions are the calculation's own, unchanged; links refer to the "
-              "calculation's revision."]
+    who = (f"Rendered from the saved result by Planspiel {(renderer.get('commit') or 'commit unknown')[:12]}"
+           + (" (uncommitted changes)" if renderer.get("dirty") else ""))
+    analysis = same_analysis(calculation, renderer)
+    if analysis:
+        return [who + " - with the calculation's own analysis and reporting code (the same analysis "
+                      "fingerprint): the numbers, warnings and decisions are the calculation's own, unchanged; "
+                      "links refer to the calculation's revision."]
+    why = ("different analysis and reporting code (analysis fingerprint "
+           f"{(renderer.get('analysis_digest') or '?')[7:19]}, the calculation's "
+           f"{(calculation.get('analysis_digest') or '?')[7:19]})" if analysis is False
+           else "analysis and reporting code that cannot be compared (the calculation predates the analysis "
+                "fingerprint)")
+    return [who + f" - {why}: the numbers and decisions are the saved ones, the report's wording and layout "
+                  "are this Planspiel's; a rendering, not a reproduction of the original analysis. Links refer to "
+                  "the calculation's revision."]
 
 
 def references(identity: Optional[Dict], items: Iterable[tuple]) -> List[str]:
