@@ -81,6 +81,15 @@ Results identical to c0918fb (the scenario is deterministic): every check passed
 350/350, E1 now with a meaningful engine check 350/350; effects -0.142 [-0.180, -0.108] and -0.092
 [-0.122, -0.064]; the negative control fails E7 for 20 of 20 worlds and exits 1.
 
+## Studio's execution against a real Gleitzeit - commit 711ba9b
+
+A preview approved and started from Studio, run by Gleitzeit 0.5.8 (PyPI) in a throwaway container
+whose API listened on port 8010 only: completed with every check passed. The snapshot's hash was in
+`checks.json`, in `experiment.yaml` and in every world's first Gleitzeit run (4/4). A second start with
+the same approval was refused, and the token was found in no result, log or workspace file. Setup
+(wheel hash, image digest) and output: [studio-execution-711ba9b.md](studio-execution-711ba9b.md).
+CI's live job runs the same check (`tests/live/check_studio_execution.py`).
+
 ## An independent implementation - SimPy
 
 `independent/causal_reference_simpy.py` implements the causal reference in SimPy 4.1.2 from its

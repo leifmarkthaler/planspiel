@@ -187,6 +187,20 @@ docker run -d --name redis -p 6379:6379 redis:7-alpine   # optional: if no Redis
 gleitzeit serve
 ```
 
+**Gleitzeit in Docker.** Gleitzeit's own Docker setup (`install-docker.sh`, `gleitzeit docker init`)
+installs Gleitzeit only. Its workers run Planspiel's tasks, which import `planspiel` (and a scenario
+module such as `treatment.py`), so experiments cannot run there as shipped. Use either:
+
+- `gleitzeit serve` natively, as above; or
+- your own image: Gleitzeit and Planspiel installed in the same environment
+  (`pip install gleitzeit==<version> planspiel==<version>`), your scenario modules on the workers'
+  import path, and Redis.
+
+A declarative model given as a file (`scenario: model:models/treatment.json`) travels with each task,
+so it needs only Planspiel on the workers, no scenario module. Point the experiment runner (and Studio)
+at the container with `GLEITZEIT_API_URL` and its token (`GLEITZEIT_API_TOKEN`). Runner and workers
+should have the same Planspiel version, because the runs record the engine that played them.
+
 Save as `treatment.yaml` and run it:
 
 ```yaml
