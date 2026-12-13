@@ -174,7 +174,7 @@ def test_inputs_are_exported_and_their_records_verified():
     (lambda w: w["steps"][1][1]["applied_actions"].update(p01={"treat": True}), "do not match their hash"),
     (lambda w: w["steps"][2][1]["observation_hashes"].update(p04="sha256:0"), "another observation_hashes"),
     (lambda w: w["steps"][3][1].update(previous_state_hash="sha256:0"), "does not start where"),
-    (lambda w: w["steps"][0][1]["engine"].update(source_digest="sha256:other"), "recorded by engine"),
+    (lambda w: w["steps"][0][1]["engine"].update(simulation_digest="sha256:other"), "recorded by engine"),
     (lambda w: w.update(final_hash="sha256:0"), "final state differs"),
 ])
 def test_a_corrupted_record_fails_the_export(corrupt, message):

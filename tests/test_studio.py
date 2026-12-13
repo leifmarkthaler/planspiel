@@ -955,3 +955,24 @@ def test_a_page_past_the_last_shows_the_last_page(root):
     page = c.get(f"/experiments/{_key(c)}?tab=worlds&page=999").text
     assert "page 3 of 3" in page and "/worlds/w00119-" in page
     assert results.worlds_page(os.path.join(root, "ci-dataset"), q="nothing-matches", page=5)["rows"] == []
+
+
+# ---------------------------------------------------------------- 0.5.3: the identity split in Studio
+
+def test_the_overview_says_whose_simulation_and_analysis_code_the_experiment_is(root):
+    import json
+    from planspiel.identity import engine_identity
+    path = os.path.join(root, "ci-dataset", "checks.json")
+    s = _summary()
+    here = engine_identity()
+    for engine, sim, analysis in (
+            (here, "worlds play back here", "Analysis code</span><span class=\"badge passed\">"),
+            ({**here, "analysis_digest": "sha256:" + "a" * 64, "source_digest": "sha256:x"}, "worlds play back here",
+             "not a reproduction of the original analysis"),
+            ({**here, "simulation_digest": "sha256:" + "b" * 64, "source_digest": "sha256:x"},
+             "observations and truth not replayed", "Analysis code</span><span class=\"badge passed\">"),
+            (s["engine"], "observations and truth not replayed", "recorded before the analysis fingerprint")):
+        with open(path, "w") as f:
+            json.dump({**s, "engine": engine}, f)
+        page = TestClient(create_app([root])).get(f"/experiments/{_key(TestClient(create_app([root])))}").text
+        assert sim in page and analysis in page, (sim, analysis)

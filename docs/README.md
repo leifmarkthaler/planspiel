@@ -17,6 +17,8 @@ then [Two ways to write a scenario](scenarios.md).
 |---|---|
 | [API reference](api.md) | The scenario contract, the declarative model, every field of the experiment file and the analysis, interventions, checks, dataset export - signatures checked against the code |
 | [Command line](cli.md) | Every command and option: checks, experiments, datasets, validation, reports |
+| [Computational identity](identity.md) | The simulation, analysis and application fingerprints: what decides playback, what a later report may claim, records from before 0.5.3 |
+| [Planspiel Studio](studio.md) | The read-only browser view of results: pages, what a world page guarantees, how figures treat intervals |
 | [Changelog](../CHANGELOG.md) | What changed, release by release |
 
 ## Statistics and validation

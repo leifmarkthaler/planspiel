@@ -8,9 +8,22 @@ Which engine produced a record - from git, not from a hand-kept version number.
                        a dirty tree is still identifiable, never just "dirty",
         "source_digest": SHA-256 over Planspiel's package files - source and
                        resources (.py, .json, .yaml, ...; sorted relative paths
-                       and their bytes): the code a transition depends on,
-                       wherever it came from (a checkout, a wheel, a container
-                       without git). What same_engine compares.
+                       and their bytes), wherever it came from (a checkout, a
+                       wheel, a container without git). The legacy fingerprint
+                       (schema 1): kept unchanged in every record; what
+                       same_engine compares for records without schema 2.
+        "fingerprint_schema": 2 (decision 0028) - the package's files split
+                       into three sets, each with its own digest (fingerprints):
+        "simulation_digest":  everything that can influence a world - initial
+                       states, scenarios, randomness, events, transitions,
+                       actions, observations, resources, interventions, and the
+                       orchestration running them; every file not listed as
+                       analysis or application. What same_engine compares.
+        "analysis_digest":    the analysis and its reporting (ANALYSIS) - a
+                       difference never blocks playback; it forbids presenting a
+                       later rendering as a reproduction of the original analysis.
+        "application_digest": Studio (every file under studio/) and the package
+                       version (__init__.py) - never compared for playback.
         "environment": where it ran - python, platform, dependency versions,
                        and Gleitzeit's own source digest (a changed checkout
                        with an unchanged version shows). Recorded and compared
@@ -41,6 +54,17 @@ from typing import Dict, Optional
 
 ROOT = os.path.dirname(os.path.abspath(__file__))     # inside the package's repository (git -C works from any subfolder)
 SOURCE = (".py", ".toml", ".cfg", ".ini", ".json", ".md", ".yaml", ".yml")   # source and resources
+
+# ---------------------------------------------------------------- fingerprints (schema 2, decision 0028)
+FINGERPRINT_SCHEMA = 2
+# the analysis and its reporting - files, relative to the package; reporting rules are scientifically
+# relevant (warnings, interval presentation, estimand descriptions, conclusions)
+ANALYSIS = ("analysis.py", "stats.py", "conditions.py", "tested_conditions.json", "report.py", "explain.py",
+            "validation.py", "validation3.py")
+# the application: Studio - every file in it, templates and static assets included - and the package
+# version (__init__.py holds nothing else; tests/test_identity.py enforces it)
+APPLICATION_DIR = "studio/"
+APPLICATION_FILES = ("__init__.py",)
 
 
 def _git(*args: str, root: str = ROOT) -> Optional[str]:
@@ -82,6 +106,48 @@ def source_digest(root: str = ROOT, deps: Optional[Dict] = None) -> str:
     if deps:
         h.update(repr(sorted(deps.items())).encode())
     return "sha256:" + h.hexdigest()
+
+
+def classify(rel: str) -> str:
+    """simulation, analysis or application - for a path relative to the package. Unlisted files are
+    simulation: the conservative default (a new file can change a world until it is shown not to)."""
+    if rel.startswith(APPLICATION_DIR) or rel in APPLICATION_FILES:
+        return "application"
+    if rel in ANALYSIS:
+        return "analysis"
+    return "simulation"
+
+
+def package_files(root: str = ROOT) -> Dict[str, list]:
+    """{kind: [relative paths]}: the source and resource files of each kind - for Studio every file
+    (templates, styles, scripts, images), elsewhere the SOURCE extensions. Caches and hidden files
+    are never part of an identity."""
+    out: Dict[str, list] = {"simulation": [], "analysis": [], "application": []}
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__" and not d.startswith("."))
+        for name in names:
+            if name.startswith(".") or name.endswith((".pyc", ".pyo")):
+                continue
+            rel = os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/")
+            kind = classify(rel)
+            if kind == "application" or name.endswith(SOURCE):
+                out[kind].append(rel)
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def _digest_files(root: str, rels: list) -> str:
+    h = hashlib.sha256()
+    for rel in sorted(rels):
+        with open(os.path.join(root, rel), "rb") as f:
+            h.update(rel.encode() + b"\0" + f.read() + b"\0")
+    return "sha256:" + h.hexdigest()
+
+
+def fingerprints(root: str = ROOT) -> Dict[str, str]:
+    """{"simulation_digest", "analysis_digest", "application_digest"} - each over its own files,
+    by the same rule as source_digest (sorted relative paths, each path and its bytes)."""
+    files = package_files(root)
+    return {f"{kind}_digest": _digest_files(root, rels) for kind, rels in files.items()}
 
 
 def untracked_sources(root: str = ROOT) -> list:
@@ -126,7 +192,9 @@ def _engine_identity() -> Dict:
     return {
         "version": __version__,                    # the package's version - with no commit (an installed
                                                    # release) the reports link its tag v<version>
-        "source_digest": source_digest(ROOT),
+        "source_digest": source_digest(ROOT),      # schema 1, unchanged (legacy records compare by it)
+        "fingerprint_schema": FINGERPRINT_SCHEMA,
+        **fingerprints(ROOT),
         "environment": {"python": platform.python_version(), "platform": f"{platform.system()} {platform.machine()}",
                         "dependencies": deps, "gleitzeit_source_digest": gz.get("source_digest")},
         "commit": commit,
@@ -181,14 +249,31 @@ def same_environment(a: Dict, b: Dict) -> bool:
 
 
 def same_engine(a: Dict, b: Dict) -> bool:
-    """Same code. With a source digest on both sides: the same digest
+    """Same simulation code - may a world recorded under `a` be played back under `b`?
+    Both with schema 2 fingerprints: the same simulation digest (analysis and
+    application code do not take part in a transition). Otherwise - a record from
+    before schema 2 - the legacy rule, unchanged: the same source digest
     (Planspiel's package files and resources - dependency versions are in the
-    environment, not here). Records from before the digest:
-    the same commit and the same uncommitted changes. Two identities with
-    neither a digest nor a commit are never the same engine - nothing says so."""
+    environment, not here); records from before the digest: the same commit and
+    the same uncommitted changes. Two identities with neither a digest nor a
+    commit are never the same engine - nothing says so."""
     a, b = a or {}, b or {}
+    if a.get("simulation_digest") and b.get("simulation_digest"):
+        return a["simulation_digest"] == b["simulation_digest"]
     if a.get("source_digest") and b.get("source_digest"):
         return a["source_digest"] == b["source_digest"]
     if a.get("commit") is None or b.get("commit") is None:
         return False
     return a["commit"] == b["commit"] and a.get("diff_hash") == b.get("diff_hash")
+
+
+def same_analysis(a: Dict, b: Dict) -> Optional[bool]:
+    """The same analysis and reporting code (schema 2 analysis digests): True, False - or None when
+    either identity predates schema 2 (then only the legacy source digest can say: equal means
+    every file was the same)."""
+    a, b = a or {}, b or {}
+    if a.get("analysis_digest") and b.get("analysis_digest"):
+        return a["analysis_digest"] == b["analysis_digest"]
+    if a.get("source_digest") and a.get("source_digest") == b.get("source_digest"):
+        return True
+    return None

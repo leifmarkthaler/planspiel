@@ -193,10 +193,16 @@ def test_every_record_names_the_engine_and_scenario():
 def test_playback_refuses_records_of_other_engine_code():
     import pytest
     start, final, records = world()
-    other = [dict(r, engine=dict(r["engine"], source_digest="sha256:" + "0" * 64)) for r in records]
+    # schema 2 (decision 0028): other simulation code is another engine
+    other = [dict(r, engine=dict(r["engine"], simulation_digest="sha256:" + "0" * 64)) for r in records]
     with pytest.raises(ValueError, match="made by engine"):
         core.playback(start, other, engine)
     assert core.digest(core.playback(start, other, engine, allow_other_engine=True)) == core.digest(final)
+    # a legacy record (no schema 2 fingerprints): the legacy source digest decides, as before
+    legacy = [dict(r, engine={k: v for k, v in dict(r["engine"], source_digest="sha256:" + "0" * 64).items()
+                              if not k.endswith("_digest") or k == "source_digest"}) for r in records]
+    with pytest.raises(ValueError, match="made by engine"):
+        core.playback(start, legacy, engine)
 
 
 def test_the_source_digest_identifies_the_code_wherever_it_lies(tmp_path):

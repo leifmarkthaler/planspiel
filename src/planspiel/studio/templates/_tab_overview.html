@@ -10,6 +10,11 @@
   <div><span>Source</span>{% if e.dirty %}<span class="badge failed">uncommitted changes (a trial)</span>{% elif e.commit %}<code>{{ e.commit }}</code>{% else %}commit unknown{% endif %}</div>
   {% if s.wall_total_s is not none %}<div><span>Wall time</span>{{ s.wall_total_s }} s</div>{% endif %}
 </div>
+<div class="facts">
+  <div><span>Simulation code</span>{% if code.simulation %}<span class="badge passed">this installation's</span> - worlds play back here{% else %}<span class="badge incomplete">other</span> - steps shown, observations and truth not replayed{% endif %}</div>
+  <div><span>Analysis code</span>{% if code.analysis %}<span class="badge passed">this installation's</span>{% elif code.analysis is sameas false %}<span class="badge incomplete">other</span> - saved results shown; a rendering here is not a reproduction of the original analysis{% else %}<span class="badge not-recorded">cannot be compared</span> - recorded before the analysis fingerprint{% endif %}</div>
+  <div><span>Fingerprints</span>schema {{ code.schema }} <span class="muted small">(<a href="{{ docs_url('docs/identity.md') }}" target="_blank" rel="noopener">identity</a>)</span></div>
+</div>
 {% set c = e.config_parsed or {} %}
 <h2>Design</h2>
 <div class="scroll"><table class="table kv">

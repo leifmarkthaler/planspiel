@@ -75,10 +75,10 @@ statistical comparison.
 
 ## Known limitations
 
-- **Engine identity covers Studio's files.** Planspiel's source digest is taken over the whole
-  installed package, `planspiel/studio` included. Records made before an update of Studio count as
-  other engine code: their steps are shown, their observations and hidden truth are not (playback
-  is refused, with the reason). Recorded for the core: exclude `studio/` from the digest.
+- **Records from before 0.5.3** are compared by the legacy fingerprint, which covers every package file:
+  after any change - Studio included - their observations and hidden truth are not replayed (their
+  steps are shown). Records from 0.5.3 on compare by the simulation fingerprint
+  ([identity.md](identity.md)): a Studio update no longer affects them.
 - **Outcome distributions** are the saved per-agent summaries (mean or rate, interval over seeds,
   min/max); per-subject values are not stored in `checks.json`.
 - **Older result formats** (early 0.5.x) lack per-check status, tested-conditions fields and

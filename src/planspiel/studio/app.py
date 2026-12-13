@@ -246,6 +246,11 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
                                            number)
         if tab == "results":
             ctx["mode"] = (e["reports"] and list(e["reports"])[0]) or None
+        if tab == "overview":
+            from planspiel.identity import engine_identity, same_analysis, same_engine
+            here, recorded = engine_identity(), (e["summary"] or {}).get("engine") or {}
+            ctx["code"] = {"simulation": same_engine(recorded, here), "analysis": same_analysis(recorded, here),
+                           "schema": recorded.get("fingerprint_schema") or 1}
         return ctx
 
     @app.get("/experiments/{key}", response_class=HTMLResponse)
