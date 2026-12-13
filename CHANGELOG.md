@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.3 - unreleased (computational identity)
+## 0.5.3 - 2026-12-13 (computational identity)
 
 The computational identity split (decision 0028); no new statistical method, no change to any result:
 
