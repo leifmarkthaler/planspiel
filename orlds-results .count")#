@@ -1,0 +1,1 @@
+    print("URL", pg.url, pg.text_content(")

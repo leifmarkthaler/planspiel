@@ -1,13 +1,14 @@
 {% include "_tabbar.html" %}
 <div class="panel">
-<form class="filters" hx-get="/experiments/{{ e.id }}/tab/worlds" hx-target="#workspace"
-      hx-trigger="input changed delay:300ms from:input, change from:select">
+<form class="filters" hx-get="/experiments/{{ e.id }}/tab/worlds" hx-target="#worlds-results" hx-select="#worlds-results"
+      hx-swap="outerHTML" hx-trigger="input delay:300ms, change">
   <input type="hidden" name="tab" value="worlds">
   <input type="search" name="q" value="{{ w.q }}" placeholder="world id contains ..." aria-label="filter by world id">
   <select name="method" aria-label="method"><option value="">every method</option>{% for m in w.methods %}<option {% if m == w.method %}selected{% endif %}>{{ m }}</option>{% endfor %}</select>
   <select name="agent" aria-label="agent"><option value="">every agent</option>{% for a in w.agents %}<option {% if a == w.agent %}selected{% endif %}>{{ a }}</option>{% endfor %}</select>
-  <span class="muted">{{ w.total }} world{{ "" if w.total == 1 else "s" }}</span>
 </form>
+<div id="worlds-results">
+<p class="muted count">{{ w.total }} world{{ "" if w.total == 1 else "s" }}</p>
 <p class="muted small">One line of <code>runs.jsonl</code> per world. A world opens with its runs verified by Gleitzeit; "family" shows an original with its branches, interventions and full reruns.</p>
 <div class="scroll"><table class="table" id="worlds-table">
 <tr><th>World</th><th>Kind</th><th>Agent</th><th>Seed</th><th>Decisions</th><th>Gleitzeit runs</th><th>Complete</th><th></th></tr>
@@ -27,4 +28,5 @@
 {% if w.page < w.pages %}<a hx-get="/experiments/{{ e.id }}/tab/worlds?{{ base }}&page={{ w.page + 1 }}" hx-target="#workspace" href="/experiments/{{ e.id }}?tab=worlds&{{ base }}&page={{ w.page + 1 }}">next</a>{% endif %}
 </nav>
 {% endif %}
+</div>
 </div>

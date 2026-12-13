@@ -44,7 +44,8 @@ def _kernel_world(line):
     """What load_world_from_gleitzeit returns for a verified world - made with the kernel, no Gleitzeit."""
     engine = scenarios.load("causal_reference")
     start = engine.initial_state(seed=line["config"]["seed"], patients=line["config"].get("patients", 10))
-    _, records = core.run(start, scenarios.policies(engine)[line["agent"]], engine)
+    base = line["agent"].split(">")[0].split("!")[0]              # a branch or intervention: its base policy
+    _, records = core.run(start, scenarios.policies(engine)[base], engine)
     return {"state": "verified",
             "sources": {"workflow-x": {"state": "verified", "reason": None, "evidence": "verified", "depth": "shallow"}},
             "world": {"start": start, "steps": [("workflow-x", r) for r in records]}}
@@ -664,7 +665,7 @@ def test_worlds_are_paginated_and_filtered(root):
     assert "1667 worlds" in page and "treat_all</code>" not in page
     part = c.get(f"/experiments/{key}/tab/worlds?q=w0004", headers={"HX-Request": "true"})
     assert "10 worlds" in part.text and part.headers["HX-Push-Url"] == f"/experiments/{key}?tab=worlds&q=w0004"
-    assert "page 1 of 1" not in part.text                              # no pager for a single page
+    assert "page 1 of 1" not in part.text and 'id="worlds-results"' in part.text
 
 
 def test_the_worlds_page_reads_runs_jsonl_without_holding_it(root, monkeypatch):
