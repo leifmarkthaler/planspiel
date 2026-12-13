@@ -209,6 +209,79 @@ class Model:
     def digest(self) -> str:
         return core.digest(self.spec())
 
+    @classmethod
+    def from_spec(cls, spec: Dict, hooks: Optional[Dict[str, Callable]] = None) -> "Model":
+        """The model a canonical spec describes - rebuilt through the same constructors, so every
+        check runs again; the result's digest must equal the spec's (else ModelError: the spec is not
+        a canonical model of this compiler). `hooks`: the functions a spec's hooks name, by hook name -
+        a hook is code and is never looked up from the spec itself; a spec with hooks and no
+        functions for them is refused. Only model schema 2 (the order is part of it); the compiler's
+        version, priorities, key scheme and temporal semantics must be this one's."""
+        if not isinstance(spec, dict) or spec.get("model_schema") != MODEL_SCHEMA:
+            raise ModelError(f"from_spec: model schema {spec.get('model_schema') if isinstance(spec, dict) else '?'} "
+                             f"- this Planspiel reads schema {MODEL_SCHEMA}")
+        for key, here in (("compiler", COMPILER_VERSION), ("temporal_semantics", TEMPORAL_SEMANTICS),
+                          ("key_scheme", KEY_SCHEME), ("priorities", PRIORITIES)):
+            if spec.get(key) != here:
+                raise ModelError(f"from_spec: {key} {spec.get(key)!r} - this compiler's is {here!r}")
+        found = order_problems(spec)
+        if found:
+            raise ModelError("from_spec: " + "; ".join(found))
+        spec = in_declared_order(spec)
+        M = cls(spec["name"], version=spec["version"], horizon_min=spec["horizon_min"], subjects=spec["subjects"],
+                arrival=spec["arrival"], params=spec["params"], doc=spec.get("doc", ""))
+
+        def effects(es):
+            out = []
+            for e in es or []:
+                if "set" in e:
+                    out.append(set_(e["set"], e["to"], e.get("delay", 0), e.get("when")))
+                elif "fire" in e:
+                    out.append(fire(e["fire"], e.get("delay", 0), e.get("when")))
+                else:
+                    raise ModelError(f"from_spec: effect {e!r}")
+            return out
+
+        for k, n in spec["nodes"].items():
+            kind = n.get("kind")
+            if kind == "baseline":
+                M.baseline(k, n["expr"], observed=n["observed"], visible_to=n["visible_to"], doc=n.get("doc", ""))
+            elif kind == "state":
+                M.state(k, n["init"], update=n["update"], on=n["on"], doc=n.get("doc", ""))
+            elif kind == "measure":
+                M.measure(k, n["of"], on=n["on"], delay=n["delay"], visible_to=n["visible_to"],
+                          opportunity=n["opportunity"], doc=n.get("doc", ""))
+            elif kind == "event":
+                M.event(k, at=n["at"], after=n["after"], when=n["when"], on=n["on"], mode=n["mode"],
+                        refractory=n["refractory"], terminal=n["terminal"], observed=n["observed"],
+                        visible_to=n["visible_to"], doc=n.get("doc", ""))
+            elif kind == "action":
+                M.action(k, n["role"], n["fields"], on=n["on"], available=n["available"],
+                         effects=effects(n["effects"]), doc=n.get("doc", ""))
+            else:
+                raise ModelError(f"from_spec: node {k!r} of kind {kind!r}")
+        for k, o in spec["outcomes"].items():
+            m = o["metric"]
+            M.outcome(k, o["expr"], kind=m["kind"], unit=m["unit"], better=m["better"], safety=m["safety"],
+                      doc=m["doc"] if m["doc"] != k else "")
+        for k, iv in spec["interventions"].items():
+            M.intervention(k, iv["node"], iv["value"], from_min=iv["from"], until_min=iv["until"], doc=iv["doc"])
+        for node, fields in spec["revealing"].items():
+            for field, reason in fields.items():
+                M.reveals(node, field, reason)
+        for k, h in spec["hooks"].items():
+            fn = (hooks or {}).get(k)
+            if fn is None:
+                raise ModelError(f"from_spec: hook {k} is code ({h['fn']}) - pass its function in hooks=")
+            if f"{fn.__module__}.{fn.__qualname__}" != h["fn"]:
+                raise ModelError(f"from_spec: hook {k}: the spec names {h['fn']}, the function given is "
+                                 f"{fn.__module__}.{fn.__qualname__}")
+            M.hook(k, fn, on=h["on"])
+        if M.digest() != core.digest(spec):
+            raise ModelError("from_spec: the rebuilt model's digest differs from the spec's - not a canonical "
+                             "model of this compiler")
+        return M
+
     def problems(self) -> List[str]:
         return problems(self.spec())
 

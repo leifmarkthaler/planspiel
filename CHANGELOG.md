@@ -17,6 +17,11 @@ The declarative core (decision 0029):
   only (`"a" * n` no longer allocates). Constant parts are checked when the model is built, the rest
   at run time. Deterministic; tested at the boundaries (`tests/test_expr_bounds.py`).
 
+- **`Model.from_spec`**: a declarative model rebuilt from its canonical JSON through the same
+  constructors; its digest must equal the spec's. Native and rebuilt models give identical
+  trajectories (both declarative references, every policy, several world shapes and seeds). Hooks are
+  code - passed in, never taken from a spec.
+
 Planspiel Studio (decisions 0027, 0029) - the read-only viewer, stages 1 and 1.1:
 
 Stage 1.1 - an exploration environment, still read-only and computing nothing:
