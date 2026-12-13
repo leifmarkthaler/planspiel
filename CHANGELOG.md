@@ -51,6 +51,16 @@ The declarative core (decision 0029):
   ignores the variable and went to localhost:8000 (its F12, fixed in Gleitzeit 0.5.9), while Planspiel
   verified the runs at the configured address. A source check keeps every new call site honest.
 
+  **Affected: Planspiel 0.5.3 and earlier.** With `GLEITZEIT_API_URL` set to anything but
+  `http://localhost:8000`, runs were submitted to localhost:8000 while reading and verification used the
+  configured address. Archived results checked: experiment outputs do not record the Gleitzeit address,
+  but check E6 verifies every run at the configured address - a run submitted elsewhere is not found
+  there and E6 fails. Every archived result that ran through Gleitzeit has E6 passed for every run
+  (the causal reference c0918fb and 116acf7: 350 / 350 each; its negative control 116acf7: 20 / 20; the
+  Studio fixtures from CI-dataset runs: 54 / 54), so their runs were submitted to and verified at the
+  same server - none is affected. The ADEMP benchmarks and the queueing benchmark do not use Gleitzeit;
+  the 2026-12-08 pilots predate E6 and ran against the default local server.
+
 Planspiel Studio - authoring and access (decisions 0029, 0030):
 
 - **Drafts**: declarative models written in Studio - one native source text, three views (Visual,
