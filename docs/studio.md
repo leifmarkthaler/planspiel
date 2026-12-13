@@ -20,6 +20,11 @@ changes something must come from Studio's own pages (Origin, else Referer) and c
 token (HTMX sends it with every request). Gleitzeit's own authentication system, when it exists,
 replaces this - Planspiel inherits it.
 
+Sessions are stateless - Studio keeps no list of them. Logging out clears the cookie in that browser
+only; a copied session cookie stays valid until the token changes (at most 30 days, the cookie's
+lifetime). To end every session at once, **change the token** (a new token file, or a new
+`GLEITZEIT_API_TOKEN`) - which also logs every browser out of the Gleitzeit UI.
+
 ## Pages
 
 | Page | What it shows | Source |
