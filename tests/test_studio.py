@@ -39,13 +39,19 @@ def _tree_digest(folder):
 
 
 def _kernel_world(line):
-    """What load_worlds returns for a world - made with the kernel, no Gleitzeit."""
+    """What load_world_from_gleitzeit returns for a verified world - made with the kernel, no Gleitzeit."""
     engine = scenarios.load("causal_reference")
     start = engine.initial_state(seed=line["config"]["seed"], patients=line["config"].get("patients", 10))
     _, records = core.run(start, scenarios.policies(engine)[line["agent"]], engine)
-    return {"start": start, "steps": [("workflow-x", r) for r in records],
-            "source_histories": {"workflow-x": {"verified": True, "graph": True, "evidence": "verified",
-                                                "depth": "shallow"}}}
+    return {"state": "verified",
+            "sources": {"workflow-x": {"state": "verified", "reason": None, "evidence": "verified", "depth": "shallow"}},
+            "world": {"start": start, "steps": [("workflow-x", r) for r in records]}}
+
+
+def _first_world_id():
+    import json
+    with open(os.path.join(FIXTURE, "runs.jsonl")) as f:
+        return json.loads(f.readline())["id"]
 
 
 @pytest.fixture
@@ -152,8 +158,8 @@ def test_the_experiment_page_shows_the_saved_report_checks_worlds_and_config(cli
 
 def test_the_report_tab_partial(client):
     key = _key(client)
-    assert client.get(f"/experiments/{key}/report/standard").status_code == 200
-    assert client.get(f"/experiments/{key}/report/educational").status_code == 404   # not in this folder
+    assert "saved by the experiment runner" in client.get(f"/experiments/{key}/report/standard").text
+    assert client.get(f"/experiments/{key}/report/nonsense").status_code == 404
 
 
 def test_raw_html_in_a_report_is_escaped(root, client):
@@ -169,12 +175,19 @@ def test_an_unknown_experiment_or_world_is_404_and_no_path_is_read(client):
     assert client.get(f"/experiments/{_key(client)}/worlds/nope").status_code == 404
 
 
+def test_the_world_page_loads_its_details_with_a_loading_state(client):
+    """Review P1: Gleitzeit is asked in a request of its own (HTMX), the page shows a loading state."""
+    page = client.get(f"/experiments/{_key(client)}/worlds/{_first_world_id()}").text
+    assert 'hx-get="/experiments/' in page and "/details/" in page and 'hx-trigger="load"' in page
+    assert "spinner" in page and "Loading the world from Gleitzeit" in page
+    assert "htmx:response-error" in page and "htmx:send-error" in page        # explicit failure states
+    assert "Hidden truth" not in page
+
+
 def test_a_world_shows_its_steps_sources_observations_and_hidden_truth(client):
     key = _key(client)
-    with open(os.path.join(FIXTURE, "runs.jsonl")) as f:
-        import json
-        world_id = json.loads(f.readline())["id"]
-    r = client.get(f"/experiments/{key}/worlds/{world_id}")
+    world_id = _first_world_id()
+    r = client.get(f"/experiments/{key}/details/{world_id}")
     assert r.status_code == 200, r.text[-500:]
     page = r.text
     assert "Steps" in page and "Applied" in page and "Observed (by the deciders)" in page
@@ -183,15 +196,29 @@ def test_a_world_shows_its_steps_sources_observations_and_hidden_truth(client):
 
 
 def test_a_world_that_cannot_be_loaded_says_why(root):
-    def unreachable(line):
-        raise ConnectionError("Gleitzeit not reachable")
-    c = TestClient(create_app([root], world_loader=unreachable))
-    key = _key(c)
-    import json
-    with open(os.path.join(FIXTURE, "runs.jsonl")) as f:
-        world_id = json.loads(f.readline())["id"]
-    page = c.get(f"/experiments/{key}/worlds/{world_id}").text
-    assert "could not be loaded" in page and "Gleitzeit not reachable" in page and "Hidden truth" not in page
+    def broken(line):
+        raise ValueError("an answer Studio cannot read")
+    c = TestClient(create_app([root], world_loader=broken))
+    page = c.get(f"/experiments/{_key(c)}/details/{_first_world_id()}").text
+    assert "Not loaded" in page and "an answer Studio cannot read" in page and "Hidden truth" not in page
+
+
+@pytest.mark.parametrize("state,words", [("pending", "Pending"), ("unavailable", "Unavailable"),
+                                          ("not found", "Not found"), ("mismatch", "Verification failed")])
+def test_each_verification_state_is_shown_distinctly_and_hides_the_world(root, state, words):
+    """Acceptance: unavailable, pending and failed verification remain distinguishable; nothing of the
+    world is shown unless every run verified."""
+    def loader(line):
+        return {"state": state, "world": None,
+                "sources": {"workflow-a": {"state": "verified", "reason": None},
+                            "workflow-b": {"state": state, "reason": f"workflow-b: {state} detail"}}}
+    c = TestClient(create_app([root], world_loader=loader))
+    page = c.get(f"/experiments/{_key(c)}/details/{_first_world_id()}").text
+    assert f"<b>{words}</b>" in page and f"state-{state.replace(' ', '-')}" in page
+    assert f"workflow-b: {state} detail" in page
+    assert "Steps" not in page and "Hidden truth" not in page
+    others = {"Pending", "Unavailable", "Not found", "Verification failed"} - {words}
+    assert not [o for o in others if f"<b>{o}</b>" in page]
 
 
 def test_playback_is_refused_for_records_of_other_engine_code():
@@ -222,7 +249,9 @@ def test_studio_is_read_only(root, client):
     key = _key(client)
     for path in ["/", f"/experiments/{key}", f"/experiments/{key}/report/standard", "/scenarios", "/validation"]:
         assert client.get(path).status_code == 200
-    client.get(f"/experiments/{key}/worlds/{results.experiment(key, list(results.discover([root]).values())[0])['worlds_list'][0]['id']}")
+    client.get(f"/experiments/{key}/worlds/{_first_world_id()}")
+    client.get(f"/experiments/{key}/details/{_first_world_id()}")
+    client.get(f"/experiments/{key}/report/educational")
     for method in ("post", "put", "delete", "patch"):
         assert getattr(client, method)(f"/experiments/{key}").status_code == 405
     assert _tree_digest(root) == before
@@ -253,9 +282,10 @@ def test_a_run_this_gleitzeit_does_not_have_fails_at_once(monkeypatch):
     with open(os.path.join(FIXTURE, "runs.jsonl")) as f:
         line = json.loads(f.readline())
     t = time.monotonic()
-    with pytest.raises(LookupError, match="could not be read from the Gleitzeit"):
-        load_world_from_gleitzeit(line)
+    got = load_world_from_gleitzeit(line)
     assert time.monotonic() - t < 2
+    assert got["state"] == "not found" and got["world"] is None
+    assert all("could not be read from the Gleitzeit" in v["reason"] for v in got["sources"].values())
 
 
 def test_an_older_output_format_is_shown_without_inventing_a_status(root):
@@ -290,4 +320,172 @@ def test_a_branch_world_whose_id_has_a_slash_opens(client):
     with open(os.path.join(FIXTURE, "runs.jsonl")) as f:
         branch = next(r for r in map(json.loads, f) if "/" in r["id"])
     page = client.get(f"/experiments/{_key(client)}/worlds/{branch['id']}")
-    assert page.status_code == 200 and branch["id"] in page.text and "Steps" in page.text
+    assert page.status_code == 200 and branch["id"] in page.text
+    assert "Steps" in client.get(f"/experiments/{_key(client)}/details/{branch['id']}").text
+
+
+# ---------------------------------------------------------------- review of c4384a4 (small fixes)
+
+def _verify_result(status=None, graph=True, read_error=False):
+    out = {"graph": {"verified": graph, "problems": [] if graph else ["edge missing"]},
+           "verified": status == "verified" and graph and not read_error,
+           "evidence": {"status": status or "unavailable", "reason": "r", "depth": "shallow"}}
+    if read_error:
+        out["read_error"] = True
+    return out
+
+
+@pytest.mark.parametrize("answers,expected", [
+    ({"w1": _verify_result("verified"), "w2": _verify_result("pending")}, "pending"),
+    ({"w1": _verify_result("verified"), "w2": _verify_result("mismatch")}, "mismatch"),
+    ({"w1": _verify_result("verified"), "w2": _verify_result("verified", graph=False)}, "mismatch"),
+    ({"w1": _verify_result("pending"), "w2": _verify_result(read_error=True)}, "unavailable"),
+    ({"w1": _verify_result("pending"), "w2": _verify_result("mismatch")}, "mismatch"),
+])
+def test_the_loader_reports_the_verification_state_and_loads_nothing_unverified(monkeypatch, answers, expected):
+    from planspiel import branch, dataset
+    from planspiel.studio import app as studio_app
+
+    async def readable(wid, deep=False):
+        return {}
+
+    async def verify(ids, timeout_s=150.0, **k):
+        assert timeout_s == studio_app.PENDING_WAIT_S          # Studio waits less than an export
+        return {w: answers[w] for w in ids}
+
+    def never(*a, **k):
+        raise AssertionError("load_worlds must not be reached for an unverified world")
+
+    monkeypatch.setattr(branch, "history", readable)
+    monkeypatch.setattr(branch, "verify_runs", verify)
+    monkeypatch.setattr(dataset, "load_worlds", never)
+    line = {"id": "x", "config": {"seed": 0}, "method": "original", "agent": "a", "runs": ["w1", "w2"]}
+    got = studio_app.load_world_from_gleitzeit(line)
+    assert got["state"] == expected and got["world"] is None
+    assert got["sources"]["w1"]["state"] in ("verified", "pending")
+
+
+def test_gleitzeit_not_answering_is_unavailable_not_not_found(monkeypatch):
+    from planspiel import branch
+    from planspiel.studio.app import load_world_from_gleitzeit
+
+    async def refused(wid, deep=False):
+        raise ConnectionRefusedError("Connect call failed ('127.0.0.1', 8000)")
+
+    monkeypatch.setattr(branch, "history", refused)
+    line = {"id": "x", "config": {"seed": 0}, "method": "original", "agent": "a", "runs": ["w1"]}
+    assert load_world_from_gleitzeit(line)["state"] == "unavailable"
+
+
+def test_a_verified_world_is_loaded_through_the_core(monkeypatch):
+    from planspiel import branch, dataset
+    from planspiel.studio.app import load_world_from_gleitzeit
+
+    async def readable(wid, deep=False):
+        return {}
+
+    async def verify(ids, timeout_s=150.0, **k):
+        return {w: _verify_result("verified") for w in ids}
+
+    seen = []
+    monkeypatch.setattr(branch, "history", readable)
+    monkeypatch.setattr(branch, "verify_runs", verify)
+    monkeypatch.setattr(dataset, "load_worlds", lambda ws, verify_sources: (seen.append(verify_sources) or
+                                                                           iter([{"start": {}, "steps": []}])))
+    line = {"id": "x", "config": {"seed": 0}, "method": "original", "agent": "a", "runs": ["w1"]}
+    got = load_world_from_gleitzeit(line)
+    assert got["state"] == "verified" and got["world"] == {"start": {}, "steps": []} and seen == [True]
+
+
+def test_a_malformed_result_folder_does_not_break_the_list(root, tmp_path):
+    """Review P1: one unreadable folder is listed with its reason; the others stay usable."""
+    bad = tmp_path / "out" / "broken"
+    bad.mkdir()
+    (bad / "runs.jsonl").write_text("")
+    (bad / "checks.json").write_text("{ not json")
+    c = TestClient(create_app([root]))
+    r = c.get("/")
+    assert r.status_code == 200 and "ci-dataset" in r.text and "6/6 complete" in r.text
+    assert "cannot be read" in r.text and "JSONDecodeError" in r.text
+    key = [k for k, f in results.discover([root]).items() if f.endswith("broken")][0]
+    page = c.get(f"/experiments/{key}")
+    assert page.status_code == 200 and "This result folder cannot be read" in page.text
+    assert (bad / "checks.json").read_text() == "{ not json"           # never repaired
+
+
+def test_an_unavailable_scenario_is_listed_with_its_reason(monkeypatch, client):
+    """Review P1: a scenario that fails to load is shown, not silently left out; helper modules
+    (no SCENARIO, no initial_state) are not scenarios."""
+    real = scenarios.load
+
+    def load(name=scenarios.DEFAULT):
+        if name == "triage_desk":
+            raise ImportError("a dependency of triage_desk is missing")
+        return real(name)
+
+    monkeypatch.setattr(scenarios, "load", load)
+    rows = {r["module"]: r for r in packaged_scenarios()}
+    assert "a dependency of triage_desk is missing" in rows["triage_desk"]["error"]
+    assert "error" not in rows["causal_reference"] and "spondylodiscitis_policies" not in rows
+    page = client.get("/scenarios").text
+    assert "Unavailable" in page and "a dependency of triage_desk is missing" in page
+
+
+def _numbers(text):
+    import re
+    return set(re.findall(r"-?\d+(?:\.\d+)?(?:/\d+)?", text))
+
+
+def test_the_educational_report_is_rendered_from_the_saved_summary(root, client):
+    """Review P2: without summary-educational.md, the educational tab is planspiel.report's rendering of
+    the saved checks.json - every number, warning and classification of the saved report is in it;
+    checks.json is not changed."""
+    import re
+    key = _key(client)
+    before = _tree_digest(root)
+    page = client.get(f"/experiments/{key}/report/educational").text
+    assert "rendered from the saved checks.json by planspiel.report" in page
+    with open(os.path.join(FIXTURE, "summary.md")) as f:
+        saved = f.read()
+    rendered = re.sub(r"<[^>]+>", " ", page)
+    saved_tables = "\n".join(l for l in saved.splitlines() if l.startswith("|"))
+    missing = _numbers(saved_tables) - _numbers(rendered)
+    assert not missing, sorted(missing)[:20]
+    import json
+    with open(os.path.join(FIXTURE, "checks.json")) as f:
+        conditions = json.load(f)["comparisons"]["operating_conditions"]
+    assert conditions and all(c in saved and c in rendered for c in conditions)   # the saved classification text
+    assert "few seeds" in saved and "few seeds" in rendered
+    assert "Rendered from the saved result by Planspiel" in rendered            # the renderer says it is later
+    assert "How to interpret" in rendered
+    assert _tree_digest(root) == before
+
+
+def test_a_summary_the_renderer_cannot_read_says_so(root):
+    import json
+    path = os.path.join(root, "ci-dataset", "checks.json")
+    with open(path) as f:
+        summary = json.load(f)
+    del summary["outcomes"]
+    with open(path, "w") as f:
+        json.dump(summary, f)
+    c = TestClient(create_app([root]))
+    page = c.get(f"/experiments/{_key(c)}/report/educational").text
+    assert "No educational report" in page and "planspiel.report could not render" in page
+    assert "saved by the experiment runner" in c.get(f"/experiments/{_key(c)}/report/standard").text
+
+
+def test_wide_tables_scroll_and_large_records_collapse(root):
+    import json
+    def loader(line):
+        w = _kernel_world(line)
+        start, steps = w["world"]["start"], w["world"]["steps"]
+        big = dict(steps[0][1])
+        big["applied_actions"] = {f"p{i:03d}": {"treat": True, "note": "x" * 20} for i in range(20)}
+        w["world"]["steps"] = [(steps[0][0], big)] + steps[1:]
+        return w
+    c = TestClient(create_app([root], world_loader=loader))
+    key = _key(c)
+    assert 'class="scroll"' in c.get("/").text and 'class="scroll"' in c.get(f"/experiments/{key}").text
+    page = c.get(f"/experiments/{key}/details/{_first_world_id()}").text
+    assert 'class="scroll"' in page and "characters</summary>" in page

@@ -111,3 +111,15 @@ def world(folder: str, world_id: str) -> Optional[Dict]:
         if r.get("id") == world_id:
             return r
     return None
+
+
+def safe_overview(key: str, folder: str) -> Dict:
+    """overview(), or - for a folder whose files cannot be read - a line saying why,
+    so one broken folder does not hide the others."""
+    try:
+        return overview(key, folder)
+    except Exception as exc:                   # noqa: BLE001 - shown in the list
+        return {"id": key, "folder": folder, "name": os.path.basename(folder),
+                "place": os.path.basename(os.path.dirname(folder)) + "/" + os.path.basename(folder),
+                "problem": f"{type(exc).__name__}: {exc}",
+                "modified": datetime.fromtimestamp(os.path.getmtime(folder), timezone.utc).strftime("%Y-%m-%d %H:%M UTC")}

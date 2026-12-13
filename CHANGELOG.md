@@ -8,6 +8,13 @@
   verified) and played back by the kernel, with observations and the hidden truth shown apart; the
   packaged scenarios; the tested statistical operating conditions. FastAPI, Jinja2 and HTMX 2.0.11
   (vendored, 0BSD) - works offline, no JavaScript build.
+- A world loads after its page (HTMX, with a loading state) and shows its verification state per run -
+  verified, pending (evidence still being sealed; Studio waits up to 20 s), unavailable, not found (the
+  connected Gleitzeit does not have the run), mismatch - and nothing of the world unless every run verified.
+- Without a saved `summary-educational.md` the educational tab is `planspiel.report`'s rendering of the
+  saved `checks.json` (labelled as such); a summary the renderer cannot read says so.
+- A result folder that cannot be read is listed with its reason; a scenario that cannot be loaded is
+  listed as unavailable with its reason; wide tables scroll, large records collapse.
 - Studio is a layer: the core is unchanged and never imports it (tested); it computes no statistic,
   renders the reports as saved (Markdown with raw HTML escaped) and never writes into a result folder
   (tested). It listens on a loopback address only and serves only requests for a local host name.

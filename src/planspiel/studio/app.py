@@ -58,26 +58,60 @@ def _version() -> str:
         return "unknown"
 
 
-def load_world_from_gleitzeit(line: Dict) -> Dict:
-    """A world's start and steps from Gleitzeit, every source run verified.
+STATES = ("verified", "pending", "unavailable", "not found", "mismatch")   # by severity, worst last
+PENDING_WAIT_S = 20.0          # how long Studio waits for evidence still being sealed before saying "pending"
 
-    Each run is read once first: a run this Gleitzeit does not have (a 404, an
-    experiment recorded by another Gleitzeit) fails at once - load_worlds would
-    keep asking for up to SOURCE_EVIDENCE_TIMEOUT_S, as it does for evidence
-    still pending."""
+
+def _worst(states) -> str:
+    return max(states, key=STATES.index) if states else "verified"
+
+
+def load_world_from_gleitzeit(line: Dict) -> Dict:
+    """A world's verification and - only when every source run verified - its
+    start and steps, from Gleitzeit.
+
+    Returns {"state", "sources": {run: {"state", "reason"}}, "world"}; state is
+    one of STATES and the world is None unless state is "verified". Each run is
+    read once first: a run this Gleitzeit does not have (a 404 - an experiment
+    recorded by another Gleitzeit) is "not found" at once; Gleitzeit not
+    answering is "unavailable". Then branch.verify_runs (graph and evidence
+    against the seals), waiting at most PENDING_WAIT_S for evidence still being
+    sealed ("pending" - try again later); a mismatch is "mismatch"."""
     import asyncio
     from planspiel import branch, dataset
+    sources = {}
     for rid in line["runs"]:
         try:
             asyncio.run(branch.history(rid, False))
         except Exception as exc:              # noqa: BLE001 - shown on the page
-            raise LookupError(f"run {rid} could not be read from the Gleitzeit at {branch.API} - "
-                              f"{type(exc).__name__}: {exc}") from None
+            text = f"{type(exc).__name__}: {exc}"
+            sources[rid] = {"state": "not found" if "404" in text else "unavailable",
+                            "reason": f"could not be read from the Gleitzeit at {branch.API} - {text}"}
+    if sources:
+        for rid in line["runs"]:
+            sources.setdefault(rid, {"state": "verified", "reason": None})
+        return {"state": _worst([v["state"] for v in sources.values()]), "sources": sources, "world": None}
+    checked = asyncio.run(branch.verify_runs(line["runs"], timeout_s=PENDING_WAIT_S))
+    for rid, v in checked.items():
+        if v.get("verified"):
+            state = "verified"
+        elif v.get("read_error"):
+            state = "unavailable"
+        elif not v["graph"]["verified"]:
+            state = "mismatch"                # the history does not verify
+        else:
+            state = {"mismatch": "mismatch", "pending": "pending"}.get(v["evidence"]["status"], "unavailable")
+        sources[rid] = {"state": state, "reason": branch.verification_problem(rid, v),
+                        "evidence": v["evidence"].get("status"), "depth": v["evidence"].get("depth")}
+    state = _worst([v["state"] for v in sources.values()])
+    if state != "verified":
+        return {"state": state, "sources": sources, "world": None}
     w = {"world_id": line["id"], "seed": line["config"]["seed"], "config": line["config"],
          "method": line["method"], "agent": line["agent"], "spec": line.get("spec"),
          "branch_of": line.get("parent"), "after_decision": line.get("after_decision"),
          "runs": line["runs"], "final_hash": line.get("final_hash")}
-    return next(iter(dataset.load_worlds([w], verify_sources=True)))
+    return {"state": "verified", "sources": sources,
+            "world": next(iter(dataset.load_worlds([w], verify_sources=True)))}
 
 
 def play(module: str, start: Dict, steps: List[Dict]) -> Dict:
@@ -125,47 +159,72 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
 
     @app.get("/", response_class=HTMLResponse)
     def experiments(request: Request):
-        rows = [results.overview(k, f) for k, f in results.discover(roots).items()]
+        rows = [results.safe_overview(k, f) for k, f in results.discover(roots).items()]
         rows.sort(key=lambda r: r["modified"], reverse=True)
         return page(request, "experiments.html", rows=rows, nav="experiments")
 
+    def read(key: str):
+        """(experiment, None) or (overview line, problem) for a folder that cannot be read."""
+        folder = folder_of(key)
+        try:
+            e = results.experiment(key, folder)
+        except Exception:                      # noqa: BLE001 - the diagnostic page says why
+            return None, results.safe_overview(key, folder)
+        e["reports"] = reports_of(e)
+        return e, None
+
     @app.get("/experiments/{key}", response_class=HTMLResponse)
     def experiment(request: Request, key: str):
-        return page(request, "experiment.html", e=results.experiment(key, folder_of(key)), nav="experiments")
+        e, broken = read(key)
+        if e is None:
+            return page(request, "experiment_problem.html", r=broken, nav="experiments")
+        return page(request, "experiment.html", e=e, nav="experiments")
 
     @app.get("/experiments/{key}/report/{mode}", response_class=HTMLResponse)
     def report(request: Request, key: str, mode: str):
-        e = results.experiment(key, folder_of(key))
-        if mode not in e["reports"]:
+        e, _ = read(key)
+        if e is None or mode not in e["reports"]:
             raise HTTPException(404, "no such report")
         return page(request, "_report.html", e=e, mode=mode)
 
-    @app.get("/experiments/{key}/worlds/{world_id:path}", response_class=HTMLResponse)
-    def world(request: Request, key: str, world_id: str):
+    def world_line(key: str, world_id: str):
         folder = folder_of(key)
         e = results.overview(key, folder)
         line = results.world(folder, world_id)
         if line is None:
             raise HTTPException(404, "no such world in this experiment")
-        loaded, problem, played = None, None, None
+        return e, line
+
+    @app.get("/experiments/{key}/details/{world_id:path}", response_class=HTMLResponse)
+    def world_details(request: Request, key: str, world_id: str):
+        """The world's verification and steps - requested by the world page after it has loaded
+        (HTMX), so the page shows a loading state while Gleitzeit is asked."""
+        e, line = world_line(key, world_id)
+        got, problem, played = None, None, None
         if not line.get("ok"):
             problem = f"this world is incomplete: {line.get('incomplete')}"
         else:
             try:
-                loaded = load_world(line)
-            except Exception as exc:          # Gleitzeit unreachable, a run that does not verify, ...
+                got = load_world(line)
+            except Exception as exc:          # noqa: BLE001 - shown on the page
                 problem = f"{type(exc).__name__}: {exc}"
-        if loaded is not None:
-            steps = [record for _, record in loaded["steps"]]
-            loaded = {**loaded, "records": steps}
+        w = None
+        if got and got["state"] == "verified" and got["world"] is not None:
+            steps = [record for _, record in got["world"]["steps"]]
+            w = {**got["world"], "records": steps}
             module = (e["scenario"] or {}).get("module")
             try:
-                played = play(module, loaded["start"], steps) if module else \
+                played = play(module, w["start"], steps) if module else \
                     {"played": False, "reason": "the scenario module is not recorded"}
-            except Exception as exc:
+            except Exception as exc:          # noqa: BLE001
                 played = {"played": False, "reason": f"{type(exc).__name__}: {exc}"}
-        return page(request, "world.html", e=e, line=line, w=loaded, problem=problem, played=played,
-                    nav="experiments")
+        return page(request, "_world_details.html", e=e, line=line, got=got, w=w, problem=problem,
+                    played=played)
+
+    @app.get("/experiments/{key}/worlds/{world_id:path}", response_class=HTMLResponse)
+    def world(request: Request, key: str, world_id: str):
+        e, line = world_line(key, world_id)
+        return page(request, "world.html", e=e, line=line, nav="experiments", pending_wait=PENDING_WAIT_S)
 
     @app.get("/scenarios", response_class=HTMLResponse)
     def scenario_list(request: Request):
@@ -181,15 +240,42 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
     return app
 
 
+REPORT_MODES = (("standard", False), ("educational", True))
+
+
+def reports_of(e: Dict) -> Dict[str, Dict]:
+    """{mode: {"text", "source"} or {"problem"}}: the saved report where the runner wrote one,
+    else rendered from the saved checks.json by planspiel.report - the same numbers, warnings
+    and classifications (the renderer says it is a later rendering); nothing recomputed."""
+    out = {}
+    for mode, educational in REPORT_MODES:
+        if mode in e["reports"]:
+            out[mode] = {"text": e["reports"][mode], "source": "saved by the experiment runner"}
+            continue
+        try:
+            from planspiel import report
+            from planspiel.identity import engine_identity
+            out[mode] = {"text": report.render(e["summary"], educational=educational, renderer=engine_identity()),
+                         "source": f"rendered from the saved checks.json by planspiel.report {_version()}"}
+        except Exception as exc:              # noqa: BLE001 - an older summary the renderer cannot read
+            out[mode] = {"problem": f"{type(exc).__name__}: {exc}"}
+    return out
+
+
 def packaged_scenarios() -> List[Dict]:
     """The scenarios shipped with Planspiel - what each declares about itself."""
+    import importlib
     import pkgutil
     from planspiel import scenarios
     rows = []
     for info in pkgutil.iter_modules(scenarios.__path__):
         try:
+            module = importlib.import_module(f"{scenarios.__name__}.{info.name}")
+            if not hasattr(module, "SCENARIO") and not hasattr(module, "initial_state"):
+                continue                       # a helper module (policies, shared code), not a scenario
             engine = scenarios.load(info.name)
-        except Exception:
+        except Exception as exc:              # noqa: BLE001 - listed as unavailable, with the reason
+            rows.append({"module": info.name, "error": f"{type(exc).__name__}: {exc}"})
             continue
         meta = getattr(engine, "SCENARIO", {}) or {}
         rows.append({"module": info.name, "name": meta.get("name"), "version": meta.get("version"),

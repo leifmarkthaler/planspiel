@@ -11,34 +11,9 @@
 </div>
 <p class="muted">World configuration <code>{{ line.config|tojson }}</code></p>
 
-{% if problem %}
-<div class="empty warn">The recorded steps could not be loaded. {{ problem }}<br>
-Studio loads a world from Gleitzeit's API (<code>GLEITZEIT_API_URL</code>, default <code>http://localhost:8000</code>) and verifies every source run first; nothing is shown from an unverified run.</div>
-{% else %}
-<h2>Sources</h2>
-<table class="table"><tr><th>Gleitzeit run</th><th>Verified</th><th>History</th><th>Evidence</th></tr>
-{% for rid, v in (w.source_histories or {}).items() %}
-<tr><td><code>{{ rid }}</code></td><td><span class="badge {{ 'passed' if v.verified else 'failed' }}">{{ v.verified }}</span></td><td>{{ v.graph }}</td><td>{{ v.evidence }}{% if v.depth %} ({{ v.depth }}){% endif %}</td></tr>
-{% endfor %}
-</table>
-
-<h2>Steps</h2>
-{% if played and not played.played %}<p class="muted">Observations and hidden truth not shown: {{ played.reason }}.</p>{% endif %}
-<table class="table steps">
-<tr><th>#</th><th>Clock</th><th>Decided</th><th>Proposed</th><th>Applied</th><th>Invalid</th><th>Events</th>{% if played and played.played %}<th>Observed (by the deciders)</th>{% endif %}</tr>
-{% for r in w.records %}
-<tr><td>{{ r.decision }}</td><td>{{ r.clock }}</td><td>{{ r.decided|join(", ") }}</td>
-<td><pre>{{ r.proposed_actions|tojson(indent=1) }}</pre></td><td><pre>{{ r.applied_actions|tojson(indent=1) }}</pre></td>
-<td>{% if r.invalid_actions %}<pre class="bad">{{ r.invalid_actions|tojson(indent=1) }}</pre>{% else %}-{% endif %}</td>
-<td>{% if r.processed_events %}<details><summary>{{ r.processed_events|length }}</summary><pre>{{ r.processed_events|tojson(indent=1) }}</pre></details>{% else %}-{% endif %}</td>
-{% if played and played.played %}<td><details><summary>show</summary><pre>{{ played.observations[loop.index0]|tojson(indent=1) }}</pre></details></td>{% endif %}
-</tr>
-{% endfor %}
-</table>
-
-{% if played and played.played %}
-<h2>Hidden truth at the end <span class="tag">never shown to an agent</span></h2>
-<pre class="code truth">{{ played.truth|tojson(indent=1) }}</pre>
-{% endif %}
-{% endif %}
+<div id="details" hx-get="/experiments/{{ e.id }}/details/{{ line.id }}" hx-trigger="load" hx-swap="outerHTML"
+     hx-on:htmx:response-error="this.innerHTML = '<div class=&quot;state-box unavailable&quot;><b>Failed</b> - Studio answered ' + event.detail.xhr.status + ' while loading this world.</div>'"
+     hx-on:htmx:send-error="this.innerHTML = '<div class=&quot;state-box unavailable&quot;><b>Failed</b> - Studio could not be reached while loading this world.</div>'">
+  <div class="loading"><span class="spinner"></span> Loading the world from Gleitzeit and verifying its runs against their seals - evidence still being sealed is waited for up to {{ pending_wait|int }} s.</div>
+</div>
 {% endblock %}

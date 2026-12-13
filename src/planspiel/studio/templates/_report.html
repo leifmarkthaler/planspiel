@@ -1,1 +1,3 @@
-<div class="markdown">{{ e.reports[mode]|markdown|safe }}</div>
+{% set rep = e.reports[mode] %}
+{% if rep.problem %}<div class="state-box unavailable">No {{ mode }} report: there is no saved one, and planspiel.report could not render this summary ({{ rep.problem }}).</div>
+{% else %}<p class="muted small">{{ rep.source }}</p><div class="markdown">{{ rep.text|markdown|safe }}</div>{% endif %}

@@ -1,0 +1,47 @@
+<div id="details">
+{% if problem %}
+<div class="state-box unavailable"><b>Not loaded</b> - {{ problem }}</div>
+{% elif got.state != "verified" %}
+<div class="state-box {{ got.state|replace(' ', '-') }}">
+  <b>{{ {"pending": "Pending", "unavailable": "Unavailable", "not found": "Not found", "mismatch": "Verification failed"}[got.state] }}</b> -
+  {% if got.state == "pending" %}evidence of a run is still being sealed by Gleitzeit; reload the page later.
+  {% elif got.state == "not found" %}the connected Gleitzeit does not have this world's runs (recorded by another Gleitzeit?).
+  {% elif got.state == "mismatch" %}a run's history or evidence does not match its seal.
+  {% else %}Gleitzeit could not be asked.{% endif %}
+  Nothing is shown from a run that is not verified. Gleitzeit's API: <code>GLEITZEIT_API_URL</code>, default <code>http://localhost:8000</code>.
+</div>
+{% endif %}
+
+{% if got %}
+<h2>Sources</h2>
+<div class="scroll"><table class="table"><tr><th>Gleitzeit run</th><th>State</th><th>Detail</th></tr>
+{% for rid, v in got.sources.items() %}
+<tr><td><code>{{ rid }}</code></td><td><span class="badge state-{{ v.state|replace(' ', '-') }}">{{ v.state }}</span></td>
+<td>{% if v.reason %}{{ v.reason }}{% elif v.depth %}evidence {{ v.evidence }} ({{ v.depth }}){% else %}-{% endif %}</td></tr>
+{% endfor %}
+</table></div>
+{% endif %}
+
+{% if w %}
+<h2>Steps</h2>
+{% if played and not played.played %}<p class="muted">Observations and hidden truth not shown: {{ played.reason }}.</p>{% endif %}
+{% macro json_cell(value, cls="") %}{% set text = value|tojson(indent=1) %}{% if text|length > 160 %}<details><summary>{{ text|length }} characters</summary><pre class="{{ cls }}">{{ text }}</pre></details>{% else %}<pre class="{{ cls }}">{{ text }}</pre>{% endif %}{% endmacro %}
+<div class="scroll"><table class="table steps">
+<tr><th>#</th><th>Clock</th><th>Decided</th><th>Proposed</th><th>Applied</th><th>Invalid</th><th>Events</th>{% if played and played.played %}<th>Observed (by the deciders)</th>{% endif %}</tr>
+{% for r in w.records %}
+<tr><td>{{ r.decision }}</td><td>{{ r.clock }}</td><td>{{ r.decided|join(", ") }}</td>
+<td>{{ json_cell(r.proposed_actions) }}</td><td>{{ json_cell(r.applied_actions) }}</td>
+<td>{% if r.invalid_actions %}{{ json_cell(r.invalid_actions, "bad") }}{% else %}-{% endif %}</td>
+<td>{% if r.processed_events %}<details><summary>{{ r.processed_events|length }}</summary><pre>{{ r.processed_events|tojson(indent=1) }}</pre></details>{% else %}-{% endif %}</td>
+{% if played and played.played %}<td><details><summary>show</summary><pre>{{ played.observations[loop.index0]|tojson(indent=1) }}</pre></details></td>{% endif %}
+</tr>
+{% endfor %}
+</table></div>
+
+{% if played and played.played %}
+<h2>Hidden truth at the end <span class="tag">never shown to an agent</span></h2>
+<details class="truth-box"{% if (played.truth|tojson)|length < 2000 %} open{% endif %}><summary>{{ played.truth|length }} subjects</summary>
+<pre class="code truth">{{ played.truth|tojson(indent=1) }}</pre></details>
+{% endif %}
+{% endif %}
+</div>

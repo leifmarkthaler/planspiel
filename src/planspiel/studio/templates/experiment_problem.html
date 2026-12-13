@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="crumbs"><a href="/">Experiments</a> /</p>
+<h1>{{ r.name }}</h1>
+<div class="state-box mismatch"><b>This result folder cannot be read.</b> {{ r.problem }}</div>
+<p class="muted">Folder <code>{{ r.folder }}</code> - Studio shows the files as they are and never repairs them.</p>
+{% endblock %}

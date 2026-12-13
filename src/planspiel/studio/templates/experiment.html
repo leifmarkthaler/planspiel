@@ -27,17 +27,17 @@
 {% endif %}
 
 <h2>Checks</h2>
-<table class="table">
+<div class="scroll"><table class="table">
 <tr><th>Check</th><th>Status</th><th>n</th><th>Passed</th><th>Failures</th></tr>
 {% for c in e.summary.checks or [] %}
 <tr><td>{{ c.check }}</td><td>{% if c.status %}<span class="badge {{ c.status|replace(' ', '-') }}">{{ c.status }}</span>{% else %}<span class="muted">not recorded</span>{% endif %}</td><td>{{ c.n }}</td><td>{{ c.passed }}</td>
-<td>{% if c.failures %}<details><summary>{{ c.failures|length }}</summary><pre>{{ c.failures|tojson(indent=1) }}</pre></details>{% else %}-{% endif %}</td></tr>
+<td>{% if c.failures %}<details><summary>{{ c.failures|length }}</summary><pre class="wrap">{{ c.failures|tojson(indent=1) }}</pre></details>{% else %}-{% endif %}</td></tr>
 {% endfor %}
-</table>
+</table></div>
 
 <h2>Worlds</h2>
 <p class="muted">One line of <code>runs.jsonl</code> per world. Opening a world loads its recorded steps from Gleitzeit, each source run verified.</p>
-<table class="table">
+<div class="scroll"><table class="table">
 <tr><th>World</th><th>Agent</th><th>Method</th><th>Seed</th><th>Decisions</th><th>Gleitzeit runs</th><th>Complete</th></tr>
 {% for w in e.worlds_list %}
 <tr><td><a href="/experiments/{{ e.id }}/worlds/{{ w.id }}">{{ w.id }}</a></td><td>{{ w.agent }}</td>
@@ -45,11 +45,11 @@
 <td>{% for r in w.runs %}<a href="{{ gleitzeit() }}/workflows/{{ r }}" target="_blank" rel="noopener"><code>{{ r[9:17] }}</code></a> {% endfor %}</td>
 <td>{% if w.ok %}<span class="badge passed">yes</span>{% else %}<span class="badge failed">no</span>{% endif %}</td></tr>
 {% endfor %}
-</table>
+</table></div>
 
 {% if e.config %}
 <h2>Experiment as run</h2>
 <p class="muted"><code>experiment.yaml</code> with the engine identity it ran under.</p>
-<pre class="code">{{ e.config }}</pre>
+<details><summary>experiment.yaml ({{ e.config.splitlines()|length }} lines)</summary><pre class="code">{{ e.config }}</pre></details>
 {% endif %}
 {% endblock %}

@@ -56,3 +56,20 @@ details summary { cursor: pointer; color: var(--primary); }
 .footer { max-width: 1200px; margin: 0 auto; padding: 1.5rem 1rem 2.5rem; color: var(--text3); font-size: 0.8rem; }
 .small { font-size: 0.78rem; }
 .badge.not-recorded { background: var(--bg3); color: var(--text2); }
+.scroll { overflow-x: auto; margin-bottom: 1rem; }
+.scroll > .table { margin-bottom: 0; }
+.markdown { overflow-x: auto; }
+.loading { display: flex; align-items: center; gap: 0.6rem; color: var(--text2); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 1rem; margin-top: 1rem; }
+.spinner { width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.state-box { border-radius: 6px; padding: 0.9rem 1rem; margin-top: 1rem; border: 1px solid; }
+.state-box.pending { background: #fef3c7; border-color: #fcd34d; }
+.state-box.unavailable, .state-box.not-found { background: var(--bg3); border-color: var(--border); }
+.state-box.mismatch { background: #fee2e2; border-color: #fca5a5; }
+.badge.state-verified { background: #dcfce7; color: #166534; }
+.badge.state-pending { background: #fef3c7; color: #92400e; }
+.badge.state-mismatch { background: #fee2e2; color: #991b1b; }
+.badge.state-unavailable, .badge.state-not-found { background: var(--bg3); color: var(--text2); }
+.problem-row td { background: #fff7ed; }
+.badge.no-checks, .badge.not-recorded { background: var(--bg3); color: var(--text2); }
+pre.wrap { white-space: pre-wrap; max-width: 40rem; }
