@@ -9,6 +9,17 @@ simulation and never writes into a result folder. The core never imports it.
 
 Options and environment: [docs/cli.md](cli.md#studio---results-in-the-browser).
 
+## Access
+
+Studio is single-user and uses **Gleitzeit's single token** (decision 0030) - found as Gleitzeit finds
+it: `GLEITZEIT_API_TOKEN`, `auth.token` in `gleitzeit.yaml`, or the token file `gleitzeit serve`
+writes (`~/.gleitzeit/api_token`). Without one Studio does not start. A browser logs in once with it;
+the cookie holds a random session id signed with the token - never the token - (HttpOnly,
+SameSite=Strict), and a new token ends every session. Every page needs a session; every request that
+changes something must come from Studio's own pages (Origin, else Referer) and carry the session's CSRF
+token (HTMX sends it with every request). Gleitzeit's own authentication system, when it exists,
+replaces this - Planspiel inherits it.
+
 ## Pages
 
 | Page | What it shows | Source |

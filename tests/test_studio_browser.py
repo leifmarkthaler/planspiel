@@ -32,7 +32,7 @@ def _need(module):
 _need("fastapi")
 sync_api = _need("playwright.sync_api")
 
-from test_studio import FIXTURE, _kernel_world  # noqa: E402
+from test_studio import FIXTURE, TOKEN, _kernel_world  # noqa: E402
 
 from planspiel.studio.app import create_app  # noqa: E402
 
@@ -75,8 +75,8 @@ def studio(tmp_path_factory):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(create_app([str(root)], world_loader=loader), host="127.0.0.1",
-                                           port=port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(create_app([str(root)], world_loader=loader, token=TOKEN),
+                                           host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     for _ in range(100):
@@ -103,6 +103,10 @@ def page(browser, studio):
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.on("console", lambda m: m.type == "error" and errors.append(m.text))
     pg.base = studio["base"]
+    pg.goto(pg.base + "/")                                      # a browser logs in once with Gleitzeit's token
+    pg.fill("input[name=token]", TOKEN)
+    pg.click("button[type=submit]")
+    pg.wait_for_selector(".workspace-tabs, table.table, .empty")
     yield pg
     pg.close()
     assert not errors, errors
@@ -215,3 +219,13 @@ def test_the_counterfactual_family_and_a_comparison(page):
     page.get_by_role("link", name="compare with the original").first.click()
     page.wait_for_selector("table.align")
     assert "First difference" in page.text_content("#details")
+
+
+def test_a_browser_without_the_token_sees_only_the_login(browser, studio):
+    pg = browser.new_page()
+    pg.goto(studio["base"] + "/scenarios")
+    assert "/login" in pg.url and pg.locator("input[name=token]").count() == 1
+    pg.fill("input[name=token]", "wrong")
+    pg.click("button[type=submit]")
+    assert "That is not the token" in pg.text_content("body")
+    pg.close()

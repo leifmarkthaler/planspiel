@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Log in - Planspiel Studio{% endblock %}
+{% block content %}
+<section class="card login">
+  <h1>Log in</h1>
+  <p class="muted">Studio uses Gleitzeit's token - the same one the Gleitzeit UI asks for
+  (<code>GLEITZEIT_API_TOKEN</code>, or <code>~/.gleitzeit/api_token</code> on this computer).</p>
+  {% if error %}<div class="state-box mismatch">That is not the token.</div>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>Token <input type="password" name="token" autocomplete="current-password" autofocus required></label>
+    <button type="submit" class="retry">Log in</button>
+  </form>
+</section>
+{% endblock %}

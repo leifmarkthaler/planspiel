@@ -149,3 +149,8 @@ svg.family .end { fill: var(--text); }
 .table.align tr.differs td { background: #fff7ed; }
 .table.align pre, .table.compact pre { white-space: pre-wrap; margin: 0; }
 tr.differs td:last-child { color: #9a3412; font-weight: 500; }
+.linkish { font: inherit; background: none; border: none; color: var(--text2); cursor: pointer; padding: 0; }
+.linkish:hover { color: var(--text); }
+.card.login { max-width: 32rem; margin: 3rem auto; }
+.card.login form { display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap; margin-top: 0.75rem; }
+.card.login input[type=password] { font: inherit; padding: 0.35rem 0.5rem; border: 1px solid var(--border); border-radius: 6px; min-width: 18rem; display: block; }

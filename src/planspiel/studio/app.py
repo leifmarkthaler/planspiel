@@ -10,7 +10,7 @@ from typing import Callable, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
@@ -240,11 +240,43 @@ def play(module, start: Dict, steps: List[Dict], allowed: Optional[List[str]] = 
 
 
 def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] = None,
-               host: Optional[str] = None, scenario_modules: Optional[List[str]] = None) -> FastAPI:
+               host: Optional[str] = None, scenario_modules: Optional[List[str]] = None,
+               token: Optional[str] = None) -> FastAPI:
     """`host`: the loopback address Studio listens on, if not one of LOCAL_HOSTS (e.g. 127.0.0.2);
     requests naming any other host are refused (protection against DNS rebinding).
-    `scenario_modules`: modules besides the packaged scenarios that playback may import."""
+    `scenario_modules`: modules besides the packaged scenarios that playback may import.
+    `token`: the access token - by default Gleitzeit's own (studio/access.py); without one Studio does
+    not start."""
     app = FastAPI(title="Planspiel Studio", docs_url=None, redoc_url=None, openapi_url=None)
+    from urllib.parse import quote
+    from .access import CSRF_HEADER, SAFE_METHODS, SESSION_COOKIE, Access, NoToken, gleitzeit_token, same_origin
+    if token is None:
+        token, where = gleitzeit_token()
+        if not token:
+            raise NoToken(f"no Gleitzeit token ({where}, or GLEITZEIT_API_TOKEN): Studio uses Gleitzeit's single "
+                          "token - start `gleitzeit serve` once, or set GLEITZEIT_API_TOKEN")
+    access = Access(token)
+    public = ("/login", "/static/")
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        """A session for every page; for anything that changes something, Studio's own origin and the
+        session's CSRF token (decision 0030 - the Gleitzeit UI's model, plus the token)."""
+        path = request.url.path
+        sid = access.session(request.cookies.get(SESSION_COOKIE))
+        unsafe = request.method not in SAFE_METHODS
+        if unsafe and not same_origin(request.headers):
+            return JSONResponse(status_code=403, content={"detail": "cross-site request refused"})
+        if not path.startswith(public):
+            if sid is None:
+                if request.method == "GET" and not request.headers.get("hx-request"):
+                    return RedirectResponse(url=f"/login?next={quote(str(request.url.path))}", status_code=303)
+                return JSONResponse(status_code=401, content={"detail": "not logged in"})
+            if unsafe and not access.csrf_ok(sid, request.headers.get(CSRF_HEADER)):
+                return JSONResponse(status_code=403, content={"detail": "missing or wrong CSRF token"})
+        request.state.csrf = access.csrf(sid) if sid else ""
+        return await call_next(request)
+
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS + ([host] if host else []))
     allowed = list(scenario_modules or [])
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
@@ -259,7 +291,31 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
     roots = [os.path.realpath(r) for r in roots]
 
     def page(request: Request, name: str, **context) -> HTMLResponse:
-        return templates.TemplateResponse(request, name, {"roots": roots, **context})
+        return templates.TemplateResponse(request, name, {"roots": roots,
+                                                          "csrf": getattr(request.state, "csrf", ""), **context})
+
+    @app.get("/login", response_class=HTMLResponse)
+    def login_page(request: Request, next: str = "/", error: str = ""):
+        return page(request, "login.html", next=next, error=error)
+
+    @app.post("/login")
+    async def login(request: Request):
+        form = await request.form()
+        target = str(form.get("next") or "/")
+        if not target.startswith("/") or target.startswith("//"):
+            target = "/"                                        # only local redirects
+        if not access.token_ok(str(form.get("token", ""))):
+            return RedirectResponse(url=f"/login?next={quote(target)}&error=1", status_code=303)
+        response = RedirectResponse(url=target, status_code=303)
+        response.set_cookie(SESSION_COOKIE, access.new_session(), httponly=True, samesite="strict",
+                            secure=request.url.scheme == "https", max_age=30 * 24 * 3600)
+        return response
+
+    @app.post("/logout")
+    def logout():
+        response = RedirectResponse(url="/login", status_code=303)
+        response.delete_cookie(SESSION_COOKIE)
+        return response
 
     def folder_of(key: str) -> str:
         folder = results.discover(roots).get(key)

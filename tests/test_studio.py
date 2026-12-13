@@ -14,12 +14,35 @@ import sys
 import pytest
 
 pytest.importorskip("fastapi")
-from fastapi.testclient import TestClient  # noqa: E402
+from fastapi.testclient import TestClient as RawClient  # noqa: E402
 
 from planspiel import core, scenarios  # noqa: E402
 from planspiel.studio import __main__ as cli  # noqa: E402
 from planspiel.studio import results  # noqa: E402
-from planspiel.studio.app import create_app, load_world_from_gleitzeit, packaged_scenarios, play  # noqa: E402
+from planspiel.studio.app import create_app as _create_app  # noqa: E402
+from planspiel.studio.app import load_world_from_gleitzeit, packaged_scenarios, play  # noqa: E402
+
+TOKEN = "studio-test-token"
+
+
+def create_app(*args, **kwargs):
+    """Studio with a test token (decision 0030: Gleitzeit's single token guards it)."""
+    return _create_app(*args, **{"token": TOKEN, **kwargs})
+
+
+class TestClient(RawClient):
+    """A client that has logged in - as a browser does once - and sends the session's CSRF token."""
+    __test__ = False
+
+    def __init__(self, app, **kwargs):
+        super().__init__(app, **{"base_url": "http://127.0.0.1", **kwargs})
+        r = self.post("/login", data={"token": TOKEN, "next": "/"}, headers={"origin": str(self.base_url)},
+                      follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/", r.text
+        page = self.get("/")
+        import re
+        found = re.search(r'"X-CSRF-Token": "([0-9a-f]+)"', page.text)
+        self.csrf = found.group(1) if found else ""
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURE = os.path.join(HERE, "data", "studio", "ci-dataset-052")      # ci-dataset run by Planspiel 0.5.2
@@ -121,7 +144,7 @@ def test_the_command_without_the_extra_says_what_to_install():
 def test_a_non_loopback_host_is_refused(host, capsys):
     with pytest.raises(SystemExit) as e:
         cli.main(["--host", host])
-    assert e.value.code == 2 and "no authentication" in capsys.readouterr().err
+    assert e.value.code == 2 and "listens on this computer only" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("host", ["127.0.0.1", "::1", "[::1]", "localhost", "127.0.0.2"])
@@ -265,7 +288,9 @@ def test_studio_is_read_only(root, client):
     client.get(f"/experiments/{key}/details/{_first_world_id()}")
     client.get(f"/experiments/{key}/report/educational")
     for method in ("post", "put", "delete", "patch"):
-        assert getattr(client, method)(f"/experiments/{key}").status_code == 405
+        assert getattr(client, method)(f"/experiments/{key}").status_code == 403       # no origin, no CSRF
+        own = {"origin": "http://127.0.0.1", "x-csrf-token": client.csrf}
+        assert getattr(client, method)(f"/experiments/{key}", headers=own).status_code == 405
     assert _tree_digest(root) == before
 
 
@@ -1111,3 +1136,68 @@ def test_the_page_labels_replayed_observations_verified_and_truth_derived(client
     page = client.get(f"/experiments/{_key(client)}/details/{_first_world_id()}").text
     assert "derived by replay, not recorded" in page and "from the start state" in page
     assert page.count('badge state-verified">verified') >= 2
+
+
+# ---------------------------------------------------------------- the access guard (decision 0030)
+
+def test_every_page_needs_a_session_and_the_login_page_does_not(root):
+    raw = RawClient(_create_app([root], token=TOKEN), base_url="http://127.0.0.1")
+    r = raw.get("/", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/login?next=/"
+    assert raw.get("/scenarios", headers={"hx-request": "true"}).status_code == 401
+    assert raw.get("/login").status_code == 200 and raw.get("/static/studio.css").status_code == 200
+
+
+def test_logging_in_takes_gleitzeits_token_and_never_stores_it(root):
+    raw = RawClient(_create_app([root], token=TOKEN), base_url="http://127.0.0.1")
+    own = {"origin": "http://127.0.0.1"}
+    bad = raw.post("/login", data={"token": "wrong"}, headers=own, follow_redirects=False)
+    assert bad.status_code == 303 and "error=1" in bad.headers["location"]
+    ok = raw.post("/login", data={"token": TOKEN, "next": "//evil.example/x"}, headers=own, follow_redirects=False)
+    assert ok.status_code == 303 and ok.headers["location"] == "/"                # only local redirects
+    cookie = ok.headers["set-cookie"]
+    assert "HttpOnly" in cookie and "SameSite=strict" in cookie and TOKEN not in cookie
+    assert raw.get("/").status_code == 200
+
+
+def test_a_forged_session_or_another_tokens_session_is_refused(root):
+    c = TestClient(create_app([root]))
+    cookie = c.cookies.get("planspiel_studio_session")
+    sid, sig = cookie.rsplit(".", 1)
+    raw = RawClient(_create_app([root], token=TOKEN), base_url="http://127.0.0.1")
+    raw.cookies.set("planspiel_studio_session", f"{sid}.{'0' * len(sig)}")
+    assert raw.get("/", follow_redirects=False).status_code == 303
+    rotated = RawClient(_create_app([root], token="a-new-token"), base_url="http://127.0.0.1")
+    rotated.cookies.set("planspiel_studio_session", cookie)
+    assert rotated.get("/", follow_redirects=False).status_code == 303              # a new token: sessions end
+
+
+def test_a_write_needs_studios_origin_and_the_sessions_csrf_token(root):
+    c = TestClient(create_app([root]))
+    assert c.post("/logout").status_code == 403                                     # no Origin, no Referer
+    assert c.post("/logout", headers={"origin": "http://evil.example"}).status_code == 403
+    assert c.post("/logout", headers={"referer": "http://evil.example/page"}).status_code == 403
+    assert c.post("/logout", headers={"origin": "http://127.0.0.1"}).status_code == 403   # no CSRF token
+    assert c.post("/logout", headers={"origin": "http://127.0.0.1", "x-csrf-token": "0" * 64}).status_code == 403
+    ok = c.post("/logout", headers={"origin": "http://127.0.0.1", "x-csrf-token": c.csrf}, follow_redirects=False)
+    assert ok.status_code == 303
+    second = TestClient(create_app([root]))
+    assert second.csrf != c.csrf                                                    # per session
+
+
+def test_studio_takes_gleitzeits_token_or_does_not_start(root, monkeypatch, tmp_path):
+    from planspiel.studio.access import NoToken
+    monkeypatch.setenv("GLEITZEIT_API_TOKEN", "from-gleitzeit")
+    monkeypatch.setenv("GLEITZEIT_TOKEN_FILE", str(tmp_path / "none"))
+    raw = RawClient(_create_app([root]), base_url="http://127.0.0.1")
+    assert raw.post("/login", data={"token": "from-gleitzeit"}, headers={"origin": "http://127.0.0.1"},
+                    follow_redirects=False).headers["location"] == "/"
+    monkeypatch.delenv("GLEITZEIT_API_TOKEN")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    with pytest.raises(NoToken, match="Gleitzeit token"):
+        _create_app([root])
+    script = ("import sys; from planspiel.studio.__main__ import main; sys.exit(main(['--port', '1']))")
+    env = {**os.environ, "GLEITZEIT_TOKEN_FILE": str(tmp_path / "none"), "HOME": str(tmp_path)}
+    env.pop("GLEITZEIT_API_TOKEN", None)
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env, cwd=str(tmp_path))
+    assert out.returncode == 2 and "no Gleitzeit token" in out.stderr

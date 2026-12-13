@@ -210,6 +210,6 @@ writes into a result folder.
 | Option | |
 |---|---|
 | `DIR ...` | folders searched for experiment output (a folder with `runs.jsonl` and `checks.json`), up to 4 levels deep |
-| `--host HOST` | a loopback address only - 127.0.0.1 (default), ::1 or localhost; Studio has no authentication |
+| `--host HOST` | a loopback address only - 127.0.0.1 (default), ::1 or localhost. Access: Gleitzeit's single token (log in once in the browser; [studio.md](studio.md#access)) - without a token Studio does not start |
 | `--port N` | the port (default 8765) |
 | `--scenario-module MODULE` | a scenario module besides the packaged ones that playback may import (repeatable). Playback runs scenario code: a result folder names its scenario, but only packaged scenarios and the modules named here are imported - others show "not allowed" |

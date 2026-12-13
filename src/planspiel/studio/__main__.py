@@ -28,16 +28,22 @@ def main(argv=None) -> int:
                              "(repeatable) - playback runs its code; a result folder never chooses it")
     args = parser.parse_args(argv)
     if not is_loopback(args.host):
-        parser.error(f"--host {args.host}: Studio has no authentication and listens on this computer only "
+        parser.error(f"--host {args.host}: Studio is single-user (one shared token) and listens on this computer only "
                      "(127.0.0.1, ::1 or localhost)")
     try:
         import uvicorn
+        from .access import NoToken
         from .app import create_app
     except ImportError as e:
         print(f"Studio needs its extra: uv pip install \"planspiel[studio]\" ({e.name} is missing)", file=sys.stderr)
         return 2
+    try:
+        app = create_app(args.dirs, host=args.host, scenario_modules=args.scenario_module)
+    except NoToken as e:
+        print(f"Studio: {e}", file=sys.stderr)
+        return 2
     print(f"Planspiel Studio on http://{args.host}:{args.port} - reading {', '.join(args.dirs)}")
-    uvicorn.run(create_app(args.dirs, host=args.host, scenario_modules=args.scenario_module), host=args.host, port=args.port, log_level="warning")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     return 0
 
 
