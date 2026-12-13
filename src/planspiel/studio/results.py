@@ -87,6 +87,7 @@ def overview(key: str, folder: str) -> Dict:
         "id": key, "folder": folder, "name": summary.get("experiment") or os.path.basename(folder),
         "place": os.path.basename(os.path.dirname(folder)) + "/" + os.path.basename(folder),
         "scenario": scenario, "worlds": summary.get("worlds"),
+        "scenario_model": summary.get("scenario_model"),       # a carried declarative model: data, no code
         "complete": summary.get("complete_worlds"), "runs": summary.get("gleitzeit_runs"),
         "checks": _check_status(summary.get("checks") or []), "dirty": engine.get("dirty"),
         "commit": engine.get("commit"),

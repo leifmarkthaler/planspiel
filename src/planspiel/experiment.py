@@ -385,6 +385,12 @@ class Experiment(BaseModel):
     def engine(self) -> ModuleType:
         return load(self.scenario)
 
+    def scenario_arg(self):
+        """What the Gleitzeit tasks receive as their scenario: a module name - or, for a carried
+        declarative model ('model:<path>'), the canonical spec itself, so every task in every process
+        gets the model with its input (the worker has no file and imports nothing)."""
+        return self.engine().MODEL if self.scenario.startswith("model:") else self.scenario
+
     def seed_list(self) -> List[int]:
         return list(self.seeds) if isinstance(self.seeds, list) else list(range(self.seeds.start, self.seeds.stop))
 
@@ -462,7 +468,7 @@ class Runner:
             try:
                 run, wall = await self._submit(self.encounter_from, state, agent, run.workflow_id,
                                                state["decisions"], core.digest(state), "continuation", e.options,
-                                               e.max_moments, e.scenario)
+                                               e.max_moments, e.scenario_arg())
             except Exception as exc:  # noqa: BLE001 - the runs so far are kept; the world is incomplete
                 return runs, steps, sum(walls), \
                     f"error after decision {state['decisions']} (continuation): {type(exc).__name__}: {exc}"
@@ -481,7 +487,7 @@ class Runner:
         reaches max_moments before the world ends."""
         e = self.exp
         run, wall = await self._submit(self.encounter, cfg["seed"], e.cast_of(agent), None, None, None, e.options,
-                                       e.max_moments, e.scenario, world_of(cfg))
+                                       e.max_moments, e.scenario_arg(), world_of(cfg))
         start = (run.results.get("admit") or {}).get("state")
         if start is None:
             return self._record(world_id(cfg, agent, self.engine.WORLD), cfg, agent, "original", [run], None, [],
@@ -504,7 +510,7 @@ class Runner:
         e, cfg = self.exp, original["config"]
         spec = spec or f"{original['agent']}>{alt}@{k}"
         definition = self.encounter.to_dict(cfg["seed"], e.cast_of(spec), None, None, None, e.options,
-                                            e.max_moments, e.scenario, world_of(cfg))
+                                            e.max_moments, e.scenario_arg(), world_of(cfg))
         async with self.gate:
             t0 = time.perf_counter()
             run = await self.replay(original["runs"][0], definition)
@@ -526,7 +532,7 @@ class Runner:
         e, cfg = self.exp, original["config"]
         spec = spec or f"{original['agent']}>{alt}@{k}"
         run, wall = await self._submit(self.encounter, cfg["seed"], e.cast_of(spec), None, None, None, e.options,
-                                       e.max_moments, e.scenario, world_of(cfg))
+                                       e.max_moments, e.scenario_arg(), world_of(cfg))
         start = (run.results.get("admit") or {}).get("state")
         if start is None:
             runs, steps, problem = [run], [], f"run {run.workflow_id}: {run.status} - no start state"
@@ -901,6 +907,9 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     summary = {"experiment": exp.name, "engine": engine_identity(), "scenario_identity": scenario_identity(engine),
                "scenario": {"module": engine.__name__, "name": engine.SCENARIO.get("name"),
                             "version": engine.SCENARIO.get("version")},
+               # a carried declarative model: the model itself (data, no code) - what Studio and a
+               # later reader replay; its digest is in scenario_identity
+               **({"scenario_model": engine.MODEL} if getattr(engine, "CARRIED", False) else {}),
                "outcomes": found["outcomes"],
                "worlds": len(originals),
                "complete_worlds": sum(1 for o in originals if o["ok"]),
@@ -945,6 +954,10 @@ if __name__ == "__main__":
                  "later with the same code. Commit first, or --allow-dirty for a trial.")
     with open(args.experiment) as f:
         raw = yaml.safe_load(f)
+    if str(raw.get("scenario", "")).startswith("model:"):       # a model file: relative to the experiment file
+        path = raw["scenario"][len("model:"):]
+        if not os.path.isabs(path):
+            raw["scenario"] = "model:" + os.path.join(os.path.dirname(os.path.abspath(args.experiment)), path)
     exp = Experiment.model_validate(raw)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out = args.out or os.path.join("experiments", "out", f"{exp.name}-{stamp}")

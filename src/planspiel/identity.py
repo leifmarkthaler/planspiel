@@ -213,6 +213,10 @@ def scenario_identity(engine) -> Dict:
     digest) or an external module - then a digest of its own source file (a
     package: its folder) and its _policies module, if any."""
     import importlib
+    if getattr(engine, "CARRIED", False):
+        return {"module": engine.__name__, "packaged": False, "carried": True, "model_digest": engine.MODEL_DIGEST,
+                "note": "a declarative model carried as data (its canonical spec) - identified by the model's "
+                        "digest; no code"}
     path = getattr(engine, "__file__", None)
     if path and os.path.abspath(path).startswith(ROOT + os.sep):
         return {"module": engine.__name__, "packaged": True}

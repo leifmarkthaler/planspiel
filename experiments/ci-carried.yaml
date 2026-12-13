@@ -1,0 +1,14 @@
+# A carried declarative model (0.5.4): the scenario is a model file - its canonical spec - not a
+# module. The Gleitzeit tasks receive the spec as their scenario and compile it in memory; the agents
+# are the model's own declared policies (no Python, no LLM). CI's live job runs it.
+name: ci-carried
+scenario: model:models/declared-treatment.json
+seeds: {start: 0, stop: 3}
+worlds:
+  patients: [4]
+agents: [d_treat_none, d_treat_all]
+branching:
+  of_agents: [d_treat_none]
+  depths: [0.5]
+  alternatives: [d_treat_high]
+max_moments: 6

@@ -69,9 +69,57 @@ REQUIRED = ("initial_state", "validate", "apply", "handle", "observe", "observat
             "SCENARIO")
 
 
-def load(name: str = DEFAULT) -> ModuleType:
+CARRIED_PREFIX = "planspiel_model_"         # the module name of a carried model: + its digest's first 16 hex
+
+
+def carried(spec: Dict) -> ModuleType:
+    """A declarative model carried as data - its canonical spec (model schema 2) - compiled in memory:
+    rebuilt through the model's constructors (Model.from_spec: every check again, the digest must be
+    reproduced), never imported from a file. No code travels: a model with hooks is refused (a hook is
+    Python); its scripted policies are the ones it declares (Model.policy). One module per digest and
+    process (sys.modules[planspiel_model_<digest>])."""
+    import sys
+    import types
+    from .. import core
+    from ..model import Model, ModelError, compile_into
+    if not isinstance(spec, dict):
+        raise TypeError("a carried model is its canonical spec (a dict)")
+    if spec.get("hooks"):
+        raise ModelError(f"carried model {spec.get('name')}: hooks {sorted(spec['hooks'])} are code - a carried "
+                         "model has none")
+    digest = core.digest(spec)
+    name = CARRIED_PREFIX + digest.split(":", 1)[1][:16]
+    module = sys.modules.get(name)
+    if module is not None and getattr(module, "MODEL_DIGEST", None) == digest:
+        return module
+    model = Model.from_spec(spec)
+    module = types.ModuleType(name)
+    module.__dict__["CARRIED"] = True
+    sys.modules[name] = module
+    try:
+        compile_into(module.__dict__, model)
+    except Exception:
+        sys.modules.pop(name, None)
+        raise
+    return module
+
+
+def model_file(reference: str) -> Dict:
+    """The canonical spec a 'model:<path>' reference names (a JSON file written from Model.spec())."""
+    path = reference[len("model:"):]
+    with open(path) as f:
+        return json.load(f)
+
+
+def load(name=DEFAULT) -> ModuleType:
     """A packaged scenario by its name, else any importable module (`mylab.sepsis`,
-    or a top-level `treatment` - a file treatment.py on the path)."""
+    or a top-level `treatment` - a file treatment.py on the path); or a carried
+    declarative model: its canonical spec as a dict (how Gleitzeit tasks receive
+    it), or 'model:<path>' to a JSON file of it (submitting side) - see carried()."""
+    if isinstance(name, dict):
+        return carried(name)
+    if name.startswith("model:"):
+        return carried(model_file(name))
     if "." in name:
         module = importlib.import_module(name)
     else:

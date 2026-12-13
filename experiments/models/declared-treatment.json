@@ -1,0 +1,180 @@
+{
+ "name": "declarative_reference",
+ "version": "0.1.0",
+ "doc": "the static binary treatment of causal_reference, declaratively",
+ "horizon_min": 1440,
+ "subjects": 10,
+ "arrival": "(index - 1) * 60",
+ "params": {
+  "p_high": 0.5,
+  "risk_low": 0.2,
+  "risk_high": 0.4,
+  "treated_factor": 0.5,
+  "outcome_after_min": 30
+ },
+ "nodes": {
+  "high_risk": {
+   "kind": "baseline",
+   "expr": "bernoulli(p_high)",
+   "observed": true,
+   "visible_to": null,
+   "doc": "the risk group X"
+  },
+  "treated": {
+   "kind": "state",
+   "init": "False",
+   "update": null,
+   "on": [],
+   "doc": "treated (set by the decision)"
+  },
+  "adverse": {
+   "kind": "state",
+   "init": "False",
+   "update": "uniform(0, 1) < (risk_high if high_risk else risk_low) * (treated_factor if treated else 1)",
+   "on": [
+    "outcome"
+   ],
+   "doc": "Y = 1[U < risk(treat, X)] - U keyed per subject and minute"
+  },
+  "outcome": {
+   "kind": "event",
+   "at": null,
+   "after": null,
+   "when": null,
+   "on": [],
+   "mode": "once",
+   "refractory": null,
+   "terminal": true,
+   "observed": false,
+   "visible_to": null,
+   "doc": "the outcome is determined (fired by the decision's effect)"
+  },
+  "decide": {
+   "kind": "action",
+   "role": "patient",
+   "fields": {
+    "treat": {
+     "type": "bool",
+     "doc": "treat this patient"
+    }
+   },
+   "on": [
+    "start"
+   ],
+   "available": null,
+   "effects": [
+    {
+     "set": "treated",
+     "to": "treat",
+     "delay": 0,
+     "when": null
+    },
+    {
+     "fire": "outcome",
+     "delay": 30,
+     "when": null
+    }
+   ],
+   "doc": ""
+  }
+ },
+ "outcomes": {
+  "high_risk": {
+   "expr": "high_risk",
+   "metric": {
+    "kind": "truth",
+    "unit": null,
+    "better": null,
+    "safety": false,
+    "doc": "high_risk"
+   }
+  },
+  "adverse": {
+   "expr": "adverse",
+   "metric": {
+    "kind": "flag",
+    "unit": null,
+    "better": "lower",
+    "safety": true,
+    "doc": "adverse"
+   }
+  },
+  "treated": {
+   "expr": "treated",
+   "metric": {
+    "kind": "flag",
+    "unit": null,
+    "better": null,
+    "safety": false,
+    "doc": "treated"
+   }
+  }
+ },
+ "revealing": {},
+ "interventions": {},
+ "hooks": {},
+ "policies": {
+  "d_treat_all": {
+   "role": "patient",
+   "fields": {
+    "treat": "True"
+   },
+   "doc": ""
+  },
+  "d_treat_none": {
+   "role": "patient",
+   "fields": {
+    "treat": "False"
+   },
+   "doc": ""
+  },
+  "d_treat_high": {
+   "role": "patient",
+   "fields": {
+    "treat": "high_risk"
+   },
+   "doc": ""
+  }
+ },
+ "order": {
+  "nodes": [
+   "high_risk",
+   "treated",
+   "adverse",
+   "outcome",
+   "decide"
+  ],
+  "hooks": [],
+  "interventions": [],
+  "outcomes": [
+   "high_risk",
+   "adverse",
+   "treated"
+  ],
+  "policies": [
+   "d_treat_all",
+   "d_treat_none",
+   "d_treat_high"
+  ],
+  "fields": {
+   "decide": [
+    "treat"
+   ]
+  }
+ },
+ "model_schema": 2,
+ "priorities": {
+  "start": 0,
+  "update": 1,
+  "set": 1,
+  "occur": 2,
+  "collect": 3,
+  "release": 4,
+  "condition": 5,
+  "hook": 5,
+  "decide": 6
+ },
+ "key_scheme": "[subject, mechanism, opportunity, slot]; opportunity: baseline | init | [minute, n] | g | do",
+ "compiler": "0.4.0",
+ "temporal_semantics": "event-first/2.3"
+}

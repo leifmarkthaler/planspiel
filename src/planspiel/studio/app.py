@@ -199,16 +199,20 @@ def allowed_module(module: str, allowed: Optional[List[str]] = None) -> bool:
     return module.startswith(PACKAGED) or module in (allowed or [])
 
 
-def play(module: str, start: Dict, steps: List[Dict], allowed: Optional[List[str]] = None) -> Dict:
+def play(module, start: Dict, steps: List[Dict], allowed: Optional[List[str]] = None) -> Dict:
     """The kernel's playback, step by step, keeping each step's observations;
     the final hidden truth. Refused (with the reason) when the records were made
     by other engine code - a playback under other code is another experiment -
     and when the scenario module is not allowed (allowed_module): it is not imported."""
     from planspiel import core, dataset, scenarios
-    if not allowed_module(module, allowed):
+    if isinstance(module, dict):            # a carried declarative model: compiled from data, no code runs
+        engine = scenarios.load(module)
+        module = engine.__name__
+    elif not allowed_module(module, allowed):
         return {"played": False, "reason": f"scenario module {module} not allowed - Studio replays Planspiel's "
                 "packaged scenarios; start it with --scenario-module " + module + " to replay this one"}
-    engine = scenarios.load(module)
+    else:
+        engine = scenarios.load(module)
     here = core.engine_identity()
     for record in steps:
         if not core.same_engine(record.get("engine"), here):
@@ -363,7 +367,7 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
                 out["problem"] = lacking
                 return out
             out["w"] = {**got["world"], "records": steps}
-            module = (e["scenario"] or {}).get("module")
+            module = e.get("scenario_model") or (e["scenario"] or {}).get("module")
             try:
                 out["played"] = play(module, out["w"]["start"], steps, allowed) if module else \
                     {"played": False, "reason": "the scenario module is not recorded"}
