@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use Planspiel in your research, please cite this software."
+title: "Planspiel: Reproducible Discrete-Event Simulation and Counterfactual Analysis"
+type: software
+authors:
+  - family-names: Markthaler
+    given-names: Leif
+repository-code: "https://github.com/leifmarkthaler/planspiel"
+license: Apache-2.0
+abstract: >
+  Planspiel is a Python library for reproducible discrete-event
+  simulation and counterfactual experimentation. It enables the
+  modelling of dynamic systems through stochastic processes,
+  interacting events, and branchable simulation states.
+  Deterministic execution, reproducible random sampling, and
+  controlled modifications of simulation trajectories support
+  systematic comparisons between alternative scenarios.
+  Applications include computational modelling, biomedical
+  research, synthetic patient trajectories, and the evaluation
+  of artificial intelligence systems in controlled environments.
+keywords:
+  - discrete-event simulation
+  - counterfactual simulation
+  - computational reproducibility
+  - stochastic simulation
+  - clinical simulation
+  - synthetic patient data
+  - biomedical informatics
+  - AI agent evaluation
+  - world models
