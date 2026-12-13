@@ -35,13 +35,16 @@ Source = "https://github.com/leifmarkthaler/planspiel"
 [project.optional-dependencies]
 leakage = ["scikit-learn>=1.4"]                   # planspiel.leakage
 dataset = ["pyarrow>=14"]                         # planspiel.dataset (Parquet; JSON lines need nothing)
-test = ["pytest>=8", "scikit-learn>=1.4", "jsonschema>=4", "simpy>=4", "pyarrow>=14"]   # jsonschema: schema = check(); simpy: the independent comparator
+studio = ["fastapi>=0.110", "uvicorn>=0.29", "jinja2>=3.1", "markdown-it-py>=3"]   # planspiel.studio (read-only UI)
+test = ["pytest>=8", "scikit-learn>=1.4", "jsonschema>=4", "simpy>=4", "pyarrow>=14",
+        "fastapi>=0.110", "uvicorn>=0.29", "jinja2>=3.1", "markdown-it-py>=3", "httpx>=0.27"]   # jsonschema: schema = check(); simpy: the independent comparator
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
 "planspiel" = ["regions/*.json", "tested_conditions.json"]
+"planspiel.studio" = ["templates/*.html", "static/*.css", "static/*.svg", "static/vendor/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

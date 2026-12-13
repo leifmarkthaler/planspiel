@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Experiments</h1>
+<p class="muted">Result folders found under {% for r in roots %}<code>{{ r }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+{% if rows %}
+<table class="table">
+<tr><th>Experiment</th><th>Scenario</th><th>Worlds</th><th>Gleitzeit runs</th><th>Checks</th><th>Source</th><th>Written</th></tr>
+{% for r in rows %}
+<tr>
+  <td><a href="/experiments/{{ r.id }}">{{ r.name }}</a><br><span class="muted small">{{ r.place }}</span></td>
+  <td>{{ r.scenario.module or "-" }}<br><span class="muted">{{ r.scenario.version or "" }}</span></td>
+  <td>{% if r.complete is not none %}{{ r.complete }}/{{ r.worlds }} complete{% else %}{{ r.worlds }}{% endif %}</td>
+  <td>{{ r.runs }}</td>
+  <td><span class="badge {{ r.checks }}">{{ r.checks }}</span></td>
+  <td>{% if r.dirty %}<span class="badge failed">uncommitted changes</span>{% elif r.commit %}<code>{{ r.commit[:7] }}</code>{% else %}<span class="muted">commit unknown</span>{% endif %}</td>
+  <td class="muted">{{ r.modified }}</td>
+</tr>
+{% endfor %}
+</table>
+{% else %}
+<div class="empty">No experiment results here yet. Run one with <code>python -m planspiel.experiment &lt;experiment.yaml&gt;</code>;
+its output folder (with <code>runs.jsonl</code> and <code>checks.json</code>) then appears in this list.</div>
+{% endif %}
+{% endblock %}

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased - Planspiel Studio, stage 1 (decision 0027)
+
+- **`python -m planspiel.studio`** (extra `planspiel[studio]`): a local, read-only view of experiment
+  results - the saved reports (standard and educational tabs), checks, worlds with links to their
+  Gleitzeit runs, the experiment as run; a world's steps loaded from Gleitzeit (every source run
+  verified) and played back by the kernel, with observations and the hidden truth shown apart; the
+  packaged scenarios; the tested statistical operating conditions. FastAPI, Jinja2 and HTMX 2.0.11
+  (vendored, 0BSD) - works offline, no JavaScript build.
+- Studio is a layer: the core is unchanged and never imports it (tested); it computes no statistic,
+  renders the reports as saved (Markdown with raw HTML escaped) and never writes into a result folder
+  (tested). It listens on a loopback address only and serves only requests for a local host name.
+
 ## 0.5.2 - 2026-12-12 (audit of 0.5.1: two correctness fixes; a stable baseline for research use)
 
 - **Observed rarity of binary outcomes** (audit section 1): declared rarity still alone decides the

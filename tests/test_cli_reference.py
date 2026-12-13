@@ -11,7 +11,7 @@ import pytest
 DOC = open(os.path.join(os.path.dirname(__file__), "..", "docs", "cli.md")).read()
 COMMANDS = [["planspiel.checks"], ["planspiel.experiment"], ["planspiel.validation"], ["planspiel.validation3"], ["planspiel.conditions"], ["planspiel.leakage"],
             ["planspiel.workflow"], ["planspiel.branch"], ["planspiel.dataset", "export"],
-            ["planspiel.dataset", "download"], ["planspiel.report"]]
+            ["planspiel.dataset", "download"], ["planspiel.report"], ["planspiel.studio"]]
 
 
 @pytest.mark.parametrize("command", COMMANDS, ids=" ".join)

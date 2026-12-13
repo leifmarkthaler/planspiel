@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ e.name }} - Planspiel Studio{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">Experiments</a> /</p>
+<h1>{{ e.name }}</h1>
+<div class="facts">
+  <div><span>Scenario</span>{{ e.scenario.name or e.scenario.module }} <span class="muted">{{ e.scenario.version or "" }}</span></div>
+  <div><span>Worlds</span>{% if e.complete is not none %}{{ e.complete }}/{{ e.worlds }} complete{% else %}{{ e.worlds }}{% endif %}</div>
+  <div><span>Gleitzeit runs</span>{{ e.runs }}</div>
+  <div><span>Checks</span><span class="badge {{ e.checks }}">{{ e.checks }}</span></div>
+  <div><span>Source</span>{% if e.dirty %}<span class="badge failed">uncommitted changes (a trial)</span>{% elif e.commit %}<code>{{ e.commit }}</code>{% else %}commit unknown{% endif %}</div>
+</div>
+<p class="muted">Folder <code>{{ e.folder }}</code></p>
+
+<h2>Report</h2>
+{% if e.reports %}
+<div class="tabs" role="tablist">
+{% for mode in e.reports %}
+  <button hx-get="/experiments/{{ e.id }}/report/{{ mode }}" hx-target="#report" hx-swap="innerHTML"
+          class="{% if loop.first %}active{% endif %}"
+          onclick="this.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === this))">{{ mode }}</button>
+{% endfor %}
+</div>
+<div id="report" class="report">{% set mode = (e.reports|list)[0] %}{% include "_report.html" %}</div>
+{% else %}
+<div class="empty">This folder has no report (summary.md).</div>
+{% endif %}
+
+<h2>Checks</h2>
+<table class="table">
+<tr><th>Check</th><th>Status</th><th>n</th><th>Passed</th><th>Failures</th></tr>
+{% for c in e.summary.checks or [] %}
+<tr><td>{{ c.check }}</td><td>{% if c.status %}<span class="badge {{ c.status|replace(' ', '-') }}">{{ c.status }}</span>{% else %}<span class="muted">not recorded</span>{% endif %}</td><td>{{ c.n }}</td><td>{{ c.passed }}</td>
+<td>{% if c.failures %}<details><summary>{{ c.failures|length }}</summary><pre>{{ c.failures|tojson(indent=1) }}</pre></details>{% else %}-{% endif %}</td></tr>
+{% endfor %}
+</table>
+
+<h2>Worlds</h2>
+<p class="muted">One line of <code>runs.jsonl</code> per world. Opening a world loads its recorded steps from Gleitzeit, each source run verified.</p>
+<table class="table">
+<tr><th>World</th><th>Agent</th><th>Method</th><th>Seed</th><th>Decisions</th><th>Gleitzeit runs</th><th>Complete</th></tr>
+{% for w in e.worlds_list %}
+<tr><td><a href="/experiments/{{ e.id }}/worlds/{{ w.id }}">{{ w.id }}</a></td><td>{{ w.agent }}</td>
+<td>{{ w.method }}{% if w.after_decision %} after {{ w.after_decision }}{% endif %}</td><td>{{ w.config.seed }}</td><td>{{ w.moments }}</td>
+<td>{% for r in w.runs %}<a href="{{ gleitzeit() }}/workflows/{{ r }}" target="_blank" rel="noopener"><code>{{ r[9:17] }}</code></a> {% endfor %}</td>
+<td>{% if w.ok %}<span class="badge passed">yes</span>{% else %}<span class="badge failed">no</span>{% endif %}</td></tr>
+{% endfor %}
+</table>
+
+{% if e.config %}
+<h2>Experiment as run</h2>
+<p class="muted"><code>experiment.yaml</code> with the engine identity it ran under.</p>
+<pre class="code">{{ e.config }}</pre>
+{% endif %}
+{% endblock %}

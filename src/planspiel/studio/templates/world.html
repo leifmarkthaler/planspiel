@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ line.id }} - Planspiel Studio{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">Experiments</a> / <a href="/experiments/{{ e.id }}">{{ e.name }}</a> /</p>
+<h1>{{ line.id }}</h1>
+<div class="facts">
+  <div><span>Agent</span>{{ line.agent }}</div>
+  <div><span>Method</span>{{ line.method }}{% if line.after_decision %} after decision {{ line.after_decision }}{% endif %}</div>
+  <div><span>Seed</span>{{ line.config.seed }}</div>
+  <div><span>Gleitzeit runs</span>{% for r in line.runs %}<a href="{{ gleitzeit() }}/workflows/{{ r }}" target="_blank" rel="noopener"><code>{{ r }}</code></a> {% endfor %}</div>
+</div>
+<p class="muted">World configuration <code>{{ line.config|tojson }}</code></p>
+
+{% if problem %}
+<div class="empty warn">The recorded steps could not be loaded. {{ problem }}<br>
+Studio loads a world from Gleitzeit's API (<code>GLEITZEIT_API_URL</code>, default <code>http://localhost:8000</code>) and verifies every source run first; nothing is shown from an unverified run.</div>
+{% else %}
+<h2>Sources</h2>
+<table class="table"><tr><th>Gleitzeit run</th><th>Verified</th><th>History</th><th>Evidence</th></tr>
+{% for rid, v in (w.source_histories or {}).items() %}
+<tr><td><code>{{ rid }}</code></td><td><span class="badge {{ 'passed' if v.verified else 'failed' }}">{{ v.verified }}</span></td><td>{{ v.graph }}</td><td>{{ v.evidence }}{% if v.depth %} ({{ v.depth }}){% endif %}</td></tr>
+{% endfor %}
+</table>
+
+<h2>Steps</h2>
+{% if played and not played.played %}<p class="muted">Observations and hidden truth not shown: {{ played.reason }}.</p>{% endif %}
+<table class="table steps">
+<tr><th>#</th><th>Clock</th><th>Decided</th><th>Proposed</th><th>Applied</th><th>Invalid</th><th>Events</th>{% if played and played.played %}<th>Observed (by the deciders)</th>{% endif %}</tr>
+{% for r in w.records %}
+<tr><td>{{ r.decision }}</td><td>{{ r.clock }}</td><td>{{ r.decided|join(", ") }}</td>
+<td><pre>{{ r.proposed_actions|tojson(indent=1) }}</pre></td><td><pre>{{ r.applied_actions|tojson(indent=1) }}</pre></td>
+<td>{% if r.invalid_actions %}<pre class="bad">{{ r.invalid_actions|tojson(indent=1) }}</pre>{% else %}-{% endif %}</td>
+<td>{% if r.processed_events %}<details><summary>{{ r.processed_events|length }}</summary><pre>{{ r.processed_events|tojson(indent=1) }}</pre></details>{% else %}-{% endif %}</td>
+{% if played and played.played %}<td><details><summary>show</summary><pre>{{ played.observations[loop.index0]|tojson(indent=1) }}</pre></details></td>{% endif %}
+</tr>
+{% endfor %}
+</table>
+
+{% if played and played.played %}
+<h2>Hidden truth at the end <span class="tag">never shown to an agent</span></h2>
+<pre class="code truth">{{ played.truth|tojson(indent=1) }}</pre>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,496 @@
+{
+ "experiment": "ci-dataset",
+ "engine": {
+  "source_digest": "sha256:1cff0b5e0fd324f80feb9762840cbe36d90482850d0a35bc921b6fb63d596998",
+  "environment": {
+   "python": "3.11.13",
+   "platform": "Linux aarch64",
+   "dependencies": {
+    "gleitzeit": "0.5.6",
+    "pydantic": "2.14.4",
+    "PyYAML": "6.0.4"
+   },
+   "gleitzeit_source_digest": "sha256:c7b1f9dbdeb730a259c23c2a69e59940fdfcffd2bfd95b43e70a7d783808cfc7"
+  },
+  "commit": null,
+  "dirty": false,
+  "diff_hash": null,
+  "python": "3.11.13",
+  "platform": "Linux aarch64",
+  "gleitzeit": {
+   "version": "0.5.6",
+   "commit": null,
+   "dirty": null,
+   "source_digest": "sha256:c7b1f9dbdeb730a259c23c2a69e59940fdfcffd2bfd95b43e70a7d783808cfc7"
+  }
+ },
+ "scenario_identity": {
+  "module": "planspiel.scenarios.causal_reference",
+  "packaged": true
+ },
+ "scenario": {
+  "module": "planspiel.scenarios.causal_reference",
+  "name": "analytical causal reference (MATHEMATICAL TEST - artificial parameters)",
+  "version": "0.1.0-reference"
+ },
+ "outcomes": [
+  {
+   "agent": "treat_none",
+   "metric": "adverse",
+   "kind": "flag",
+   "unit": null,
+   "better": "lower",
+   "safety": true,
+   "patients": 30,
+   "seeds": 3,
+   "n": 30,
+   "true": 12,
+   "rate": 0.4,
+   "ci95_seeds": [
+    0.1,
+    0.6
+   ],
+   "wilson95": [
+    0.2459,
+    0.5768
+   ]
+  },
+  {
+   "agent": "treat_none",
+   "metric": "high_risk",
+   "kind": "truth",
+   "unit": null,
+   "better": null,
+   "safety": false,
+   "patients": 30,
+   "seeds": 3,
+   "n": 30,
+   "true": 8,
+   "rate": 0.2667,
+   "ci95_seeds": [
+    0.2,
+    0.3
+   ],
+   "wilson95": [
+    0.1418,
+    0.4445
+   ]
+  },
+  {
+   "agent": "treat_none",
+   "metric": "treated",
+   "kind": "flag",
+   "unit": null,
+   "better": null,
+   "safety": false,
+   "patients": 30,
+   "seeds": 3,
+   "n": 30,
+   "true": 0,
+   "rate": 0.0,
+   "ci95_seeds": [
+    0.0,
+    0.0
+   ],
+   "wilson95": [
+    0.0,
+    0.1135
+   ]
+  },
+  {
+   "agent": "treat_all",
+   "metric": "adverse",
+   "kind": "flag",
+   "unit": null,
+   "better": "lower",
+   "safety": true,
+   "patients": 30,
+   "seeds": 3,
+   "n": 30,
+   "true": 9,
+   "rate": 0.3,
+   "ci95_seeds": [
+    0.0,
+    0.5
+   ],
+   "wilson95": [
+    0.1666,
+    0.4788
+   ]
+  },
+  {
+   "agent": "treat_all",
+   "metric": "high_risk",
+   "kind": "truth",
+   "unit": null,
+   "better": null,
+   "safety": false,
+   "patients": 30,
+   "seeds": 3,
+   "n": 30,
+   "true": 8,
+   "rate": 0.2667,
+   "ci95_seeds": [
+    0.2,
+    0.3
+   ],
+   "wilson95": [
+    0.1418,
+    0.4445
+   ]
+  },
+  {
+   "agent": "treat_all",
+   "metric": "treated",
+   "kind": "flag",
+   "unit": null,
+   "better": null,
+   "safety": false,
+   "patients": 30,
+   "seeds": 3,
+   "n": 30,
+   "true": 30,
+   "rate": 1.0,
+   "ci95_seeds": [
+    1.0,
+    1.0
+   ],
+   "wilson95": [
+    0.8865,
+    1.0
+   ]
+  }
+ ],
+ "worlds": 6,
+ "complete_worlds": 6,
+ "analysis": null,
+ "comparisons": {
+  "reference": "treat_none",
+  "alpha": 0.05,
+  "estimand": "patient_weighted",
+  "multiplicity": {
+   "family": [
+    "treat_all"
+   ],
+   "method": "none (one contrast)",
+   "alpha_per_contrast": 0.05
+  },
+  "primary": [],
+  "exploratory": [
+   {
+    "metric": "adverse",
+    "kind": "flag",
+    "unit": null,
+    "better": "lower",
+    "safety": true,
+    "agent": "treat_all",
+    "reference": "treat_none",
+    "estimand": "patient_weighted",
+    "patients": 30,
+    "n": 30,
+    "incomplete_worlds": 0,
+    "denominators": {
+     "worlds": {
+      "treat_all": {
+       "attempted": 3,
+       "complete": 3
+      },
+      "treat_none": {
+       "attempted": 3,
+       "complete": 3
+      }
+     },
+     "matched_worlds": 3,
+     "lost_worlds": 0,
+     "unmatched_subjects": 0
+    },
+    "only_agent": 0,
+    "only_reference": 0,
+    "neither": 0,
+    "inference": {
+     "method": "percentile bootstrap over seeds",
+     "reps": 2000,
+     "rng_seed": 0,
+     "alpha": 0.05,
+     "quantile": "linear interpolation between order statistics (Hyndman-Fan type 7)"
+    },
+    "difference": -0.1,
+    "ci": [
+     -0.2,
+     0.0
+    ],
+    "favours": null,
+    "direction": "treat_all",
+    "seeds": 3,
+    "few_seeds": true,
+    "degenerate": false,
+    "zero_width": false,
+    "agent_mean": 0.3,
+    "reference_mean": 0.4
+   },
+   {
+    "metric": "treated",
+    "kind": "flag",
+    "unit": null,
+    "better": null,
+    "safety": false,
+    "agent": "treat_all",
+    "reference": "treat_none",
+    "estimand": "patient_weighted",
+    "patients": 30,
+    "n": 30,
+    "incomplete_worlds": 0,
+    "denominators": {
+     "worlds": {
+      "treat_all": {
+       "attempted": 3,
+       "complete": 3
+      },
+      "treat_none": {
+       "attempted": 3,
+       "complete": 3
+      }
+     },
+     "matched_worlds": 3,
+     "lost_worlds": 0,
+     "unmatched_subjects": 0
+    },
+    "only_agent": 0,
+    "only_reference": 0,
+    "neither": 0,
+    "inference": {
+     "method": "percentile bootstrap over seeds",
+     "reps": 2000,
+     "rng_seed": 0,
+     "alpha": 0.05,
+     "quantile": "linear interpolation between order statistics (Hyndman-Fan type 7)"
+    },
+    "difference": 1.0,
+    "ci": [
+     1.0,
+     1.0
+    ],
+    "favours": null,
+    "direction": null,
+    "seeds": 3,
+    "few_seeds": true,
+    "degenerate": true,
+    "zero_width": true,
+    "agent_mean": 1.0,
+    "reference_mean": 0.0
+   }
+  ],
+  "primary_by_world": [],
+  "operating_conditions": [
+   "3 seeds - below the validated range (30+); at 10 seeds coverage fell well below nominal in many settings"
+  ]
+ },
+ "gleitzeit_runs": 54,
+ "wall_total_s": 79.6,
+ "checks": [
+  {
+   "check": "runs completed (world ended, every Gleitzeit run succeeded)",
+   "status": "passed",
+   "n": 18,
+   "passed": 18,
+   "wilson95": [
+    0.8241,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E1 exact playback",
+   "status": "passed",
+   "n": 18,
+   "passed": 18,
+   "wilson95": [
+    0.8241,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E2 replay branch = fresh full run (same final state; deterministic agents)",
+   "status": "passed",
+   "n": 6,
+   "passed": 6,
+   "wilson95": [
+    0.6097,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E2 same policy converges (branch = original; deterministic agents)",
+   "status": "passed",
+   "n": 3,
+   "passed": 3,
+   "wilson95": [
+    0.4385,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E2 the branch shares decisions 1..k with the original",
+   "status": "passed",
+   "n": 6,
+   "passed": 6,
+   "wilson95": [
+    0.6097,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E2 Gleitzeit reused exactly the original's decisions 1..k",
+   "status": "passed",
+   "n": 6,
+   "passed": 6,
+   "wilson95": [
+    0.6097,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E3 original untouched by its branches",
+   "status": "passed",
+   "n": 3,
+   "passed": 3,
+   "wilson95": [
+    0.4385,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E5 scenario invariants",
+   "status": "passed",
+   "n": 18,
+   "passed": 18,
+   "wilson95": [
+    0.8241,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E7 scenario oracle (every complete world against its closed form)",
+   "status": "passed",
+   "n": 18,
+   "passed": 18,
+   "wilson95": [
+    0.8241,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E6 every run verified by Gleitzeit (history against its seal)",
+   "status": "passed",
+   "n": 54,
+   "passed": 54,
+   "wilson95": [
+    0.9336,
+    1.0
+   ],
+   "failures": []
+  }
+ ],
+ "contention_events": 0,
+ "efficiency": [
+  {
+   "depth": 0.3,
+   "n": 6,
+   "after_decision": [
+    3
+   ],
+   "incomplete": 0,
+   "branch_over_full": {
+    "moments": 0.65,
+    "agent_calls": 0.65,
+    "wall_s": 0.8528
+   },
+   "full_rerun": {
+    "wall_s": 37.2145,
+    "moments": 10.0,
+    "agent_calls": 10.0,
+    "recorded_bytes": 34288.3333
+   },
+   "replay_branch": {
+    "wall_s": 31.6022,
+    "moments": 6.5,
+    "agent_calls": 6.5,
+    "recorded_bytes": 34288.3333
+   },
+   "playback": {
+    "wall_s": 0.002,
+    "moments": 10.0,
+    "agent_calls": 0
+   }
+  }
+ ],
+ "model_agreement": null,
+ "environments": [
+  "sha256:7fad17947692c5badc76f71f83bd2c627a51d756e2f40c5a6477131b033902b8"
+ ],
+ "runs": [
+  "workflow-04df3a73-9a0d-44f9-b4cd-b7682c64ba65",
+  "workflow-098f95bb-a314-44e6-858c-d794d7d2f9c1",
+  "workflow-09b1afcb-a552-428a-9760-4e0313069c01",
+  "workflow-1cf25c53-f220-418a-bec2-e8579104e21f",
+  "workflow-1f223672-a0a5-4ad6-8be4-88012a6dd5f0",
+  "workflow-1fc92d2a-eaf5-4e94-bf5c-d1a4a34f107c",
+  "workflow-2622ba95-ce86-456a-a259-5a486842b4a1",
+  "workflow-31ec989e-7660-47be-bc9a-d89f86e138ab",
+  "workflow-3e231f2d-9ef7-409a-8a01-834585386538",
+  "workflow-40a02627-c4f0-4218-8b6e-851e07baa323",
+  "workflow-42656a0a-12c9-46bc-9141-b73b55a6256b",
+  "workflow-44187639-43e1-453f-bb99-6e532f8779a4",
+  "workflow-45d4a7da-de3a-4d24-82cb-09b047f2a5b2",
+  "workflow-4a145626-d959-4eb6-bdfe-259b656d58f5",
+  "workflow-60d4656e-10cf-4a8a-90c2-99176e78da1a",
+  "workflow-632d0d40-2c12-40aa-b2a0-718243d34987",
+  "workflow-63f307cc-3dc2-44df-b463-70fc1d66763e",
+  "workflow-6617b55a-93aa-46c9-a1bf-21a18fd35142",
+  "workflow-6b726aa4-fa6b-4d8e-a88a-25866d90dc53",
+  "workflow-71b3e016-1f6b-4ad5-acc9-669a1680d969",
+  "workflow-72f706d2-d368-4ebd-8b05-581eb590ab9a",
+  "workflow-789449c5-c6f5-4006-a909-0c34b94f923b",
+  "workflow-7aabf7c7-ecb6-457a-8f02-71c2251041d2",
+  "workflow-7de66f45-fb6f-422f-9733-1b51e9e64a32",
+  "workflow-83ab31a0-f658-42b8-8698-206408b1735e",
+  "workflow-85f993bd-044f-4b87-a499-28c09782df5f",
+  "workflow-89abbbb5-008e-490d-8f15-e6f4819a4787",
+  "workflow-8ba1e317-56f3-47a3-a1ad-7f283670fe71",
+  "workflow-8ec9b448-9af2-4317-8c88-4204201a7cf3",
+  "workflow-969f3d95-078e-4386-a475-e333c402d925",
+  "workflow-9747028f-d0c5-4efe-8b46-afc609e84bf7",
+  "workflow-9a063628-b02c-4a88-84e1-c4a92a1168e9",
+  "workflow-9ee44545-4617-43ac-b92a-3a4b32aa6650",
+  "workflow-a1dd2709-505e-40e2-a165-46f79862bbe5",
+  "workflow-aa3e1fa4-f9cd-458d-9f3d-0634f8f2e316",
+  "workflow-ac2f7e02-6ea8-4ed3-b9e0-3fc48bbc2cd6",
+  "workflow-b8b713d5-c385-439c-87fc-37b548ce5fbd",
+  "workflow-b918bca8-c6ae-471b-ba9c-6768cdcca407",
+  "workflow-b975ff68-d1c8-4c79-9444-b2e0a9e58b04",
+  "workflow-befb1eb8-57a4-4544-aff3-f374923f2a24",
+  "workflow-c6089e4f-15d9-4f64-86a5-e410884b5ca6",
+  "workflow-cbd62fd2-6f90-4f2a-91db-8af29c6eb86b",
+  "workflow-d16f4824-b4cc-47df-966d-08732f8b4649",
+  "workflow-d4ac2878-2e32-4d19-bd95-bfe6a3fbd937",
+  "workflow-d58215b2-756f-4c9a-ab77-f696bebf3d76",
+  "workflow-dce29f38-1b56-42fd-8c26-5269531b6029",
+  "workflow-e074ca90-ef83-4d81-84ae-51560ba6018d",
+  "workflow-e2f093c2-97d9-4604-81bf-014624831bb6",
+  "workflow-e4b3e32e-50ef-45a0-b3d9-f5f0042cbdb0",
+  "workflow-ee745fa8-d9dd-414c-b132-3f01c2fafbc0",
+  "workflow-ef54e4d9-8ceb-4ddb-96c7-80f69ddb79fc",
+  "workflow-f5dde489-f5ca-4e41-b14b-4373b86ccf00",
+  "workflow-f6799cde-f2af-44ba-9315-2ea2037d9a4f",
+  "workflow-ff40e23c-dc85-46c8-9474-20b32b53a311"
+ ],
+ "unverified_runs": []
+}
