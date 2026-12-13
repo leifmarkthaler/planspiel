@@ -14,6 +14,6 @@
 <div id="details" hx-get="/experiments/{{ e.id }}/details/{{ line.id }}" hx-trigger="load" hx-swap="outerHTML"
      hx-on:htmx:response-error="this.innerHTML = '<div class=&quot;state-box unavailable&quot;><b>Failed</b> - Studio answered ' + event.detail.xhr.status + ' while loading this world.</div>'"
      hx-on:htmx:send-error="this.innerHTML = '<div class=&quot;state-box unavailable&quot;><b>Failed</b> - Studio could not be reached while loading this world.</div>'">
-  <div class="loading"><span class="spinner"></span> Loading the world from Gleitzeit and verifying its runs against their seals - evidence still being sealed is waited for up to {{ pending_wait|int }} s.</div>
+  <div class="loading"><span class="spinner"></span> Loading the world from Gleitzeit and verifying its runs against their seals - evidence still being sealed is waited for up to {{ pending_wait|int }} s, the whole load at most {{ load_limit|int }} s.</div>
 </div>
 {% endblock %}

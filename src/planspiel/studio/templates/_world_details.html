@@ -4,11 +4,14 @@
 {% elif got.state != "verified" %}
 <div class="state-box {{ got.state|replace(' ', '-') }}">
   <b>{{ {"pending": "Pending", "unavailable": "Unavailable", "not found": "Not found", "mismatch": "Verification failed"}[got.state] }}</b> -
-  {% if got.state == "pending" %}evidence of a run is still being sealed by Gleitzeit; reload the page later.
+  {% if got.reason %}{{ got.reason }}. {% endif %}
+  {% if got.state == "pending" %}evidence of a run is still being sealed by Gleitzeit.
   {% elif got.state == "not found" %}the connected Gleitzeit does not have this world's runs (recorded by another Gleitzeit?).
   {% elif got.state == "mismatch" %}a run's history or evidence does not match its seal.
   {% else %}Gleitzeit could not be asked.{% endif %}
   Nothing is shown from a run that is not verified. Gleitzeit's API: <code>GLEITZEIT_API_URL</code>, default <code>http://localhost:8000</code>.
+  {% if got.state in ("pending", "unavailable") %}<p><button class="retry" hx-get="/experiments/{{ e.id }}/details/{{ line.id }}" hx-target="#details" hx-swap="outerHTML" hx-indicator="#retrying">Try again</button>
+  <span id="retrying" class="htmx-indicator"><span class="spinner"></span> asking Gleitzeit again</span></p>{% endif %}
 </div>
 {% endif %}
 

@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from planspiel import core, scenarios  # noqa: E402
 from planspiel.studio import __main__ as cli  # noqa: E402
 from planspiel.studio import results  # noqa: E402
-from planspiel.studio.app import create_app, packaged_scenarios, play  # noqa: E402
+from planspiel.studio.app import create_app, load_world_from_gleitzeit, packaged_scenarios, play  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURE = os.path.join(HERE, "data", "studio", "ci-dataset")
@@ -335,66 +335,128 @@ def _verify_result(status=None, graph=True, read_error=False):
     return out
 
 
-@pytest.mark.parametrize("answers,expected", [
-    ({"w1": _verify_result("verified"), "w2": _verify_result("pending")}, "pending"),
-    ({"w1": _verify_result("verified"), "w2": _verify_result("mismatch")}, "mismatch"),
-    ({"w1": _verify_result("verified"), "w2": _verify_result("verified", graph=False)}, "mismatch"),
-    ({"w1": _verify_result("pending"), "w2": _verify_result(read_error=True)}, "unavailable"),
-    ({"w1": _verify_result("pending"), "w2": _verify_result("mismatch")}, "mismatch"),
-])
-def test_the_loader_reports_the_verification_state_and_loads_nothing_unverified(monkeypatch, answers, expected):
+def _fake_gleitzeit(monkeypatch, first, later=None, steps=True):
+    """branch.history answers from `first` (a verify result or an exception); verify_runs from
+    `later`; load_worlds must never be called (Studio verifies once and reads the steps itself)."""
     from planspiel import branch, dataset
-    from planspiel.studio import app as studio_app
+    calls = {"history": [], "verify_runs": [], "task_results": []}
 
-    async def readable(wid, deep=False):
-        return {}
+    async def history(wid, deep=False):
+        calls["history"].append(wid)
+        a = first[wid]
+        if isinstance(a, Exception):
+            raise a
+        return a
 
     async def verify(ids, timeout_s=150.0, **k):
-        assert timeout_s == studio_app.PENDING_WAIT_S          # Studio waits less than an export
-        return {w: answers[w] for w in ids}
+        from planspiel.studio import app as studio_app
+        assert timeout_s == studio_app.PENDING_WAIT_S
+        calls["verify_runs"].append(list(ids))
+        return {w: (later or {})[w] for w in ids}
+
+    async def task_results(wid, with_ids=False):
+        calls["task_results"].append(wid)
+        return {"admit": {"state": {"s": 1}}}
 
     def never(*a, **k):
-        raise AssertionError("load_worlds must not be reached for an unverified world")
+        raise AssertionError("load_worlds is not used - it would verify every run a second time")
 
-    monkeypatch.setattr(branch, "history", readable)
+    monkeypatch.setattr(branch, "history", history)
     monkeypatch.setattr(branch, "verify_runs", verify)
+    monkeypatch.setattr(branch, "task_results", task_results)
     monkeypatch.setattr(dataset, "load_worlds", never)
-    line = {"id": "x", "config": {"seed": 0}, "method": "original", "agent": "a", "runs": ["w1", "w2"]}
-    got = studio_app.load_world_from_gleitzeit(line)
+    monkeypatch.setattr(dataset, "steps_from_results", lambda results: ({"s": 1}, [("w1", {"decision": 1})]))
+    return calls
+
+
+LINE = {"id": "x", "config": {"seed": 0}, "method": "original", "agent": "a", "runs": ["w1", "w2"]}
+
+
+@pytest.mark.parametrize("first,later,expected,states", [
+    ({"w1": _verify_result("verified"), "w2": _verify_result("pending")},
+     {"w2": _verify_result("pending")}, "pending", {"w1": "verified", "w2": "pending"}),
+    ({"w1": _verify_result("verified"), "w2": _verify_result("mismatch")}, None, "mismatch",
+     {"w1": "verified", "w2": "mismatch"}),
+    ({"w1": _verify_result("verified"), "w2": _verify_result("verified", graph=False)}, None, "mismatch",
+     {"w1": "verified", "w2": "mismatch"}),
+    ({"w1": _verify_result("pending"), "w2": RuntimeError("404, Workflow not found")}, None, "not found",
+     {"w1": "pending", "w2": "not found"}),
+    ({"w1": _verify_result("pending"), "w2": _verify_result("mismatch")}, None, "mismatch",
+     {"w1": "pending", "w2": "mismatch"}),
+])
+def test_the_loader_reports_each_runs_real_state_and_loads_nothing_unverified(monkeypatch, first, later,
+                                                                               expected, states):
+    calls = _fake_gleitzeit(monkeypatch, first, later)
+    got = load_world_from_gleitzeit(LINE)
     assert got["state"] == expected and got["world"] is None
-    assert got["sources"]["w1"]["state"] in ("verified", "pending")
+    assert {r: v["state"] for r, v in got["sources"].items()} == states
+    assert calls["task_results"] == []
+    # waiting for evidence only when nothing else stands in the way
+    assert calls["verify_runs"] == ([["w2"]] if expected == "pending" else [])
+
+
+def test_a_run_that_cannot_be_read_does_not_make_the_others_look_verified(monkeypatch):
+    """Review of fa7ecdd, P1: the readable runs were shown 'verified' without being verified. Now each
+    run's state is its own verification result - here a seal mismatch stays a mismatch."""
+    _fake_gleitzeit(monkeypatch, {"w1": _verify_result("mismatch"), "w2": RuntimeError("404, Workflow not found")})
+    got = load_world_from_gleitzeit(LINE)
+    assert got["sources"]["w1"]["state"] == "mismatch" and got["sources"]["w2"]["state"] == "not found"
+
+
+def test_each_run_is_verified_once_and_the_steps_read_without_load_worlds(monkeypatch):
+    """Review of fa7ecdd, P2: no second verification pass for a verified world."""
+    calls = _fake_gleitzeit(monkeypatch, {"w1": _verify_result("verified"), "w2": _verify_result("verified")})
+    got = load_world_from_gleitzeit(LINE)
+    assert got["state"] == "verified" and got["world"] == {"start": {"s": 1}, "steps": [("w1", {"decision": 1})]}
+    assert calls["history"] == ["w1", "w2"] and calls["verify_runs"] == [] and calls["task_results"] == ["w1", "w2"]
+
+
+def test_the_whole_load_is_bounded_and_unanswered_runs_are_not_checked(monkeypatch):
+    """Review of fa7ecdd, P2: 20 s was the evidence wait, not a bound on the request. LOAD_LIMIT_S is."""
+    import asyncio
+    import time
+    from planspiel import branch
+    from planspiel.studio import app as studio_app
+
+    async def slow(wid, deep=False):
+        if wid == "w2":
+            await asyncio.sleep(30)
+        return _verify_result("verified")
+
+    monkeypatch.setattr(branch, "history", slow)
+    monkeypatch.setattr(studio_app, "LOAD_LIMIT_S", 0.3)
+    t = time.monotonic()
+    got = load_world_from_gleitzeit(LINE)
+    assert time.monotonic() - t < 3
+    assert got["state"] == "unavailable" and got["world"] is None and "did not answer completely" in got["reason"]
+    assert got["sources"]["w2"]["state"] == "not checked"
 
 
 def test_gleitzeit_not_answering_is_unavailable_not_not_found(monkeypatch):
-    from planspiel import branch
-    from planspiel.studio.app import load_world_from_gleitzeit
-
-    async def refused(wid, deep=False):
-        raise ConnectionRefusedError("Connect call failed ('127.0.0.1', 8000)")
-
-    monkeypatch.setattr(branch, "history", refused)
-    line = {"id": "x", "config": {"seed": 0}, "method": "original", "agent": "a", "runs": ["w1"]}
-    assert load_world_from_gleitzeit(line)["state"] == "unavailable"
+    _fake_gleitzeit(monkeypatch, {"w1": ConnectionRefusedError("Connect call failed ('127.0.0.1', 8000)"),
+                                  "w2": ConnectionRefusedError("Connect call failed ('127.0.0.1', 8000)")})
+    got = load_world_from_gleitzeit(LINE)
+    assert got["state"] == "unavailable" and {v["state"] for v in got["sources"].values()} == {"unavailable"}
 
 
-def test_a_verified_world_is_loaded_through_the_core(monkeypatch):
-    from planspiel import branch, dataset
-    from planspiel.studio.app import load_world_from_gleitzeit
+def test_pending_and_unavailable_offer_a_retry(root):
+    for state in ("pending", "unavailable"):
+        c = TestClient(create_app([root], world_loader=lambda line, s=state: {
+            "state": s, "world": None, "reason": None, "sources": {"w": {"state": s, "reason": "r"}}}))
+        page = c.get(f"/experiments/{_key(c)}/details/{_first_world_id()}").text
+        assert "Try again" in page and "/details/" in page and 'hx-target="#details"' in page
+    c = TestClient(create_app([root], world_loader=lambda line: {
+        "state": "mismatch", "world": None, "reason": None, "sources": {"w": {"state": "mismatch", "reason": "r"}}}))
+    assert "Try again" not in c.get(f"/experiments/{_key(c)}/details/{_first_world_id()}").text
 
-    async def readable(wid, deep=False):
-        return {}
 
-    async def verify(ids, timeout_s=150.0, **k):
-        return {w: _verify_result("verified") for w in ids}
-
-    seen = []
-    monkeypatch.setattr(branch, "history", readable)
-    monkeypatch.setattr(branch, "verify_runs", verify)
-    monkeypatch.setattr(dataset, "load_worlds", lambda ws, verify_sources: (seen.append(verify_sources) or
-                                                                           iter([{"start": {}, "steps": []}])))
-    line = {"id": "x", "config": {"seed": 0}, "method": "original", "agent": "a", "runs": ["w1"]}
-    got = load_world_from_gleitzeit(line)
-    assert got["state"] == "verified" and got["world"] == {"start": {}, "steps": []} and seen == [True]
+def test_an_unreadable_runs_jsonl_is_reported_with_its_own_error(root):
+    """Review of fa7ecdd, P2: checks.json readable, runs.jsonl not - the page must give runs.jsonl's error."""
+    with open(os.path.join(root, "ci-dataset", "runs.jsonl"), "a") as f:
+        f.write("{ broken line\n")
+    c = TestClient(create_app([root]))
+    page = c.get(f"/experiments/{_key(c)}").text
+    assert "This result folder cannot be read" in page and "JSONDecodeError" in page
 
 
 def test_a_malformed_result_folder_does_not_break_the_list(root, tmp_path):

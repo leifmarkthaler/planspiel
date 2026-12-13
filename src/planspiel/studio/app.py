@@ -58,60 +58,89 @@ def _version() -> str:
         return "unknown"
 
 
-STATES = ("verified", "pending", "unavailable", "not found", "mismatch")   # by severity, worst last
-PENDING_WAIT_S = 20.0          # how long Studio waits for evidence still being sealed before saying "pending"
+STATES = ("verified", "not checked", "pending", "unavailable", "not found", "mismatch")   # worst last
+PENDING_WAIT_S = 20.0          # how long Studio waits for evidence still being sealed
+LOAD_LIMIT_S = 60.0            # the bound on the whole load: reading, verifying, waiting, the steps
 
 
 def _worst(states) -> str:
     return max(states, key=STATES.index) if states else "verified"
 
 
+def _state_of(rid: str, v: Dict) -> Dict:
+    """One run's verification result (branch.history / verify_runs) as a Studio state."""
+    from planspiel import branch
+    if v.get("verified"):
+        state = "verified"
+    elif v.get("read_error"):
+        state = "unavailable"
+    elif not v["graph"]["verified"]:
+        state = "mismatch"                     # the history does not verify
+    else:
+        state = {"mismatch": "mismatch", "pending": "pending"}.get(v["evidence"]["status"], "unavailable")
+    return {"state": state, "reason": branch.verification_problem(rid, v),
+            "evidence": v["evidence"].get("status"), "depth": v["evidence"].get("depth")}
+
+
+async def _load(line: Dict, sources: Dict) -> Optional[Dict]:
+    import asyncio
+    from planspiel import branch, dataset
+    runs = list(line["runs"])
+
+    async def first(rid):
+        try:
+            return await branch.history(rid, False)       # read and verified against the seals, once
+        except Exception as exc:                          # noqa: BLE001 - shown per run
+            return exc
+
+    for rid, answer in zip(runs, await asyncio.gather(*(first(r) for r in runs))):
+        if isinstance(answer, Exception):
+            text = f"{type(answer).__name__}: {answer}"
+            sources[rid] = {"state": "not found" if "404" in text else "unavailable",
+                            "reason": f"could not be read from the Gleitzeit at {branch.API} - {text}"}
+        else:
+            sources[rid] = _state_of(rid, answer)
+    pending = [r for r in runs if sources[r]["state"] == "pending"]
+    if pending and all(sources[r]["state"] in ("verified", "pending") for r in runs):
+        # only evidence still being sealed stands between the world and its display: wait for it
+        for rid, v in (await branch.verify_runs(pending, timeout_s=PENDING_WAIT_S)).items():
+            sources[rid] = _state_of(rid, v)
+    if _worst([v["state"] for v in sources.values()]) != "verified":
+        return None
+    results = [(rid, await branch.task_results(rid)) for rid in runs]
+    start, steps = dataset.steps_from_results(results)
+    return {"start": start, "steps": steps}
+
+
 def load_world_from_gleitzeit(line: Dict) -> Dict:
     """A world's verification and - only when every source run verified - its
     start and steps, from Gleitzeit.
 
-    Returns {"state", "sources": {run: {"state", "reason"}}, "world"}; state is
-    one of STATES and the world is None unless state is "verified". Each run is
-    read once first: a run this Gleitzeit does not have (a 404 - an experiment
-    recorded by another Gleitzeit) is "not found" at once; Gleitzeit not
-    answering is "unavailable". Then branch.verify_runs (graph and evidence
-    against the seals), waiting at most PENDING_WAIT_S for evidence still being
-    sealed ("pending" - try again later); a mismatch is "mismatch"."""
+    Returns {"state", "sources": {run: {"state", "reason"}}, "world", "reason"};
+    state is one of STATES, the world is None unless every run is verified.
+    Every run is read once and verified against its seals (branch.history - what
+    load_worlds does, done once here): a run this Gleitzeit does not have (404)
+    is "not found", one it cannot be asked about "unavailable", a history or
+    evidence that does not match its seal "mismatch". Evidence still being
+    sealed is waited for up to PENDING_WAIT_S ("pending" after that - retry
+    later), and only when nothing else stands in the way. The whole load is
+    bounded by LOAD_LIMIT_S; a run not answered by then is "not checked". The
+    steps are then read with the same functions load_worlds uses
+    (branch.task_results, dataset.steps_from_results)."""
     import asyncio
-    from planspiel import branch, dataset
-    sources = {}
-    for rid in line["runs"]:
-        try:
-            asyncio.run(branch.history(rid, False))
-        except Exception as exc:              # noqa: BLE001 - shown on the page
-            text = f"{type(exc).__name__}: {exc}"
-            sources[rid] = {"state": "not found" if "404" in text else "unavailable",
-                            "reason": f"could not be read from the Gleitzeit at {branch.API} - {text}"}
-    if sources:
-        for rid in line["runs"]:
-            sources.setdefault(rid, {"state": "verified", "reason": None})
-        return {"state": _worst([v["state"] for v in sources.values()]), "sources": sources, "world": None}
-    checked = asyncio.run(branch.verify_runs(line["runs"], timeout_s=PENDING_WAIT_S))
-    for rid, v in checked.items():
-        if v.get("verified"):
-            state = "verified"
-        elif v.get("read_error"):
-            state = "unavailable"
-        elif not v["graph"]["verified"]:
-            state = "mismatch"                # the history does not verify
-        else:
-            state = {"mismatch": "mismatch", "pending": "pending"}.get(v["evidence"]["status"], "unavailable")
-        sources[rid] = {"state": state, "reason": branch.verification_problem(rid, v),
-                        "evidence": v["evidence"].get("status"), "depth": v["evidence"].get("depth")}
-    state = _worst([v["state"] for v in sources.values()])
-    if state != "verified":
-        return {"state": state, "sources": sources, "world": None}
-    w = {"world_id": line["id"], "seed": line["config"]["seed"], "config": line["config"],
-         "method": line["method"], "agent": line["agent"], "spec": line.get("spec"),
-         "branch_of": line.get("parent"), "after_decision": line.get("after_decision"),
-         "runs": line["runs"], "final_hash": line.get("final_hash")}
-    return {"state": "verified", "sources": sources,
-            "world": next(iter(dataset.load_worlds([w], verify_sources=True)))}
+    sources = {rid: {"state": "not checked", "reason": None} for rid in line["runs"]}
+    reason = None
+    try:
+        world = asyncio.run(asyncio.wait_for(_load(line, sources), LOAD_LIMIT_S))
+    except (asyncio.TimeoutError, TimeoutError):
+        world, reason = None, f"Gleitzeit did not answer completely within {LOAD_LIMIT_S:g} s"
+    states = [v["state"] for v in sources.values()]
+    state = _worst(states)
+    if world is None and state == "verified":
+        state = "unavailable"                  # every run verified, but the steps were not read in time
+    if world is None and state == "not checked":
+        state = "unavailable"
+    return {"state": state, "sources": sources, "world": world, "reason": reason}
 
 
 def play(module: str, start: Dict, steps: List[Dict]) -> Dict:
@@ -164,12 +193,14 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
         return page(request, "experiments.html", rows=rows, nav="experiments")
 
     def read(key: str):
-        """(experiment, None) or (overview line, problem) for a folder that cannot be read."""
+        """(experiment, None) or (None, overview line with the problem) for a folder that cannot
+        be read - the problem is the experiment's own error (runs.jsonl included), not the
+        overview's."""
         folder = folder_of(key)
         try:
             e = results.experiment(key, folder)
-        except Exception:                      # noqa: BLE001 - the diagnostic page says why
-            return None, results.safe_overview(key, folder)
+        except Exception as exc:              # noqa: BLE001 - the diagnostic page says why
+            return None, {**results.safe_overview(key, folder), "problem": f"{type(exc).__name__}: {exc}"}
         e["reports"] = reports_of(e)
         return e, None
 
@@ -224,7 +255,8 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
     @app.get("/experiments/{key}/worlds/{world_id:path}", response_class=HTMLResponse)
     def world(request: Request, key: str, world_id: str):
         e, line = world_line(key, world_id)
-        return page(request, "world.html", e=e, line=line, nav="experiments", pending_wait=PENDING_WAIT_S)
+        return page(request, "world.html", e=e, line=line, nav="experiments", pending_wait=PENDING_WAIT_S,
+                    load_limit=LOAD_LIMIT_S)
 
     @app.get("/scenarios", response_class=HTMLResponse)
     def scenario_list(request: Request):
