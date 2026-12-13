@@ -50,9 +50,18 @@ the world is shown:
    hashes) are not checked against the seal. Binding every retrieved record to the verified
    evidence needs Gleitzeit to expose the sealed per-task result digests to its clients (requested;
    Gleitzeit's seal holds them, its verification answer does not return them).
+   A line of `runs.jsonl` without `start_hash` / `final_hash` (an older format) cannot bind the records:
+   the page says "verified, not bound to runs.jsonl" instead of plain verified.
 3. **Kernel playback** reproduces every step's state hash - only when the records were made by the
    same engine code as the installed Planspiel; otherwise observations and hidden truth are not
    shown, with the reason.
+
+**Playback runs scenario code.** The scenario a result folder names is imported only when it is one of
+Planspiel's packaged scenarios, or a module named when Studio was started
+(`--scenario-module mylab.sepsis`, repeatable). Anything else is not imported - the world's steps are
+shown, its observations and hidden truth are not ("scenario module ... not allowed"). A result folder
+never chooses what code runs. Records in a format Studio does not read (a field missing) are a stated
+problem, not an error page.
 
 What this does not establish: the window between verification and reading is narrowed, not closed
 (see 2.); a seal is not a signature - it detects changes against the sealed

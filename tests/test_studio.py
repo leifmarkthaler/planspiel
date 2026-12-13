@@ -27,6 +27,11 @@ OLDER = os.path.join(HERE, "data", "studio", "ci-dataset")             # the sam
 SRC = os.path.join(os.path.dirname(HERE), "src", "planspiel")
 
 
+class _NotFound(Exception):
+    """What branch.history raises for a run the connected Gleitzeit does not have (aiohttp: status 404)."""
+    status = 404
+
+
 def _tree_digest(folder):
     h = hashlib.sha256()
     for here, dirs, files in sorted(os.walk(folder)):
@@ -65,7 +70,7 @@ def root(tmp_path):
 
 @pytest.fixture
 def client(root):
-    return TestClient(create_app([root], world_loader=_kernel_world))
+    return TestClient(create_app([root], world_loader=_kernel_world), base_url="http://127.0.0.1")
 
 
 def _key(client):
@@ -139,7 +144,7 @@ def test_the_experiment_list(client):
 
 
 def test_an_empty_folder_says_how_to_get_results(tmp_path):
-    r = TestClient(create_app([str(tmp_path)])).get("/")
+    r = TestClient(create_app([str(tmp_path)]), base_url="http://127.0.0.1").get("/")
     assert r.status_code == 200 and "python -m planspiel.experiment" in r.text
 
 
@@ -203,7 +208,7 @@ def test_a_world_shows_its_steps_sources_observations_and_hidden_truth(client):
 def test_a_world_that_cannot_be_loaded_says_why(root):
     def broken(line):
         raise ValueError("an answer Studio cannot read")
-    c = TestClient(create_app([root], world_loader=broken))
+    c = TestClient(create_app([root], world_loader=broken), base_url="http://127.0.0.1")
     page = c.get(f"/experiments/{_key(c)}/details/{_first_world_id()}").text
     assert "Not loaded" in page and "an answer Studio cannot read" in page and "Hidden truth" not in page
 
@@ -217,7 +222,7 @@ def test_each_verification_state_is_shown_distinctly_and_hides_the_world(root, s
         return {"state": state, "world": None,
                 "sources": {"workflow-a": {"state": "verified", "reason": None},
                             "workflow-b": {"state": state, "reason": f"workflow-b: {state} detail"}}}
-    c = TestClient(create_app([root], world_loader=loader))
+    c = TestClient(create_app([root], world_loader=loader), base_url="http://127.0.0.1")
     page = c.get(f"/experiments/{_key(c)}/details/{_first_world_id()}").text
     assert f"<b>{words}</b>" in page and f"state-{state.replace(' ', '-')}" in page
     assert f"workflow-b: {state} detail" in page
@@ -246,6 +251,8 @@ def test_scenarios_and_validation_pages(client):
 def test_only_local_host_headers_are_served(client):
     assert client.get("/", headers={"host": "evil.example"}).status_code == 400
     assert client.get("/", headers={"host": "127.0.0.1:8765"}).status_code == 200
+    # auditor P2: the test client's default name is not a production host
+    assert client.get("/", headers={"host": "testserver"}).status_code == 400
 
 
 def test_studio_is_read_only(root, client):
@@ -276,7 +283,7 @@ def test_a_run_this_gleitzeit_does_not_have_fails_at_once(monkeypatch):
     from planspiel.studio.app import load_world_from_gleitzeit
 
     async def missing(wid, deep=False):
-        raise RuntimeError("404, Workflow not found")
+        raise _NotFound("404, Workflow not found")
 
     def never(*a, **k):
         raise AssertionError("load_worlds must not be reached")
@@ -305,7 +312,7 @@ def test_an_older_output_format_is_shown_without_inventing_a_status(root):
     del summary["scenario"], summary["complete_worlds"]
     with open(path, "w") as f:
         json.dump(summary, f)
-    c = TestClient(create_app([root]))
+    c = TestClient(create_app([root]), base_url="http://127.0.0.1")
     page = c.get("/").text
     assert "not recorded" in page and "causal_reference" in page and "None" not in page
     assert "not recorded" in c.get(f"/experiments/{_key(c)}").text
@@ -385,7 +392,7 @@ LINE = {"id": "x", "config": {"seed": 0}, "method": "original", "agent": "a", "r
      {"w1": "verified", "w2": "mismatch"}),
     ({"w1": _verify_result("verified"), "w2": _verify_result("verified", graph=False)}, None, "mismatch",
      {"w1": "verified", "w2": "mismatch"}),
-    ({"w1": _verify_result("pending"), "w2": RuntimeError("404, Workflow not found")}, None, "not found",
+    ({"w1": _verify_result("pending"), "w2": _NotFound("404, Workflow not found")}, None, "not found",
      {"w1": "pending", "w2": "not found"}),
     ({"w1": _verify_result("pending"), "w2": _verify_result("mismatch")}, None, "mismatch",
      {"w1": "pending", "w2": "mismatch"}),
@@ -404,7 +411,7 @@ def test_the_loader_reports_each_runs_real_state_and_loads_nothing_unverified(mo
 def test_a_run_that_cannot_be_read_does_not_make_the_others_look_verified(monkeypatch):
     """Review of fa7ecdd, P1: the readable runs were shown 'verified' without being verified. Now each
     run's state is its own verification result - here a seal mismatch stays a mismatch."""
-    _fake_gleitzeit(monkeypatch, {"w1": _verify_result("mismatch"), "w2": RuntimeError("404, Workflow not found")})
+    _fake_gleitzeit(monkeypatch, {"w1": _verify_result("mismatch"), "w2": _NotFound("404, Workflow not found")})
     got = load_world_from_gleitzeit(LINE)
     assert got["sources"]["w1"]["state"] == "mismatch" and got["sources"]["w2"]["state"] == "not found"
 
@@ -448,11 +455,11 @@ def test_gleitzeit_not_answering_is_unavailable_not_not_found(monkeypatch):
 def test_pending_and_unavailable_offer_a_retry(root):
     for state in ("pending", "unavailable"):
         c = TestClient(create_app([root], world_loader=lambda line, s=state: {
-            "state": s, "world": None, "reason": None, "sources": {"w": {"state": s, "reason": "r"}}}))
+            "state": s, "world": None, "reason": None, "sources": {"w": {"state": s, "reason": "r"}}}), base_url="http://127.0.0.1")
         page = c.get(f"/experiments/{_key(c)}/details/{_first_world_id()}").text
         assert "Try again" in page and "/details/" in page and 'hx-target="#details"' in page
     c = TestClient(create_app([root], world_loader=lambda line: {
-        "state": "mismatch", "world": None, "reason": None, "sources": {"w": {"state": "mismatch", "reason": "r"}}}))
+        "state": "mismatch", "world": None, "reason": None, "sources": {"w": {"state": "mismatch", "reason": "r"}}}), base_url="http://127.0.0.1")
     assert "Try again" not in c.get(f"/experiments/{_key(c)}/details/{_first_world_id()}").text
 
 
@@ -460,7 +467,7 @@ def test_an_unreadable_runs_jsonl_is_reported_with_its_own_error(root):
     """Review of fa7ecdd, P2: checks.json readable, runs.jsonl not - the page must give runs.jsonl's error."""
     with open(os.path.join(root, "ci-dataset", "runs.jsonl"), "a") as f:
         f.write("{ broken line\n")
-    c = TestClient(create_app([root]))
+    c = TestClient(create_app([root]), base_url="http://127.0.0.1")
     page = c.get(f"/experiments/{_key(c)}").text
     assert "This result folder cannot be read" in page and "JSONDecodeError" in page
 
@@ -471,7 +478,7 @@ def test_a_malformed_result_folder_does_not_break_the_list(root, tmp_path):
     bad.mkdir()
     (bad / "runs.jsonl").write_text("")
     (bad / "checks.json").write_text("{ not json")
-    c = TestClient(create_app([root]))
+    c = TestClient(create_app([root]), base_url="http://127.0.0.1")
     r = c.get("/")
     assert r.status_code == 200 and "ci-dataset" in r.text and "6/6 complete" in r.text
     assert "cannot be read" in r.text and "JSONDecodeError" in r.text
@@ -537,7 +544,7 @@ def test_a_summary_the_renderer_cannot_read_says_so(root):
     del summary["outcomes"]
     with open(path, "w") as f:
         json.dump(summary, f)
-    c = TestClient(create_app([root]))
+    c = TestClient(create_app([root]), base_url="http://127.0.0.1")
     page = c.get(f"/experiments/{_key(c)}/report/educational").text
     assert "No educational report" in page and "planspiel.report could not render" in page
     assert "saved by the experiment runner" in c.get(f"/experiments/{_key(c)}/report/standard").text
@@ -552,7 +559,7 @@ def test_wide_tables_scroll_and_large_records_collapse(root):
         big["applied_actions"] = {f"p{i:03d}": {"treat": True, "note": "x" * 20} for i in range(20)}
         w["world"]["steps"] = [(steps[0][0], big)] + steps[1:]
         return w
-    c = TestClient(create_app([root], world_loader=loader))
+    c = TestClient(create_app([root], world_loader=loader), base_url="http://127.0.0.1")
     key = _key(c)
     assert 'class="scroll"' in c.get("/").text and 'class="scroll"' in c.get(f"/experiments/{key}").text
     page = c.get(f"/experiments/{key}/details/{_first_world_id()}").text
@@ -655,7 +662,7 @@ def _many_worlds(root, n):
 def test_worlds_are_paginated_and_filtered(root):
     """Stage 1.1 (scalability): 5,000 worlds - one page of 50 is rendered; filters narrow the count."""
     _many_worlds(root, 5000)
-    c = TestClient(create_app([root]))
+    c = TestClient(create_app([root]), base_url="http://127.0.0.1")
     key = _key(c)
     page = c.get(f"/experiments/{key}?tab=worlds").text
     assert page.count("/worlds/w0") == 50 and "page 1 of 100" in page and "5000 worlds" in page
@@ -723,7 +730,7 @@ def test_the_results_tab_draws_reported_intervals_only(root):
     path = os.path.join(root, "ci-dataset", "checks.json")
     with open(path, "w") as f:
         json.dump(_variants(_summary()), f)
-    c = TestClient(create_app([root]))
+    c = TestClient(create_app([root]), base_url="http://127.0.0.1")
     page = c.get(f"/experiments/{_key(c)}?tab=results").text
     rows = re.findall(r'<g class="row[^"]*" data-interval="([a-z-]+)">\s*<text[^>]*>([^<]+)<title>', page)
     state = {label.split(" - ")[0]: kind for kind, label in rows}
@@ -778,7 +785,7 @@ def test_interventions_are_shown_as_descriptive(root):
                            "system": {"subjects": 24, "changed": 1, "mean_difference": -0.0417}}]
     with open(path, "w") as f:
         json.dump(s, f)
-    c = TestClient(create_app([root]))
+    c = TestClient(create_app([root]), base_url="http://127.0.0.1")
     page = c.get(f"/experiments/{_key(c)}?tab=results").text
     assert "Single-decision interventions" in page and "descriptive" in page and "no interval" in page
     assert "1/4 changed · mean -0.25" in page and "0/20 changed · mean 0.0" in page
@@ -885,7 +892,7 @@ def test_a_comparison_shows_nothing_of_a_world_that_did_not_verify(root):
             return {"state": "mismatch", "world": None, "reason": None,
                     "sources": {"w": {"state": "mismatch", "reason": "w: evidence does not match its seal"}}}
         return _kernel_world(line)
-    c = TestClient(create_app([root], world_loader=loader))
+    c = TestClient(create_app([root], world_loader=loader), base_url="http://127.0.0.1")
     page = c.get(f"/experiments/{_key(c)}/compare-details", params={"a": a["id"], "b": b["id"]}).text
     assert "World B: mismatch" in page and "evidence does not match its seal" in page
     assert "First difference" not in page and "Hidden truth" not in page
@@ -941,7 +948,7 @@ def test_the_results_tab_lists_comparisons_without_an_estimate(root):
                                             "difference": None, "ci": None, "interval_computed": None})
     with open(path, "w") as f:
         json.dump(s, f)
-    c = TestClient(create_app([root]))
+    c = TestClient(create_app([root]), base_url="http://127.0.0.1")
     page = c.get(f"/experiments/{_key(c)}?tab=results").text
     assert "lost - treat_none" in page and "no estimate: no complete pair" in page and 'class="not-drawn"' in page
 
@@ -951,7 +958,7 @@ def test_a_page_past_the_last_shows_the_last_page(root):
     _many_worlds(root, 120)
     got = results.worlds_page(os.path.join(root, "ci-dataset"), page=999)
     assert got["page"] == 3 and got["pages"] == 3 and len(got["rows"]) == 20
-    c = TestClient(create_app([root]))
+    c = TestClient(create_app([root]), base_url="http://127.0.0.1")
     page = c.get(f"/experiments/{_key(c)}?tab=worlds&page=999").text
     assert "page 3 of 3" in page and "/worlds/w00119-" in page
     assert results.worlds_page(os.path.join(root, "ci-dataset"), q="nothing-matches", page=5)["rows"] == []
@@ -974,5 +981,98 @@ def test_the_overview_says_whose_simulation_and_analysis_code_the_experiment_is(
             (s["engine"], "observations and truth not replayed", "recorded before the analysis fingerprint")):
         with open(path, "w") as f:
             json.dump({**s, "engine": engine}, f)
-        page = TestClient(create_app([root])).get(f"/experiments/{_key(TestClient(create_app([root])))}").text
+        c = TestClient(create_app([root]), base_url="http://127.0.0.1")
+        page = c.get(f"/experiments/{_key(c)}").text
         assert sim in page and analysis in page, (sim, analysis)
+
+
+# ---------------------------------------------------------------- the auditor's review of 55d2737
+
+def test_a_result_folder_cannot_make_studio_import_code(root, tmp_path, monkeypatch):
+    """P1: the scenario module comes from checks.json; playback imports it. Only packaged scenarios -
+    or a module named when Studio starts - are imported; anything else is not, and the page says why."""
+    import json
+    import sys
+    marker = tmp_path / "imported"
+    mod = tmp_path / "mods"
+    mod.mkdir()
+    (mod / "probe_mod.py").write_text(f"open({str(marker)!r}, 'w').write('ran')\n"
+                                      "from planspiel.scenarios.causal_reference import *\n")
+    monkeypatch.syspath_prepend(str(mod))
+    path = os.path.join(root, "ci-dataset", "checks.json")
+    s = _summary()
+    s["scenario"] = {**s["scenario"], "module": "probe_mod"}
+    with open(path, "w") as f:
+        json.dump(s, f)
+    c = TestClient(create_app([root], world_loader=_kernel_world), base_url="http://127.0.0.1")
+    page = c.get(f"/experiments/{_key(c)}/details/{_first_world_id()}").text
+    assert not marker.exists() and "probe_mod" not in sys.modules
+    assert "scenario module probe_mod not allowed" in page and "--scenario-module probe_mod" in page
+    assert "Hidden truth at the end" not in page
+    c = TestClient(create_app([root], world_loader=_kernel_world, scenario_modules=["probe_mod"]),
+                   base_url="http://127.0.0.1")
+    c.get(f"/experiments/{_key(c)}/details/{_first_world_id()}")
+    assert marker.exists()                                           # named explicitly: imported
+    sys.modules.pop("probe_mod", None)
+
+
+def test_the_command_takes_scenario_modules():
+    out = subprocess.run([sys.executable, "-m", "planspiel.studio", "--help"], capture_output=True, text=True)
+    assert "--scenario-module" in out.stdout
+
+
+def test_a_world_not_bound_to_runs_jsonl_says_so(root):
+    """P3: without start/final hash in runs.jsonl the binding is skipped - shown as such, not as plain verified."""
+    import json
+    path = os.path.join(root, "ci-dataset", "runs.jsonl")
+    with open(path) as f:
+        rows = [json.loads(l) for l in f]
+    for r in rows:
+        r.pop("start_hash", None)
+        r.pop("final_hash", None)
+    with open(path, "w") as f:
+        f.write("".join(json.dumps(r) + "\n" for r in rows))
+
+    def loader(line):
+        w = _kernel_world(line)
+        return {**w, "unbound": results_unbound(line)}
+    from planspiel.studio.app import unbound as results_unbound
+    c = TestClient(create_app([root], world_loader=loader), base_url="http://127.0.0.1")
+    page = c.get(f"/experiments/{_key(c)}/details/{_first_world_id()}").text
+    assert "Verified, not bound to runs.jsonl" in page and "start_hash and final_hash" in page
+
+
+def test_the_loader_reports_missing_hashes(monkeypatch):
+    calls = _fake_gleitzeit(monkeypatch, {"w1": _verify_result("verified"), "w2": _verify_result("verified")})
+    got = load_world_from_gleitzeit(LINE)                               # LINE has no start/final hash
+    assert got["state"] == "verified" and got["unbound"] == ["start_hash", "final_hash"]
+    got = load_world_from_gleitzeit({**LINE, "start_hash": core.digest({"s": 1}), "final_hash": "sha256:end"})
+    assert got["unbound"] == []
+
+
+def test_a_record_of_another_format_is_a_stated_problem_not_a_server_error(root):
+    """P4: a record without a field the page needs gave HTTP 500."""
+    def loader(line):
+        w = _kernel_world(line)
+        rid, first = w["world"]["steps"][0]
+        broken = {k: v for k, v in first.items() if k != "proposed_actions"}
+        w["world"]["steps"] = [(rid, broken)] + w["world"]["steps"][1:]
+        return w
+    c = TestClient(create_app([root], world_loader=loader), base_url="http://127.0.0.1")
+    r = c.get(f"/experiments/{_key(c)}/details/{_first_world_id()}")
+    assert r.status_code == 200 and "lacks proposed_actions" in r.text and "Timeline" not in r.text
+
+
+def test_a_missing_run_is_recognised_by_its_status_not_its_text(monkeypatch):
+    """Nit: '404' in an error text is not a 404."""
+    class Gone(Exception):
+        status = 404
+    _fake_gleitzeit(monkeypatch, {"w1": Gone("gone"), "w2": RuntimeError("no route to host 10.0.0.404")})
+    got = load_world_from_gleitzeit(LINE)
+    assert got["sources"]["w1"]["state"] == "not found" and got["sources"]["w2"]["state"] == "unavailable"
+
+
+def test_protocol_relative_links_are_external():
+    from planspiel.studio.app import render_markdown
+    html = render_markdown("[x](//example.org/a)", "https://docs/base")
+    assert 'href="//example.org/a"' in html and 'rel="noopener"' in html and 'target="_blank"' in html

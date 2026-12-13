@@ -23,6 +23,9 @@ def main(argv=None) -> int:
                         help="folders searched for experiment results (default experiments/out)")
     parser.add_argument("--host", default="127.0.0.1", help="a loopback address only (default 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="the port (default 8765)")
+    parser.add_argument("--scenario-module", action="append", default=[], metavar="MODULE",
+                        help="a scenario module besides Planspiel's packaged ones that playback may import "
+                             "(repeatable) - playback runs its code; a result folder never chooses it")
     args = parser.parse_args(argv)
     if not is_loopback(args.host):
         parser.error(f"--host {args.host}: Studio has no authentication and listens on this computer only "
@@ -34,7 +37,7 @@ def main(argv=None) -> int:
         print(f"Studio needs its extra: uv pip install \"planspiel[studio]\" ({e.name} is missing)", file=sys.stderr)
         return 2
     print(f"Planspiel Studio on http://{args.host}:{args.port} - reading {', '.join(args.dirs)}")
-    uvicorn.run(create_app(args.dirs, host=args.host), host=args.host, port=args.port, log_level="warning")
+    uvicorn.run(create_app(args.dirs, host=args.host, scenario_modules=args.scenario_module), host=args.host, port=args.port, log_level="warning")
     return 0
 
 

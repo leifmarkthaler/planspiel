@@ -36,7 +36,7 @@ def digest(folder):
 
 def main(root: str) -> int:
     before = digest(root)
-    c = TestClient(create_app([root]))
+    c = TestClient(create_app([root]), base_url="http://127.0.0.1")
     found = {os.path.basename(f): k for k, f in results.discover([root]).items()}
     problems = []
 

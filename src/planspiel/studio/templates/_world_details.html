@@ -16,14 +16,15 @@
 {% endif %}
 
 {% if got %}
-<details class="sources"{% if got.state != "verified" %} open{% endif %}><summary>Sources - {{ got.sources|length }} Gleitzeit run{{ "" if got.sources|length == 1 else "s" }}, {{ got.state }}</summary>
+<details class="sources"{% if got.state != "verified" or got.unbound %} open{% endif %}><summary>Sources - {{ got.sources|length }} Gleitzeit run{{ "" if got.sources|length == 1 else "s" }}, {{ got.state }}</summary>
 <div class="scroll"><table class="table compact"><tr><th>Gleitzeit run</th><th>State</th><th>Detail</th></tr>
 {% for rid, v in got.sources.items() %}
 <tr><td><code>{{ rid }}</code></td><td><span class="badge state-{{ v.state|replace(' ', '-') }}">{{ v.state }}</span></td>
 <td>{% if v.reason %}{{ v.reason }}{% elif v.depth %}evidence {{ v.evidence }} ({{ v.depth }}){% else %}-{% endif %}</td></tr>
 {% endfor %}
 </table></div>
-<p class="muted small">The records read after verification are checked against the experiment's own record (runs.jsonl): start hash, an unbroken chain of state hashes, final hash. A consistency check - it does not bind every field of a record to the seal (docs/studio.md).</p>
+{% if got.unbound %}<div class="state-box pending"><b>Verified, not bound to runs.jsonl</b> - its line for this world lacks {{ got.unbound|join(" and ") }}: the records were checked as an unbroken chain, but not against the hashes the experiment recorded.</div>
+{% else %}<p class="muted small">The records read after verification are checked against the experiment's own record (runs.jsonl): start hash, an unbroken chain of state hashes, final hash. A consistency check - it does not bind every field of a record to the seal (docs/studio.md).</p>{% endif %}
 </details>
 {% endif %}
 

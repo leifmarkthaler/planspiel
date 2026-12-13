@@ -18,7 +18,7 @@ from markdown_it import MarkdownIt
 from . import results
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOCAL_HOSTS = ["127.0.0.1", "localhost", "::1", "[::1]", "testserver"]
+LOCAL_HOSTS = ["127.0.0.1", "localhost", "::1", "[::1]"]
 HTMX = "vendor/htmx-2.0.11.min.js"
 
 _md = MarkdownIt("commonmark", {"html": False}).enable("table")
@@ -33,9 +33,10 @@ def render_markdown(text: str, base: Optional[str] = None) -> str:
         for t in block.children or []:
             if t.type == "link_open":
                 href = t.attrGet("href") or ""
-                if "://" not in href and not href.startswith(("/", "#", "mailto:")):
+                external = "://" in href or href.startswith("//")         # //host/path: another site too
+                if not external and not href.startswith(("/", "#", "mailto:")):
                     t.attrSet("href", f"{base.rstrip('/')}/{href}" if base else "#")
-                if "://" in (t.attrGet("href") or ""):
+                if external or "://" in (t.attrGet("href") or ""):
                     t.attrSet("target", "_blank")
                     t.attrSet("rel", "noopener")
     return _md.renderer.render(tokens, _md.options, {})
@@ -94,7 +95,8 @@ async def _load(line: Dict, sources: Dict) -> Optional[Dict]:
             answer = await branch.history(rid, False)
         except Exception as exc:                          # noqa: BLE001 - shown per run
             text = f"{type(exc).__name__}: {exc}"
-            sources[rid] = {"state": "not found" if "404" in text else "unavailable",
+            status = getattr(exc, "status", None)               # aiohttp's ClientResponseError
+            sources[rid] = {"state": "not found" if status == 404 else "unavailable",
                             "reason": f"could not be read from the Gleitzeit at {branch.API} - {text}"}
             return
         sources[rid] = _state_of(rid, answer)
@@ -115,6 +117,26 @@ async def _load(line: Dict, sources: Dict) -> Optional[Dict]:
             sources[rid] = {**sources[rid], "state": "mismatch", "reason": problem}
         return None
     return {"start": start, "steps": steps}
+
+
+RECORD_FIELDS = ("decision", "clock", "decided", "proposed_actions", "applied_actions", "previous_state_hash",
+                 "resulting_state_hash")
+
+
+def record_problem(records: List[Dict]) -> Optional[str]:
+    """Why records cannot be shown - a field the world page needs is missing (an older or other
+    format) - or None."""
+    for i, r in enumerate(records):
+        missing = [f for f in RECORD_FIELDS if f not in r] if isinstance(r, dict) else list(RECORD_FIELDS)
+        if missing:
+            return (f"step {i + 1}'s record lacks {', '.join(missing)} - a record format this Studio does not "
+                    "read; nothing of the world is shown")
+    return None
+
+
+def unbound(line: Dict) -> List[str]:
+    """The hashes runs.jsonl lacks for this world - the records could not be bound to them."""
+    return [k for k in ("start_hash", "final_hash") if not line.get(k)]
 
 
 def binding_problem(line: Dict, start: Dict, records: List[Dict]) -> Optional[str]:
@@ -164,14 +186,28 @@ def load_world_from_gleitzeit(line: Dict) -> Dict:
         state = "unavailable"                  # every run verified, but the steps were not read in time
     if world is None and state == "not checked":
         state = "unavailable"
-    return {"state": state, "sources": sources, "world": world, "reason": reason}
+    return {"state": state, "sources": sources, "world": world, "reason": reason, "unbound": unbound(line)}
 
 
-def play(module: str, start: Dict, steps: List[Dict]) -> Dict:
+PACKAGED = "planspiel.scenarios."
+
+
+def allowed_module(module: str, allowed: Optional[List[str]] = None) -> bool:
+    """Playback runs scenario code: only Planspiel's packaged scenarios, unless the person who
+    started Studio named the module (--scenario-module) - a result folder never chooses what is
+    imported."""
+    return module.startswith(PACKAGED) or module in (allowed or [])
+
+
+def play(module: str, start: Dict, steps: List[Dict], allowed: Optional[List[str]] = None) -> Dict:
     """The kernel's playback, step by step, keeping each step's observations;
     the final hidden truth. Refused (with the reason) when the records were made
-    by other engine code - a playback under other code is another experiment."""
+    by other engine code - a playback under other code is another experiment -
+    and when the scenario module is not allowed (allowed_module): it is not imported."""
     from planspiel import core, dataset, scenarios
+    if not allowed_module(module, allowed):
+        return {"played": False, "reason": f"scenario module {module} not allowed - Studio replays Planspiel's "
+                "packaged scenarios; start it with --scenario-module " + module + " to replay this one"}
     engine = scenarios.load(module)
     here = core.engine_identity()
     for record in steps:
@@ -189,11 +225,13 @@ def play(module: str, start: Dict, steps: List[Dict]) -> Dict:
 
 
 def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] = None,
-               host: Optional[str] = None) -> FastAPI:
+               host: Optional[str] = None, scenario_modules: Optional[List[str]] = None) -> FastAPI:
     """`host`: the loopback address Studio listens on, if not one of LOCAL_HOSTS (e.g. 127.0.0.2);
-    requests naming any other host are refused (protection against DNS rebinding)."""
+    requests naming any other host are refused (protection against DNS rebinding).
+    `scenario_modules`: modules besides the packaged scenarios that playback may import."""
     app = FastAPI(title="Planspiel Studio", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS + ([host] if host else []))
+    allowed = list(scenario_modules or [])
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
     templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
     templates.env.filters["markdown"] = render_markdown
@@ -320,10 +358,14 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
             return out
         if got["state"] == "verified" and got["world"] is not None:
             steps = [record for _, record in got["world"]["steps"]]
+            lacking = record_problem(steps)
+            if lacking:                       # an older or other format: say so, show nothing of it
+                out["problem"] = lacking
+                return out
             out["w"] = {**got["world"], "records": steps}
             module = (e["scenario"] or {}).get("module")
             try:
-                out["played"] = play(module, out["w"]["start"], steps) if module else \
+                out["played"] = play(module, out["w"]["start"], steps, allowed) if module else \
                     {"played": False, "reason": "the scenario module is not recorded"}
             except Exception as exc:          # noqa: BLE001
                 out["played"] = {"played": False, "reason": f"{type(exc).__name__}: {exc}"}
