@@ -212,9 +212,17 @@ class Analysis(BaseModel):
 
 class Experiment(BaseModel):
     name: str
+    # descriptive metadata - it travels with the experiment (experiment.yaml, the summary, the report);
+    # it is not part of any identity and changes nothing that runs
+    description: Optional[str] = None
+    research_question: Optional[str] = None
+    authors: List[str] = []
+    tags: List[str] = []
     scenario: str = DEFAULT
     seeds: Union[SeedRange, List[int]]
     worlds: Dict[str, List[Any]] = {}          # the scenario's WORLD axes -> values
+    parameters: Dict[str, List[Any]] = {}      # a declarative model's parameters -> values: more world axes
+                                               # (sensitivity analysis); each world's values in its scenario
     role: Optional[str] = None                 # the role whose agents are compared (default: the only one)
     agents: List[str] = []                     # that role's agents - the experiment's alternatives; none: a
                                                # scenario without decisions (DECIDES = False), compared by world axis
@@ -249,6 +257,22 @@ class Experiment(BaseModel):
         problems = contract(engine)
         if problems:
             raise ValueError(f"scenario {self.scenario!r} cannot run in batch experiments: {'; '.join(problems)}")
+        if self.parameters:
+            from .model.compile import parameter_problem
+            declared = (getattr(engine, "MODEL", None) or {}).get("params")
+            if declared is None:
+                raise ValueError(f"parameters: scenario {self.scenario!r} is not a declarative model - vary a "
+                                 "procedural scenario through its WORLD axes")
+            for name, values in self.parameters.items():
+                if name in engine.WORLD:
+                    raise ValueError(f"parameters: {name!r} is a world axis of the scenario - give it in worlds")
+                if not isinstance(values, list) or not values:
+                    raise ValueError(f"parameters: {name!r} - a non-empty list of values")
+                _unique(f"parameter {name!r}", values)
+                for v in values:
+                    problem = parameter_problem(declared, {name: v})
+                    if problem:
+                        raise ValueError(f"parameters: {problem}")
         for axis, values in self.worlds.items():
             if axis not in engine.WORLD:
                 raise ValueError(f"world axis {axis!r} - scenario {self.scenario!r} has {sorted(engine.WORLD)}")
@@ -275,9 +299,10 @@ class Experiment(BaseModel):
             if m is None or m["kind"] not in COMPARED:
                 raise ValueError(f"primary {a.primary!r}: one of {sorted(k for k, x in engine.METRICS.items() if x['kind'] in COMPARED)}")
             ax = a.compare.axis
-            if ax not in engine.WORLD:
-                raise ValueError(f"analysis.compare.axis {ax!r} - scenario {self.scenario!r} has {sorted(engine.WORLD)}")
-            values = self.worlds.get(ax, [engine.WORLD[ax]["default"]])
+            axes = self.axes(engine)
+            if ax not in axes:
+                raise ValueError(f"analysis.compare.axis {ax!r} - scenario {self.scenario!r} has {sorted(axes)}")
+            values = self.parameters.get(ax) or self.worlds.get(ax, [axes[ax]["default"]])
             if a.compare.reference not in values or len(values) < 2:
                 raise ValueError(f"analysis.compare: the reference {a.compare.reference!r} and at least one other "
                                  f"value of {ax!r} among the experiment's {values}")
@@ -364,7 +389,7 @@ class Experiment(BaseModel):
             raise ValueError("no world: every combination of the world axes is redundant for the scenario")
         for axis, values in self.worlds.items():
             _unique(f"world axis {axis!r}", values)
-        ids = [world_id(c, a, engine.WORLD) for c in configs for a in self.agents_or_none()]
+        ids = [world_id(c, a, self.axes(engine)) for c in configs for a in self.agents_or_none()]
         _unique("world ids (two worlds would share one name - an axis value or agent name collides)", ids)
         return self
 
@@ -394,13 +419,22 @@ class Experiment(BaseModel):
     def seed_list(self) -> List[int]:
         return list(self.seeds) if isinstance(self.seeds, list) else list(range(self.seeds.start, self.seeds.stop))
 
+    def axes(self, engine=None) -> Dict[str, Dict]:
+        """The world axes: the scenario's WORLD, then the varied parameters (only those given)."""
+        engine = engine or self.engine()
+        declared = (getattr(engine, "MODEL", None) or {}).get("params") or {}
+        return {**engine.WORLD, **{p: {"short": p, "default": declared.get(p), "parameter": True}
+                                  for p in self.parameters}}
+
     def world_configs(self) -> List[Dict]:
         """{"seed": s, <axis>: value, ...} for every seed and combination of the
-        axes' values (an axis not given: its default); combinations the
+        axes' values (an axis not given: its default; varied parameters included); combinations the
         scenario calls redundant are left out."""
         engine = self.engine()
-        axes = list(engine.WORLD)
-        values = [self.worlds.get(a, [engine.WORLD[a]["default"]]) for a in axes]
+        all_axes = self.axes(engine)
+        axes = list(all_axes)
+        values = [self.parameters[a] if a in self.parameters else self.worlds.get(a, [all_axes[a]["default"]])
+                  for a in axes]
         redundant = getattr(engine, "redundant", lambda world: False)
         out = []
         for seed in self.seed_list():
@@ -490,10 +524,10 @@ class Runner:
                                        e.max_moments, e.scenario_arg(), world_of(cfg))
         start = (run.results.get("admit") or {}).get("state")
         if start is None:
-            return self._record(world_id(cfg, agent, self.engine.WORLD), cfg, agent, "original", [run], None, [],
+            return self._record(world_id(cfg, agent, self.exp.axes(self.engine)), cfg, agent, "original", [run], None, [],
                                 wall, f"run {run.workflow_id}: {run.status} - no start state")
         runs, steps, wall, problem = await self._follow(run, e.cast_of(agent), wall, start)
-        row = self._record(world_id(cfg, agent, self.engine.WORLD), cfg, agent, "original", runs, start, steps, wall,
+        row = self._record(world_id(cfg, agent, self.exp.axes(self.engine)), cfg, agent, "original", runs, start, steps, wall,
                            problem)
         row["first_run_moments"] = len(self._steps(runs[0]))
         row["spec"] = agent
@@ -572,6 +606,11 @@ class Runner:
                # the simulation's records and states, serialized - not Gleitzeit's storage
                # (Redis, archive), which holds them with every task's inputs and metadata
                "recorded_bytes": len(core.canonical(records)) + sum(len(core.canonical(s["state"])) for s in steps),
+               # varied parameters: the effective model of this world - the declared one with this world's
+               # values - by its digest (each world's scenario_hash in every record covers it too)
+               **({"model_digest": core.digest({**self.engine.MODEL, "params": {
+                   **self.engine.MODEL["params"], **{k: cfg[k] for k in self.exp.parameters}}})}
+                  if self.exp.parameters else {}),
                "wall_s": round(wall, 3),
                "start": start, "steps": steps}
         self.rows.append(row)
@@ -853,7 +892,7 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
     engine = runner.engine
     t_start = time.perf_counter()
     configs = exp.world_configs()
-    originals = await asyncio.gather(*(runner.guarded(runner.world(c, a), world_id(c, a, engine.WORLD), c, a,
+    originals = await asyncio.gather(*(runner.guarded(runner.world(c, a), world_id(c, a, exp.axes(engine)), c, a,
                                                       "original") for c in configs for a in exp.agents_or_none()))
 
     jobs = branch_jobs(originals, exp.branching) + intervention_jobs(originals, exp.interventions)
@@ -910,6 +949,9 @@ async def run_experiment(exp: Experiment, out: str) -> Dict:
                # a carried declarative model: the model itself (data, no code) - what Studio and a
                # later reader replay; its digest is in scenario_identity
                **({"scenario_model": engine.MODEL} if getattr(engine, "CARRIED", False) else {}),
+               "metadata": {k: getattr(exp, k) for k in ("description", "research_question", "authors", "tags")
+                            if getattr(exp, k)},
+               **({"parameters": exp.parameters} if exp.parameters else {}),
                "outcomes": found["outcomes"],
                "worlds": len(originals),
                "complete_worlds": sum(1 for o in originals if o["ok"]),

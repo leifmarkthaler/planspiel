@@ -240,7 +240,16 @@ def markdown(s: Dict, educational: bool = False, renderer: Optional[Dict] = None
     """The summary report. educational: adds 'How to interpret this report' (opt-in);
     renderer: the identity of a later Planspiel rendering a saved summary. The
     numbers, warnings and decisions are the same in both modes."""
-    lines = [f"# Experiment {s['experiment']}", "",
+    meta = s.get("metadata") or {}
+    about = ([meta["description"], ""] if meta.get("description") else []) + \
+        ([f"Research question: {meta['research_question']}", ""] if meta.get("research_question") else []) + \
+        ([f"Authors: {', '.join(meta['authors'])}" + (f" - tags: {', '.join(meta['tags'])}" if meta.get("tags") else ""), ""]
+         if meta.get("authors") else ([f"Tags: {', '.join(meta['tags'])}", ""] if meta.get("tags") else [])) + \
+        ([f"Parameters varied (sensitivity): " + "; ".join(f"{k} = {', '.join(map(str, v))}"
+                                                         for k, v in s["parameters"].items()) +
+          " - each combination is a world configuration, its own effective model (runs.jsonl: model_digest)", ""]
+         if s.get("parameters") else [])
+    lines = [f"# Experiment {s['experiment']}", "", *about,
              f"Engine {s['engine'].get('source_digest') or '(no source digest)'} - commit "
              f"{s['engine']['commit'] or 'unknown (no git)'} (dirty: {s['engine']['dirty']}), Gleitzeit "
              f"{s['engine']['gleitzeit']['version']} {s['engine']['gleitzeit'].get('commit') or ''}.",

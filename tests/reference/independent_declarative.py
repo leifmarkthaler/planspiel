@@ -24,16 +24,18 @@ def keyed(seed: int, stream: str, key) -> float:
     return int.from_bytes(hashlib.sha256(b"keyed|" + j.encode("utf-8")).digest()[:8], "big") / 2 ** 64
 
 
-def world(seed: int, patients: int, policy: str) -> Dict[str, Dict]:
-    """{subject: {"high_risk", "treated", "adverse"}} - every subject's hidden truth at the end."""
+def world(seed: int, patients: int, policy: str, params: Dict = None) -> Dict[str, Dict]:
+    """{subject: {"high_risk", "treated", "adverse"}} - every subject's hidden truth at the end;
+    `params`: the model's parameters set for this world (an experiment's parameters: axes)."""
+    P = {**PARAMS, **(params or {})}
     out = {}
     for i in range(1, patients + 1):
         pid = f"p{i:02d}"
         start = (i - 1) * 60
-        high = keyed(seed, "model:high_risk", [pid, "high_risk", "baseline", 0]) < PARAMS["p_high"]
+        high = keyed(seed, "model:high_risk", [pid, "high_risk", "baseline", 0]) < P["p_high"]
         treated = POLICIES[policy](high)
-        minute = start + PARAMS["outcome_after_min"]
-        risk = (PARAMS["risk_high"] if high else PARAMS["risk_low"]) * (PARAMS["treated_factor"] if treated else 1)
+        minute = start + P["outcome_after_min"]
+        risk = (P["risk_high"] if high else P["risk_low"]) * (P["treated_factor"] if treated else 1)
         u = keyed(seed, "model:adverse", [pid, "adverse", [minute, 0], 0])
         out[pid] = {"high_risk": high, "treated": treated, "adverse": u < risk}
     return out

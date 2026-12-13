@@ -37,6 +37,15 @@ The declarative core (decision 0029):
   ten-year horizon, 100,000 periodic opportunities per subject). The summary records the model;
   Studio replays it from there. CI's live job runs one (`experiments/ci-carried.yaml`).
 
+- **Parameter variation** (`parameters: {name: [values]}` in an experiment): a declarative model's
+  parameters as further world axes for sensitivity analysis. Each world's values are in its scenario
+  (so in every record's `scenario_hash`) and its effective model's digest in `runs.jsonl`
+  (`model_digest`); worlds are paired only with the same values, each combination is a stratum.
+  Checked subject by subject against the independent oracle - the varied model, and every stratum's
+  paired difference. Declared policies read the model's declared values, never a world's varied ones.
+- **Experiment metadata** (`description`, `research_question`, `authors`, `tags`): in the summary and
+  at the top of the report; descriptive, part of no identity.
+
 Planspiel Studio (decisions 0027, 0029) - the read-only viewer, stages 1 and 1.1:
 
 Stage 1.1 - an exploration environment, still read-only and computing nothing:

@@ -1,0 +1,19 @@
+# Parameter variation (0.5.4): a declarative model's parameter as a further world axis - each value
+# its own stratum, worlds paired only with the same value - with the experiment's metadata. The
+# model is carried (a model file): its declared policies play it. CI's live job runs it.
+name: ci-parameters
+description: Sensitivity of the treatment effect to the share of high-risk patients
+research_question: Does treating everyone reduce adverse outcomes at low and at high prevalence?
+authors: [Planspiel CI]
+tags: [sensitivity, reference]
+scenario: model:models/declared-treatment.json
+seeds: {start: 0, stop: 3}
+worlds:
+  patients: [4]
+parameters:
+  p_high: [0.2, 0.8]
+agents: [d_treat_none, d_treat_all]
+analysis:
+  primary: adverse
+  compare: [d_treat_none, d_treat_all]
+max_moments: 6

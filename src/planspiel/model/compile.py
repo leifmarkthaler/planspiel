@@ -49,6 +49,19 @@ def _pid(i: int) -> str:
     return f"p{i:02d}"
 
 
+def parameter_problem(declared: Dict, given: Dict) -> Optional[str]:
+    """Why parameter values cannot be set for a world: an undeclared name, or a value whose type is
+    not the declared value's (an int is accepted for a float)."""
+    for k, v in given.items():
+        if k not in declared:
+            return f"parameter {k!r}: the model declares {sorted(declared)}"
+        d = declared[k]
+        same = (type(v) is type(d)) or (isinstance(d, float) and isinstance(v, int) and not isinstance(v, bool))
+        if not same:
+            return f"parameter {k}: {v!r} is not a {type(d).__name__} like its declared value {d!r}"
+    return None
+
+
 def build(model: Model, module_name: str) -> Dict[str, Any]:
     spec = model.spec()
     model_digest = core.digest(spec)
@@ -204,12 +217,19 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
     # ------------------------------------------------------------ the contract
 
     def initial_state(seed: int, patients: int = spec["subjects"], intervention: str = "none",
-                      scenario: Optional[Dict] = None) -> Dict:
+                      scenario: Optional[Dict] = None, **params) -> Dict:
+        """`params`: model parameters set for this world (an experiment's `parameters:` axes) - in the
+        world's scenario (state["scenario"]["params"]), so in every transition record's scenario_hash.
+        A name the model does not declare, or a value of another type, is refused."""
         if intervention != "none" and intervention not in spec["interventions"]:
             raise ValueError(f"intervention {intervention!r}: none or one of {sorted(spec['interventions'])}")
         if not isinstance(patients, int) or not 1 <= patients <= 999:
             raise ValueError(f"patients: 1..999, got {patients!r}")
+        problem = parameter_problem(spec["params"], params)
+        if problem:
+            raise ValueError(problem)
         sc = copy.deepcopy(scenario or SCENARIO)
+        sc["params"].update(params)
         state = core.new_state(seed, sc, spec["horizon_min"], intervention=intervention)
         for i in range(1, patients + 1):
             pid = _pid(i)

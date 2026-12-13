@@ -164,9 +164,14 @@ arithmetic, comparisons, `a if c else b`; `min max abs exp log sqrt floor ceil r
 | Field | Default | Meaning |
 |---|---|---|
 | `name` | required | the experiment's name (output folder) |
-| `scenario` | `spondylodiscitis` | a scenario name or module (`scenarios.load`) |
+| `scenario` | `spondylodiscitis` | a scenario name or module (`scenarios.load`), or `model:<path>` - a carried declarative model, its canonical spec as a JSON file, relative to the experiment file (since 0.5.4; [scenarios.md](scenarios.md#carried-models---a-model-as-data-since-054)) |
 | `seeds` | required | `{start, stop}` or a list of seeds |
 | `worlds` | `{}` | `{axis: [values]}` - every combination with every seed is one world; an axis left out takes its default |
+| `parameters` | `{}` | a declarative model's parameters `{name: [values]}` - more world axes for sensitivity analysis (since 0.5.4): each combination is a world configuration, paired by seed and stratified like any axis; the world's values are in its scenario (every record's `scenario_hash`) and its effective model's digest in `runs.jsonl` (`model_digest`); a name the model does not declare, a world axis, or a value of another type is refused. Declared policies read the model's declared values, never a world's varied ones |
+| `description` | none | descriptive metadata (since 0.5.4) - in the summary and at the top of the report; not part of any identity |
+| `research_question` | none | descriptive metadata (since 0.5.4), as `description` |
+| `authors` | `[]` | descriptive metadata, a list of names (since 0.5.4) |
+| `tags` | `[]` | descriptive metadata, a list of words (since 0.5.4) |
 | `role` | the only deciding role | the role whose agents are compared |
 | `agents` | `[]` | that role's agents (see agent specs below); empty for a scenario without decisions |
 | `cast` | `{}` | one fixed agent for every other deciding role |
