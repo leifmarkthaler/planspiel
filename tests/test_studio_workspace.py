@@ -1,0 +1,118 @@
+"""Studio's drafts workspace: writes stay inside it - also against a symlink placed between the check
+and the write (the auditor's spot-check of 9c90fe5)."""
+import json
+import os
+
+import pytest
+
+from planspiel.studio.workspace import Conflict, Workspace, WorkspaceError
+
+
+def _outside(tmp_path):
+    out = tmp_path / "outside"
+    out.mkdir()
+    (out / "keep.txt").write_text("untouched")
+    return out
+
+
+def _snapshot(folder):
+    return {p.name: p.read_bytes() for p in sorted(folder.iterdir())}
+
+
+def test_drafts_are_created_read_saved_and_listed(tmp_path):
+    ws = Workspace(str(tmp_path / "ws"))
+    i = ws.create("M = 1", "first", model={"name": "m"})
+    d = ws.read(i)
+    assert d["revision"] == 1 and d["source"] == "M = 1" and d["model"] == {"name": "m"} and d["kind"] == "scenario"
+    assert ws.save(i, "M = 2", "first", based_on=1) == 2
+    assert ws.read(i)["model"] is None                                   # a source that no longer reads: no stale model
+    assert [x["id"] for x in ws.list()] == [i]
+    mode = os.stat(tmp_path / "ws" / "drafts" / i / "source.py").st_mode & 0o777
+    assert mode == 0o600
+
+
+def test_a_save_from_an_old_revision_is_a_conflict(tmp_path):
+    ws = Workspace(str(tmp_path / "ws"))
+    i = ws.create("a", "t")
+    ws.save(i, "b", "t", based_on=1)
+    with pytest.raises(Conflict, match="revision 2"):
+        ws.save(i, "c", "t", based_on=1)                                  # the other tab
+    assert ws.read(i)["source"] == "b"
+
+
+@pytest.mark.parametrize("bad", ["../../etc", "a" * 20 + "/x", "ABCDEFABCDEFABCDEFAB", "", "0" * 19])
+def test_only_generated_ids_are_accepted(tmp_path, bad):
+    ws = Workspace(str(tmp_path / "ws"))
+    with pytest.raises(WorkspaceError, match="not a draft id"):
+        ws.read(bad)
+
+
+def test_a_symlinked_draft_folder_is_refused(tmp_path):
+    out = _outside(tmp_path)
+    ws = Workspace(str(tmp_path / "ws"))
+    i = ws.create("a", "t")
+    target = tmp_path / "ws" / "drafts" / i
+    for f in target.iterdir():
+        f.unlink()
+    target.rmdir()
+    target.symlink_to(out)
+    with pytest.raises(WorkspaceError, match="symlink"):
+        ws.save(i, "evil", "t", based_on=1)
+    with pytest.raises(WorkspaceError, match="symlink"):
+        ws.read(i)
+    assert _snapshot(out) == {"keep.txt": b"untouched"}
+
+
+def test_a_symlink_placed_between_the_check_and_the_write_does_not_redirect_it(tmp_path):
+    """The race: the draft folder is replaced by a symlink to another folder after it was opened and
+    before anything is written. The write goes through the open descriptor - into the original folder."""
+    out = _outside(tmp_path)
+    drafts = tmp_path / "ws" / "drafts"
+    swapped = []
+
+    def swap(draft_id):
+        if swapped:
+            return
+        (drafts / draft_id).rename(drafts / "moved-away")
+        (drafts / draft_id).symlink_to(out)
+        swapped.append(draft_id)
+
+    ws = Workspace(str(tmp_path / "ws"))
+    i = ws.create("a", "t")
+    racing = Workspace(str(tmp_path / "ws"), between=swap)
+    racing.save(i, "after the swap", "t", based_on=1)
+    assert swapped == [i]
+    assert _snapshot(out) == {"keep.txt": b"untouched"}                   # nothing written through the symlink
+    assert (drafts / "moved-away" / "source.py").read_text() == "after the swap"
+    with pytest.raises(WorkspaceError, match="symlink"):
+        ws.read(i)                                                         # and the symlink is refused from now on
+
+
+def test_a_symlinked_file_inside_a_draft_is_not_followed(tmp_path):
+    out = _outside(tmp_path)
+    ws = Workspace(str(tmp_path / "ws"))
+    i = ws.create("a", "t")
+    source = tmp_path / "ws" / "drafts" / i / "source.py"
+    source.unlink()
+    source.symlink_to(out / "keep.txt")
+    ws.save(i, "replaced", "t", based_on=1)                               # rename replaces the link itself
+    assert (out / "keep.txt").read_text() == "untouched"
+    assert not source.is_symlink() and source.read_text() == "replaced"
+    meta = tmp_path / "ws" / "drafts" / i / "meta.json"
+    meta.unlink()
+    meta.symlink_to(out / "keep.txt")
+    with pytest.raises(WorkspaceError, match="symlink"):
+        ws.read(i)
+
+
+def test_a_symlinked_workspace_or_drafts_folder_is_refused(tmp_path):
+    out = _outside(tmp_path)
+    (tmp_path / "ws-link").symlink_to(out)
+    with pytest.raises(WorkspaceError, match="symlink"):
+        Workspace(str(tmp_path / "ws-link"))
+    ws_dir = tmp_path / "ws2"
+    ws_dir.mkdir()
+    (ws_dir / "drafts").symlink_to(out)
+    with pytest.raises(WorkspaceError, match="symlink"):
+        Workspace(str(ws_dir)).create("a", "t")
+    assert _snapshot(out) == {"keep.txt": b"untouched"}
