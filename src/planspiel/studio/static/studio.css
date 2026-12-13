@@ -110,3 +110,28 @@ svg.forest .caution .est { fill: var(--warning); stroke: #92400e; }
 .note.favours { background: #dcfce7; color: #166534; }
 .note.tested-outside, .note.tested-inadequate { background: #fee2e2; color: #991b1b; }
 .note.tested-within { background: #e0f2fe; color: #075985; }
+details.sources { margin: 1rem 0; }
+svg.timeline { width: 100%; display: block; font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+svg.timeline .grid { stroke: var(--bg3); }
+svg.timeline .tick { fill: var(--text3); text-anchor: middle; font-size: 11px; }
+svg.timeline .lane { fill: var(--text2); text-anchor: end; }
+svg.timeline .lane-line { stroke: var(--border); }
+svg.timeline .mark { cursor: pointer; }
+svg.timeline .decisions circle { fill: var(--primary); }
+svg.timeline .events rect { fill: var(--text3); }
+svg.timeline .resources rect { fill: #a16207; }
+svg.timeline .invalid circle { fill: var(--error); }
+svg.timeline .mark.selected circle { stroke: var(--text); stroke-width: 3; }
+svg.timeline .mark.selected rect { fill: var(--text); }
+.steps-nav { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.6rem 0; }
+.step-btn { font: inherit; font-size: 0.8rem; border: 1px solid var(--border); background: var(--bg); border-radius: 6px; padding: 0.1rem 0.5rem; cursor: pointer; }
+.step-btn span { color: var(--text3); margin-left: 0.3rem; }
+.step-btn.selected { background: var(--primary); color: #fff; border-color: var(--primary); }
+.step-btn.selected span { color: #dbeafe; }
+.step-btn.invalid { border-color: var(--error); }
+.inspector { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0.75rem 1rem; }
+.inspector h3 { font-size: 1rem; margin-bottom: 0.5rem; }
+.inspector h4 { font-size: 0.8rem; color: var(--text2); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 0.2rem; }
+.inspect-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.75rem; margin-bottom: 0.5rem; }
+.inspect-grid pre { background: var(--bg2); border-radius: 4px; padding: 0.4rem 0.6rem; white-space: pre-wrap; max-height: 18rem; overflow: auto; }
+.inspect-grid .observed pre { border-left: 3px solid var(--primary); }

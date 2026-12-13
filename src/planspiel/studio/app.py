@@ -198,9 +198,10 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
     templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
     templates.env.filters["markdown"] = render_markdown
     from planspiel.stats import FEW_SEEDS
-    from . import plots
+    from . import plots, timeline
     templates.env.globals.update(version=_version(), htmx=HTMX, gleitzeit=gleitzeit_ui, docs_url=docs_url,
-                                 comparison_sets=plots.comparison_sets, outcomes=plots.outcomes, few_seeds=FEW_SEEDS)
+                                 comparison_sets=plots.comparison_sets, outcomes=plots.outcomes, few_seeds=FEW_SEEDS,
+                                 timeline=timeline.build)
     load_world = world_loader or load_world_from_gleitzeit
     roots = [os.path.realpath(r) for r in roots]
 

@@ -194,7 +194,7 @@ def test_a_world_shows_its_steps_sources_observations_and_hidden_truth(client):
     r = client.get(f"/experiments/{key}/details/{world_id}")
     assert r.status_code == 200, r.text[-500:]
     page = r.text
-    assert "Steps" in page and "Applied" in page and "Observed (by the deciders)" in page
+    assert "Timeline" in page and "Applied" in page and "what the deciders saw" in page
     assert "Hidden truth at the end" in page and "never shown to an agent" in page
     assert "workflow-x" in page
 
@@ -220,7 +220,7 @@ def test_each_verification_state_is_shown_distinctly_and_hides_the_world(root, s
     page = c.get(f"/experiments/{_key(c)}/details/{_first_world_id()}").text
     assert f"<b>{words}</b>" in page and f"state-{state.replace(' ', '-')}" in page
     assert f"workflow-b: {state} detail" in page
-    assert "Steps" not in page and "Hidden truth" not in page
+    assert "Timeline" not in page and "Hidden truth" not in page
     others = {"Pending", "Unavailable", "Not found", "Verification failed"} - {words}
     assert not [o for o in others if f"<b>{o}</b>" in page]
 
@@ -325,7 +325,7 @@ def test_a_branch_world_whose_id_has_a_slash_opens(client):
         branch = next(r for r in map(json.loads, f) if "/" in r["id"])
     page = client.get(f"/experiments/{_key(client)}/worlds/{branch['id']}")
     assert page.status_code == 200 and branch["id"] in page.text
-    assert "Steps" in client.get(f"/experiments/{_key(client)}/details/{branch['id']}").text
+    assert "Timeline" in client.get(f"/experiments/{_key(client)}/details/{branch['id']}").text
 
 
 # ---------------------------------------------------------------- review of c4384a4 (small fixes)
@@ -555,7 +555,7 @@ def test_wide_tables_scroll_and_large_records_collapse(root):
     key = _key(c)
     assert 'class="scroll"' in c.get("/").text and 'class="scroll"' in c.get(f"/experiments/{key}").text
     page = c.get(f"/experiments/{key}/details/{_first_world_id()}").text
-    assert 'class="scroll"' in page and "characters</summary>" in page
+    assert 'class="scroll"' in page and 'class="inspect-grid"' in page and '"p019"' in page
 
 
 # ---------------------------------------------------------------- stage 1.1, point 0 (review of 6661cc4)
@@ -781,3 +781,37 @@ def test_interventions_are_shown_as_descriptive(root):
     page = c.get(f"/experiments/{_key(c)}?tab=results").text
     assert "Single-decision interventions" in page and "descriptive" in page and "no interval" in page
     assert "1/4 changed · mean -0.25" in page and "0/20 changed · mean 0.0" in page
+
+
+# ---------------------------------------------------------------- stage 1.1: the world timeline
+
+def test_the_timeline_marks_every_recorded_decision_event_and_resource_transition():
+    from planspiel.studio import timeline
+    _, start, records = _recorded_world()
+    records = [dict(r) for r in records]
+    records[1]["allocations"] = [{"resource": "scanner", "subject": "p01", "start": 60, "end": 90}]
+    records[2]["invalid_actions"] = {"p03": "not a valid action"}
+    tl = timeline.build(records)
+    by_lane = {lane: [m for m in tl["marks"] if m["lane"] == lane] for lane in timeline.LANES}
+    assert [m["step"] for m in by_lane["decisions"]] == [r["decision"] for r in records]
+    assert len(by_lane["events"]) == sum(len(r["processed_events"]) for r in records)
+    assert [m["step"] for m in by_lane["resources"]] == [records[1]["decision"]]
+    assert [m["step"] for m in by_lane["decisions"] if m["invalid"]] == [records[2]["decision"]]
+    xs = [m["x"] for m in by_lane["decisions"]]
+    assert xs == sorted(xs) and tl["left"] <= min(xs) and max(xs) <= tl["right"]      # in clock order, on the axis
+    assert timeline.build([]) is None
+
+
+def test_the_inspector_holds_every_steps_full_record_and_keeps_truth_apart(client):
+    import re
+    page = client.get(f"/experiments/{_key(client)}/details/{_first_world_id()}").text
+    sections = re.findall(r'<section class="step" id="step-(\d+)"', page)
+    buttons = re.findall(r'class="step-btn[^"]*" data-step="(\d+)"', page)
+    assert sections and sections == buttons and len(sections) == page.count('class="mark decisions')
+    assert page.count(" hidden>") == len(sections) - 1                 # one step open at a time
+    for word in ("Proposed", "Applied", "Invalid", "Events processed", "Resources", "Hashes and engine"):
+        assert page.count(f">{word}") >= len(sections) or word == "Hashes and engine"
+    # observations inside the inspector; hidden truth only after it, in its own box
+    assert page.index("what the deciders saw") < page.index("Hidden truth at the end")
+    inspector = page[page.index('<div class="inspector">'):page.index("Hidden truth at the end")]
+    assert '"u":' not in inspector and '"y0":' not in inspector         # truth fields never in a step
