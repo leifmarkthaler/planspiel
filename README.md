@@ -459,22 +459,6 @@ If you use Planspiel in your research, please cite this software:
 > Markthaler, L. (2026). *Planspiel: Reproducible Discrete-Event Simulation and Counterfactual Analysis*.
 > Zenodo. [doi:10.5281/zenodo.25163549](https://doi.org/10.5281/zenodo.25163549)
 
-```bibtex
-@software{markthaler_planspiel,
-  author    = {Markthaler, Leif},
-  title     = {Planspiel: Reproducible Discrete-Event Simulation and Counterfactual Analysis},
-  year      = {2026},
-  publisher = {Zenodo},
-  doi       = {10.5281/zenodo.25163549},
-  url       = {https://github.com/leifmarkthaler/planspiel}
-}
-```
-
-The DOI above covers every version and resolves to the newest; to cite the exact version you used, take its
-own DOI from [Zenodo](https://doi.org/10.5281/zenodo.25163549) (0.5.3:
-[10.5281/zenodo.25163550](https://doi.org/10.5281/zenodo.25163550)). Citation metadata:
-[CITATION.cff](CITATION.cff), also offered as APA and BibTeX under "Cite this repository" on GitHub.
-
 ## Acknowledgements
 
 Planspiel is an independent implementation; no code was taken from any of
