@@ -90,3 +90,23 @@ ul.plain { margin: 0 0 0.75rem 1.1rem; }
 .filters input[type=search] { min-width: 16rem; }
 .pager { display: flex; gap: 1rem; align-items: center; color: var(--text2); }
 .pager a { cursor: pointer; }
+.figure { margin-bottom: 1.5rem; }
+.figure h3 { font-size: 1rem; margin: 1.25rem 0 0.25rem; }
+.metric h4 { font-size: 0.95rem; margin: 0.9rem 0 0.25rem; }
+svg.forest { width: 100%; max-width: 720px; display: block; font-size: 12px; }
+svg.forest .grid { stroke: var(--border); }
+svg.forest .zero { stroke: var(--text2); stroke-width: 1.2; }
+svg.forest .tick { fill: var(--text3); text-anchor: middle; font-size: 11px; }
+svg.forest .label { fill: var(--text); text-anchor: end; }
+svg.forest .ci { stroke: var(--primary); stroke-width: 2.5; }
+svg.forest .ci.exploratory { stroke-dasharray: 5 4; stroke: var(--text2); }
+svg.forest .est { fill: var(--primary); }
+svg.forest .est.alone { fill: var(--bg); stroke: var(--primary); stroke-width: 2; }
+svg.forest .caution .est { fill: var(--warning); stroke: #92400e; }
+.table.compact td, .table.compact th { padding: 0.3rem 0.6rem; font-size: 0.82rem; }
+.note { display: inline-block; margin: 0 0.3rem 0.2rem 0; padding: 0 0.4rem; border-radius: 4px; background: var(--bg3); color: var(--text2); font-size: 0.78rem; }
+.note.caution { background: #fef3c7; color: #92400e; font-weight: 600; }
+.note.warn { background: #fff7ed; color: #9a3412; }
+.note.favours { background: #dcfce7; color: #166534; }
+.note.tested-outside, .note.tested-inadequate { background: #fee2e2; color: #991b1b; }
+.note.tested-within { background: #e0f2fe; color: #075985; }

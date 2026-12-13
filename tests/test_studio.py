@@ -672,3 +672,112 @@ def test_the_worlds_page_reads_runs_jsonl_without_holding_it(root, monkeypatch):
     _many_worlds(root, 2000)
     got = results.worlds_page(os.path.join(root, "ci-dataset"), page=3, per=25)
     assert len(got["rows"]) == 25 and got["rows"][0]["id"].startswith("w00050") and got["total"] == 2000
+
+
+# ---------------------------------------------------------------- stage 1.1: statistical figures
+
+def _summary():
+    import json
+    with open(os.path.join(FIXTURE, "checks.json")) as f:
+        return json.load(f)
+
+
+def _variants(summary):
+    """The saved comparisons, plus copies in every reporting state the runner produces: within the
+    tested conditions (reported interval, favours), exploratory, a zero-width and a degenerate
+    interval, one seed, missing data - the fields as stats.compare writes them."""
+    import copy
+    base = summary["comparisons"]["exploratory"][0]
+    assert base["ci"] is None and base["interval_computed"]           # the fixture: suppressed, computed stored
+    within = {**copy.deepcopy(base), "agent": "within", "ci": [-0.3, -0.05], "favours": "within",
+              "few_seeds": False, "seeds": 40, "tested": {**base["tested"], "state": "within",
+                                                         "reason": "within empirically tested operating conditions (from 30 seeds)"}}
+    explore = {**copy.deepcopy(base), "agent": "explore", "ci": [-0.4, 0.2], "exploratory": True}
+    zero = {**copy.deepcopy(within), "agent": "zero", "ci": [0.1, 0.1], "favours": None, "zero_width": True}
+    degen = {**copy.deepcopy(within), "agent": "degen", "ci": [0.2, 0.2], "favours": None, "degenerate": True}
+    one = {**copy.deepcopy(base), "agent": "one", "interval_computed": None, "seeds": 1}
+    missing = {**copy.deepcopy(base), "agent": "missing", "only_agent": 2, "only_reference": 1, "incomplete_worlds": 1,
+               "bounds": {"missing_values": 3, "subjects": 3, "lower": -0.5, "upper": 0.4, "worlds_unknown_size": 0}}
+    out = copy.deepcopy(summary)
+    out["comparisons"]["exploratory"] = summary["comparisons"]["exploratory"] + [within, explore, zero, degen, one, missing]
+    return out
+
+
+def test_a_suppressed_interval_is_never_drawn():
+    """Stage 1.1: 'if Planspiel suppresses an interval, Studio must not reconstruct it' - ci null with the
+    computed interval stored: no line, the axis does not reach the computed bounds, 'estimate only'."""
+    import copy
+    from planspiel.studio import plots
+    s = _summary()
+    row = copy.deepcopy(s["comparisons"]["exploratory"][0])
+    row["interval_computed"] = [-50.0, 50.0]
+    fig = plots.forest([row])
+    assert fig["rows"][0]["line"] is None and fig["rows"][0]["interval"] == "- (estimate only)"
+    assert all(abs(float(t["label"])) < 50 for t in fig["ticks"])        # the scale ignores interval_computed
+
+
+def test_the_results_tab_draws_reported_intervals_only(root):
+    import json
+    import re
+    path = os.path.join(root, "ci-dataset", "checks.json")
+    with open(path, "w") as f:
+        json.dump(_variants(_summary()), f)
+    c = TestClient(create_app([root]))
+    page = c.get(f"/experiments/{_key(c)}?tab=results").text
+    rows = re.findall(r'<g class="row[^"]*" data-interval="([a-z-]+)">\s*<text[^>]*>([^<]+)</text>', page)
+    state = {label.split(" - ")[0]: kind for kind, label in rows}
+    assert state["treat_all"] == "not-reported" and state["one"] == "not-reported" and state["missing"] == "not-reported"
+    assert state["within"] == state["explore"] == state["zero"] == state["degen"] == "reported"
+    assert page.count('class="ci exploratory"') == 1 and "(exploratory)" in page
+    assert "CAUTION: observed event rate" in page and "Single-decision interventions" not in page
+
+
+def test_every_annotation_of_a_figure_is_the_reports_own():
+    """The notes beside a figure are the report's annotations of the same comparison - checked against
+    planspiel.report's rendering of the same summary, row by row."""
+    from planspiel import report
+    from planspiel.studio import plots
+    s = _variants(_summary())
+    text = report.render(s)
+    lines = {(l.split("|")[1].strip(), l.split("|")[2].strip()): l
+             for l in text.splitlines() if l.startswith("| ") and " - treat_none |" in l}
+    for c in s["comparisons"]["exploratory"]:
+        line = lines[(f"{c['agent']} - {c['reference']}", c["metric"])]
+        assert plots.interval_text(c) in line, (c["agent"], plots.interval_text(c), line)
+        for kind, note in plots.notes(c):
+            if kind == "favours":
+                assert f"| {c['favours']} |" in line
+            else:
+                assert note in line, (c["agent"], note, line)
+
+
+def test_outcomes_per_agent_use_the_saved_values_and_intervals(client):
+    from planspiel.studio import plots
+    s = _summary()
+    got = {o["metric"]: o for o in plots.outcomes(s)}
+    adverse = got["adverse"]["plot"]
+    assert adverse["rate"] and {r["label"] for r in adverse["rows"]} == {"treat_none", "treat_all"}
+    saved = {t["agent"]: t for t in s["outcomes"] if t["metric"] == "adverse"}
+    for r in adverse["rows"]:
+        assert r["value"] == saved[r["label"]]["rate"] and r["ci"] == saved[r["label"]]["ci95_seeds"]
+        assert r["few"]                                                  # 3 seeds
+    page = client.get(f"/experiments/{_key(client)}?tab=results").text
+    assert "Outcomes per agent" in page and "12/30 = 0.4 [0.1, 0.6]" in page
+
+
+def test_interventions_are_shown_as_descriptive(root):
+    import json
+    path = os.path.join(root, "ci-dataset", "checks.json")
+    s = _summary()
+    s["interventions"] = [{"agent": "treat_none", "after_decision": 3, "action": {"treat": True}, "decider": "p04",
+                           "world": {"patients": 6}, "metric": "adverse", "worlds": 4, "failed": 0, "not_eligible": 0,
+                           "rejected": 0, "applied": 4, "reasons": {}, "replaced_decisions": 4,
+                           "recipients": {"subjects": 4, "changed": 1, "mean_difference": -0.25},
+                           "peers": {"subjects": 20, "changed": 0, "mean_difference": 0.0},
+                           "system": {"subjects": 24, "changed": 1, "mean_difference": -0.0417}}]
+    with open(path, "w") as f:
+        json.dump(s, f)
+    c = TestClient(create_app([root]))
+    page = c.get(f"/experiments/{_key(c)}?tab=results").text
+    assert "Single-decision interventions" in page and "descriptive" in page and "no interval" in page
+    assert "1/4 changed · mean -0.25" in page and "0/20 changed · mean 0.0" in page

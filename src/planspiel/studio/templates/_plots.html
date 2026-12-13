@@ -1,0 +1,85 @@
+{# Figures of the saved results (studio/plots.py): reported intervals only; every row keeps its annotations. #}
+{% set sets = comparison_sets(e.summary) %}
+{% if sets %}
+<h2>Comparisons</h2>
+<p class="muted small">Paired differences, agent minus reference, as saved by the runner. A line is the reported interval;
+none is drawn where Planspiel reported the estimate only (outside or known inadequate for the tested operating conditions) -
+the computed interval is not shown. Dashed: an exploratory interval, asked for outside the tested conditions.</p>
+{% for set in sets %}
+<section class="figure">
+  <h3>{{ set.title }}</h3>
+  <p class="muted small">Reference {{ set.reference }} · estimand {{ (set.estimand or "patient_weighted")|replace("_", "-") }}
+  {% if set.alpha %}· α {{ set.alpha }}{% endif %}
+  {% if set.multiplicity and set.multiplicity.method %}· {{ set.multiplicity.method }}{% if set.multiplicity.alpha_per_contrast %} (each at α {{ set.multiplicity.alpha_per_contrast }}){% endif %}{% endif %}</p>
+  {% if set.operating_conditions %}<ul class="plain small">{% for c in set.operating_conditions %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+  {% for metric, first, fig in set.metrics %}
+  <div class="metric">
+    <h4>{{ metric }}{% if first.unit %} ({{ first.unit }}){% endif %} <span class="muted small">{{ first.kind }}{% if first.better %} · {{ first.better }} is better{% endif %}{% if first.safety %} · safety{% endif %}</span></h4>
+    {% if fig %}
+    <svg class="forest" viewBox="0 0 {{ fig.width }} {{ fig.height }}" role="img" aria-label="forest plot of {{ metric }}">
+      {% for t in fig.ticks %}<line x1="{{ t.x }}" x2="{{ t.x }}" y1="{{ fig.top }}" y2="{{ fig.bottom }}" class="grid"/><text x="{{ t.x }}" y="{{ fig.bottom + 16 }}" class="tick">{{ t.label }}</text>{% endfor %}
+      <line x1="{{ fig.zero }}" x2="{{ fig.zero }}" y1="{{ fig.top }}" y2="{{ fig.bottom }}" class="zero"/>
+      {% for r in fig.rows %}
+      <g class="row{% if r.caution %} caution{% endif %}" data-interval="{{ 'reported' if r.line else 'not-reported' }}">
+        <text x="{{ fig.label_w - 10 }}" y="{{ r.y + 4 }}" class="label">{{ r.label }}</text>
+        {% if r.line %}<line x1="{{ r.line[0] }}" x2="{{ r.line[1] }}" y1="{{ r.y }}" y2="{{ r.y }}" class="ci{% if r.exploratory %} exploratory{% endif %}"/>{% endif %}
+        <circle cx="{{ r.cx }}" cy="{{ r.y }}" r="5" class="est{% if not r.line %} alone{% endif %}"><title>{{ r.value }} {{ r.interval }}</title></circle>
+      </g>
+      {% endfor %}
+    </svg>
+    <div class="scroll"><table class="table compact">
+      <tr><th>Comparison</th><th>Difference</th><th>Interval</th><th>n</th><th>Seeds</th><th>Notes</th></tr>
+      {% for r in fig.rows %}
+      <tr><td>{{ r.label }}</td><td>{{ r.value }}</td><td>{{ r.interval }}{% if r.exploratory %} <span class="tag">exploratory</span>{% endif %}</td>
+      <td>{{ r.n }}/{{ r.patients }}</td><td>{{ r.seeds }}</td>
+      <td>{% for kind, text in r.notes %}<span class="note {{ kind }}">{{ text }}</span>{% endfor %}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% else %}<p class="muted">No estimate (no complete pair).</p>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endfor %}
+{% endif %}
+
+{% set outs = outcomes(e.summary) %}
+{% if outs %}
+<h2>Outcomes per agent</h2>
+<p class="muted small">Original worlds, every patient - the saved means (a rate: the share) with their saved 95 % intervals
+over seeds; none with fewer than two seeds. Synthetic - no clinical evidence.</p>
+{% for o in outs %}
+<div class="metric">
+  <h4>{{ o.metric }}{% if o.first.unit %} ({{ o.first.unit }}){% endif %} <span class="muted small">{{ o.first.kind }}{% if o.first.better %} · {{ o.first.better }} is better{% endif %}{% if o.first.safety %} · safety{% endif %}</span></h4>
+  {% if o.plot %}
+  <svg class="forest" viewBox="0 0 {{ o.plot.width }} {{ o.plot.height }}" role="img" aria-label="outcomes of {{ o.metric }}">
+    {% for t in o.plot.ticks %}<line x1="{{ t.x }}" x2="{{ t.x }}" y1="{{ o.plot.top }}" y2="{{ o.plot.bottom }}" class="grid"/><text x="{{ t.x }}" y="{{ o.plot.bottom + 16 }}" class="tick">{{ t.label }}</text>{% endfor %}
+    {% for r in o.plot.rows %}
+    <g class="row" data-interval="{{ 'reported' if r.line else 'not-reported' }}">
+      <text x="{{ o.plot.label_w - 10 }}" y="{{ r.y + 4 }}" class="label">{{ r.label }}{% if r.few %} (few seeds){% endif %}</text>
+      {% if r.line %}<line x1="{{ r.line[0] }}" x2="{{ r.line[1] }}" y1="{{ r.y }}" y2="{{ r.y }}" class="ci"/>{% endif %}
+      <circle cx="{{ r.cx }}" cy="{{ r.y }}" r="5" class="est"><title>{{ r.value }} {{ r.ci or "-" }}</title></circle>
+    </g>
+    {% endfor %}
+  </svg>
+  {% endif %}
+  <div class="scroll"><table class="table compact"><tr><th>Agent</th><th>n</th><th>Seeds</th><th>Value</th></tr>
+  {% for t in o.rows %}<tr><td>{{ t.agent }}</td><td>{{ t.n }}/{{ t.patients }}</td><td>{{ t.seeds }}{% if t.seeds is not none and t.seeds < few_seeds %} <span class="note warn">few seeds</span>{% endif %}</td>
+  <td>{% if t.rate is defined %}{{ t.true }}/{{ t.n }} = {{ t.rate }} {{ t.ci95_seeds or "-" }}{% elif t.counts is defined %}{% for k, v in t.counts.items() %}{{ k }}: {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}{% elif t.n %}mean {{ t.mean }} {{ t.ci95_seeds or "-" }} (min {{ t.min }}, max {{ t.max }}){% else %}never reached{% endif %}</td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endfor %}
+{% endif %}
+
+{% if e.summary.interventions %}
+<h2>Single-decision interventions <span class="tag">descriptive</span></h2>
+<p class="muted small">One decision replaced, the policy continuing - recipients, the peers sharing their world, and the whole
+system. Recorded counts and mean differences; no interval and no inferential claim.</p>
+<div class="scroll"><table class="table compact">
+<tr><th>Agent</th><th>After decision</th><th>Decider</th><th>Action</th><th>Metric</th><th>Applied / worlds</th><th>Recipients</th><th>Peers</th><th>System</th></tr>
+{% for i in e.summary.interventions %}
+<tr><td>{{ i.agent }}</td><td>{{ i.after_decision }}</td><td>{{ i.decider or "every decider due" }}</td><td><code>{{ i.action|tojson }}</code></td><td>{{ i.metric }}</td>
+<td>{{ i.applied }}/{{ i.worlds }}{% if i.failed %} · {{ i.failed }} failed{% endif %}{% if i.not_eligible %} · {{ i.not_eligible }} not eligible{% endif %}{% if i.rejected %} · {{ i.rejected }} rejected{% endif %}</td>
+{% for part in ("recipients", "peers", "system") %}{% set g = i[part] or {} %}<td>{{ g.changed }}/{{ g.subjects }} changed · mean {{ g.mean_difference }}</td>{% endfor %}</tr>
+{% endfor %}
+</table></div>
+{% endif %}
