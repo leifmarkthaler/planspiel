@@ -13,6 +13,18 @@ names, + - * / // % **, unary - + not, and / or, comparisons (chained),
 `a if c else b`, and calls of the functions below. Nothing else: no
 attributes, subscripts, lambdas, comprehensions, assignments.
 
+Bounds (deterministic, the same on every machine - decision 0029):
+    MAX_NODES   syntax nodes in one expression (its complexity; evaluation is linear in it)
+    MAX_VALUE   the largest magnitude of any number an evaluation produces, intermediate results
+                included (1e15: above any plausible quantity, and below 2**53, where floats stop
+                representing whole numbers exactly); a power is refused before it is computed
+                when its result would exceed it
+    arithmetic  on numbers and booleans only - text appears only as a model name in
+                occurred/when/previous/elapsed; a complex result (a negative base to a fractional
+                power) or a non-finite one is refused
+A bound is an ExprError - at validation for a part of an expression made only of constants, at run
+time otherwise (values known only during a simulation).
+
 Functions:
     min max abs exp log sqrt floor ceil round clip(x, lo, hi)
     normal(mu, sd) lognormal(median, sigma) uniform(lo, hi) bernoulli(p)
@@ -25,6 +37,7 @@ import math
 from typing import Any, Callable, Dict, List, Optional, Set
 
 MAX_NODES = 300                                  # an expression's size bound
+MAX_VALUE = 1e15                                 # the largest magnitude of any value an evaluation produces
 
 RANDOM = {"normal", "lognormal", "uniform", "bernoulli", "exponential"}
 NODE_FUNCTIONS = {"occurred", "when", "previous", "elapsed"}   # their argument is a model name (a string)
@@ -48,6 +61,35 @@ _ALLOWED = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare, ast
 
 class ExprError(ValueError):
     pass
+
+
+def _number(v, what: str):
+    """An operand of arithmetic: a number or a boolean - text is not (it is a model name only)."""
+    if v is None or isinstance(v, (bool, int, float)):
+        return v
+    raise ExprError(f"{what}: arithmetic on {type(v).__name__} ({v!r:.40})")
+
+
+def bounded(v, what: str):
+    """Every number an evaluation produces: finite, real, |v| <= MAX_VALUE."""
+    if isinstance(v, bool) or v is None or isinstance(v, str):
+        return v
+    if isinstance(v, complex):
+        raise ExprError(f"{what}: a complex result (a negative base to a fractional power?)")
+    if isinstance(v, float) and not math.isfinite(v):
+        raise ExprError(f"{what}: not a finite value ({v})")
+    if isinstance(v, (int, float)) and abs(v) > MAX_VALUE:
+        raise ExprError(f"{what}: |{v:.6g}| exceeds the bound {MAX_VALUE:g}")
+    return v
+
+
+def _power(a, b, what: str):
+    """a ** b, refused before it is computed when its magnitude would exceed MAX_VALUE."""
+    if a not in (0, 1, -1) and b > 0 and b * math.log10(abs(a)) > math.log10(MAX_VALUE):
+        raise ExprError(f"{what}: {a!r:.20} ** {b!r:.20} exceeds the bound {MAX_VALUE:g}")
+    if a == 0 and b < 0:
+        raise ExprError(f"{what}: 0 to a negative power")
+    return a ** b
 
 
 def inverse(kind: str, u: float, u2: Optional[float], args: List[float]) -> Any:
@@ -123,6 +165,22 @@ class Expr:
             raise ExprError(f"{source!r}: more than {MAX_NODES} syntax nodes")
         self.tree = tree
         self.text = ast.unparse(tree)
+        self._check_constant_parts()
+
+    def _check_constant_parts(self) -> None:
+        """Validation: every part made only of constants is evaluated now, under the same bounds -
+        `x + 10 ** 10 ** 10` is refused when the model is built, not when a world reaches it."""
+        def constant(n) -> bool:
+            return all(isinstance(m, (ast.Constant, ast.BinOp, ast.UnaryOp, ast.operator, ast.unaryop))
+                       for m in ast.walk(n))
+        for node in ast.walk(self.tree):
+            if isinstance(node, (ast.BinOp, ast.UnaryOp)) and constant(node):
+                part = Expr.__new__(Expr)
+                part.text, part.tree = self.text, ast.Expression(body=node)
+                try:
+                    Expr.evaluate(part, {})
+                except ExprError as e:
+                    raise ExprError(f"{self.text!r}: {str(e).split(': ', 1)[-1]}") from None
 
     def __repr__(self) -> str:
         return f"Expr({self.text!r})"
@@ -150,14 +208,17 @@ class Expr:
                     raise ExprError(f"{self.text!r}: unknown name {n.id!r}")
                 return env[n.id]
             if isinstance(n, ast.BinOp):
-                a, b = ev(n.left), ev(n.right)
+                a, b = _number(ev(n.left), self.text), _number(ev(n.right), self.text)
                 if a is None or b is None:
                     return None                      # an unset value propagates
-                return _BIN[type(n.op)](a, b)
+                if isinstance(n.op, ast.Pow):
+                    return bounded(_power(a, b, self.text), self.text)
+                return bounded(_BIN[type(n.op)](a, b), self.text)
             if isinstance(n, ast.UnaryOp):
                 v = ev(n.operand)
                 if isinstance(n.op, ast.Not):
                     return not v
+                v = _number(v, self.text)
                 if v is None:
                     return None
                 return -v if isinstance(n.op, ast.USub) else +v
@@ -199,10 +260,10 @@ class Expr:
                     u2 = uni() if UNIFORMS[f] == 2 else None
                     if any(a is None for a in args):
                         return None
-                    return inverse(f, u, u2, args)
+                    return bounded(inverse(f, u, u2, [_number(a, self.text) for a in args]), self.text)
                 if any(a is None for a in args):
                     return None
-                return PURE[f](*args)
+                return bounded(PURE[f](*[_number(a, self.text) for a in args]), self.text)
             raise ExprError(f"{self.text!r}: cannot evaluate {type(n).__name__}")
 
         try:
@@ -211,9 +272,7 @@ class Expr:
             raise
         except (ArithmeticError, ValueError, TypeError) as e:
             raise ExprError(f"{self.text!r}: {type(e).__name__}: {e}") from None
-        if isinstance(value, float) and not math.isfinite(value):
-            raise ExprError(f"{self.text!r}: not a finite value ({value})")
-        return value
+        return bounded(value, self.text)
 
     @property
     def uniforms(self) -> int:

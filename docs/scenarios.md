@@ -403,7 +403,12 @@ restricted language: numbers, names, arithmetic, comparisons, `a if c else
 b`, `min max abs exp log sqrt floor ceil round clip`, the random
 `normal lognormal uniform bernoulli exponential`, `occurred when previous
 elapsed` of a node, and `via` - the trigger that caused an operation. They are
-parsed and interpreted, never passed to `eval`.
+parsed and interpreted, never passed to `eval`, and bounded (since 0.5.4): at most
+300 syntax nodes; every number an evaluation produces - intermediate results
+included - at most 1e15 in magnitude, finite and real (a power is refused before it
+is computed when it would exceed that); arithmetic on numbers and booleans only.
+A part made only of constants is checked when the model is built; the rest when a
+world reaches it - an `ExprError`, the same on every machine.
 
 An `intervention` replaces a node's equation - do(infected = False) for a
 whole world, a structural intervention compared across worlds with the same

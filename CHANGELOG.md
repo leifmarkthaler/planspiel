@@ -11,6 +11,12 @@ The declarative core (decision 0029):
   order. The digests of declarative models change; a model recorded before 0.5.4 (no
   `model_schema`) keeps its recorded digest and does not acquire the order guarantee.
 
+- **Expression bounds**: every number an evaluation produces, intermediate results included, is
+  finite, real and at most 1e15 in magnitude; a power is refused before it is computed when it would
+  exceed it (`10 ** 10 ** 10` no longer hangs the interpreter); arithmetic on numbers and booleans
+  only (`"a" * n` no longer allocates). Constant parts are checked when the model is built, the rest
+  at run time. Deterministic; tested at the boundaries (`tests/test_expr_bounds.py`).
+
 Planspiel Studio (decisions 0027, 0029) - the read-only viewer, stages 1 and 1.1:
 
 Stage 1.1 - an exploration environment, still read-only and computing nothing:
