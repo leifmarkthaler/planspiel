@@ -108,3 +108,10 @@ def test_unknown_drafts_and_starting_points(studio):
     assert c.get("/drafts/" + "0" * 20).status_code == 404
     assert c.get("/drafts/../../etc").status_code == 404
     assert c.post("/drafts", data={"start": "../../x"}).status_code == 400
+
+
+def test_the_footer_shows_the_running_codes_version(studio):
+    """Not the installed distribution's metadata (an editable install keeps an older one)."""
+    import planspiel
+    c, _ = studio
+    assert f"Planspiel {planspiel.__version__} ·" in c.get("/drafts").text

@@ -7,7 +7,6 @@ against its hash. Drafts are written in Studio's own workspace; anything new run
 (execution.py: snapshot -> approval -> start, each an explicit POST) - Studio computes no results."""
 import os
 import time
-from importlib import metadata
 from typing import Callable, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Request
@@ -55,10 +54,10 @@ def gleitzeit_ui() -> str:
 
 
 def _version() -> str:
-    try:
-        return metadata.version("planspiel")
-    except metadata.PackageNotFoundError:
-        return "unknown"
+    """The version of the code that runs (as the engine identity records it) - not the installed
+    distribution's metadata, which an editable install can leave behind at an older version."""
+    from planspiel import __version__
+    return __version__
 
 
 STATES = ("verified", "not checked", "pending", "unavailable", "not found", "mismatch")   # worst last
