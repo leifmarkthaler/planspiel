@@ -267,3 +267,19 @@ def test_a_snapshot_hash_is_an_input_of_the_first_task_in_gleitzeit():
     d = encounter.to_dict(1, "d_treat_all", None, None, None, None, 6, MODEL, {"patients": 4}, snapshot=h)
     admit = [t for t in d["tasks"] if t["name"].startswith("admit")][0]
     assert admit["params"]["inputs"]["__args__"]["snapshot"] == h
+
+
+def test_nothing_in_run_experiment_rebinds_the_snapshot_parameter():
+    """The live check found it: a nested helper named `snapshot` (the E3 graph state) shadowed the
+    parameter, so checks.json got a function. Nothing inside run_experiment may bind that name again."""
+    import ast
+    import inspect
+    from planspiel import experiment
+    tree = ast.parse(inspect.getsource(experiment.run_experiment))
+    fn = tree.body[0]
+    bound = [n for node in ast.walk(fn) for n in (
+        [node.name] if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node is not fn else
+        [t.id for t in getattr(node, "targets", []) if isinstance(t, ast.Name)] if isinstance(node, ast.Assign) else
+        [node.target.id] if isinstance(node, (ast.AnnAssign, ast.AugAssign, ast.For)) and isinstance(node.target, ast.Name) else
+        [])]
+    assert "snapshot" not in bound

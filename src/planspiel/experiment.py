@@ -906,7 +906,7 @@ async def run_experiment(exp: Experiment, out: str, snapshot: Optional[str] = No
     jobs = branch_jobs(originals, exp.branching) + intervention_jobs(originals, exp.interventions)
     to_branch = {j["original"]["id"]: j["original"] for j in jobs}
     # E3 before: what the originals that will be branched look like now
-    async def snapshot(wid):
+    async def graph_state(wid):
         # the graph only: the evidence's state may move on (pending -> sealed) without any change
         try:
             h = await history(wid)
@@ -914,7 +914,7 @@ async def run_experiment(exp: Experiment, out: str, snapshot: Optional[str] = No
         except Exception as e:  # noqa: BLE001 - E3 reports it
             return {"graph": {"verified": None}, "error": f"{type(e).__name__}: {e}"}, None
 
-    before = {i: await snapshot(o["runs"][0]) for i, o in to_branch.items()}
+    before = {i: await graph_state(o["runs"][0]) for i, o in to_branch.items()}
 
     def pair(j):
         o, k, alt = j["original"], j["k"], j["alt"]
@@ -930,7 +930,7 @@ async def run_experiment(exp: Experiment, out: str, snapshot: Optional[str] = No
         br["requested_depths"] = full["requested_depths"] = j["depths"]
         spec = exp.cast_of(j.get("spec") or f"{j['original']['agent']}>{j['alt']}@{j['k']}")
         pairs.append({**j, "branch": br, "full": full, "deterministic": deterministic(spec)})
-    after = {i: await snapshot(o["runs"][0]) for i, o in to_branch.items()}
+    after = {i: await graph_state(o["runs"][0]) for i, o in to_branch.items()}
     isolation = {i: (f"{i}: could not be read - {after[i][0].get('error') or before[i][0].get('error')}"
                      if after[i][1] is None or before[i][1] is None
                      else None if before[i] == after[i] and after[i][0]["graph"].get("verified")
