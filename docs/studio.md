@@ -38,17 +38,24 @@ the world is shown:
    Studio waits up to 20 s when nothing else stands in the way), `unavailable` (Gleitzeit could not
    be asked), `not found` (the connected Gleitzeit does not have the run), `mismatch` (history or
    records do not match the seal), `not checked` (no answer before the load's bound of 60 s).
-2. **The records read are the ones the experiment recorded.** Gleitzeit verifies the records at the
-   moment of the request; Studio reads them in a second request (`branch.task_results`, as
-   `planspiel.dataset.load_worlds` does). The window between the two is closed by the experiment's
-   own record, written when it ran (`runs.jsonl`): the start state must have the recorded
+2. **The records read are consistent with the experiment's own record.** Gleitzeit verifies the
+   records at the moment of the request; Studio reads them in a second request
+   (`branch.task_results`, as `planspiel.dataset.load_worlds` does). The records read are checked
+   against `runs.jsonl`, written when the experiment ran: the start state must have the recorded
    `start_hash`, every step must continue the one before (`previous_state_hash`), and the last must
-   end in the recorded `final_hash`. A difference is shown as `mismatch`.
+   end in the recorded `final_hash`; a difference is shown as `mismatch`. This is a consistency
+   check on the state chain, not a binding of every field: with playback (3.) the applied actions
+   and inputs are bound as well - they must reproduce every state hash - but fields that do not
+   enter the state (proposed and invalid actions, the listing of processed events, observation
+   hashes) are not checked against the seal. Binding every retrieved record to the verified
+   evidence needs Gleitzeit to expose the sealed per-task result digests to its clients (requested;
+   Gleitzeit's seal holds them, its verification answer does not return them).
 3. **Kernel playback** reproduces every step's state hash - only when the records were made by the
    same engine code as the installed Planspiel; otherwise observations and hidden truth are not
    shown, with the reason.
 
-What this does not establish: a seal is not a signature - it detects changes against the sealed
+What this does not establish: the window between verification and reading is narrowed, not closed
+(see 2.); a seal is not a signature - it detects changes against the sealed
 copy, not who wrote the records or edits before sealing, nor someone replacing records, seals and
 `runs.jsonl` together. `runs.jsonl` is a local file: a result folder is as trustworthy as the place
 it is kept.

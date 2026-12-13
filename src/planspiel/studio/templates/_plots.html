@@ -12,7 +12,7 @@ the computed interval is not shown. Dashed: an exploratory interval, asked for o
   {% if set.alpha %}· α {{ set.alpha }}{% endif %}
   {% if set.multiplicity and set.multiplicity.method %}· {{ set.multiplicity.method }}{% if set.multiplicity.alpha_per_contrast %} (each at α {{ set.multiplicity.alpha_per_contrast }}){% endif %}{% endif %}</p>
   {% if set.operating_conditions %}<ul class="plain small">{% for c in set.operating_conditions %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
-  {% for metric, first, fig in set.metrics %}
+  {% for metric, first, fig, table in set.metrics %}
   <div class="metric">
     <h4>{{ metric }}{% if first.unit %} ({{ first.unit }}){% endif %} <span class="muted small">{{ first.kind }}{% if first.better %} · {{ first.better }} is better{% endif %}{% if first.safety %} · safety{% endif %}</span></h4>
     {% if fig %}
@@ -27,15 +27,15 @@ the computed interval is not shown. Dashed: an exploratory interval, asked for o
       </g>
       {% endfor %}
     </svg>
+    {% else %}<p class="muted">No comparison of this measure has an estimate (no complete pair) - nothing to draw.</p>{% endif %}
     <div class="scroll"><table class="table compact">
       <tr><th>Comparison</th><th>Difference</th><th>Interval</th><th>n</th><th>Seeds</th><th>Notes</th></tr>
-      {% for r in fig.rows %}
-      <tr><td>{{ r.label }}</td><td>{{ r.value }}</td><td>{{ r.interval }}{% if r.exploratory %} <span class="tag">exploratory</span>{% endif %}</td>
+      {% for r in table %}
+      <tr{% if not r.drawn %} class="not-drawn"{% endif %}><td>{{ r.label }}</td><td>{{ r.value }}</td><td>{{ r.interval }}{% if r.exploratory %} <span class="tag">exploratory</span>{% endif %}</td>
       <td>{{ r.n }}/{{ r.patients }}</td><td>{{ r.seeds }}</td>
       <td>{% for kind, text in r.notes %}<span class="note {{ kind }}">{{ text }}</span>{% endfor %}</td></tr>
       {% endfor %}
     </table></div>
-    {% else %}<p class="muted">No estimate (no complete pair).</p>{% endif %}
   </div>
   {% endfor %}
 </section>

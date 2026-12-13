@@ -23,7 +23,7 @@
 <td>{% if v.reason %}{{ v.reason }}{% elif v.depth %}evidence {{ v.evidence }} ({{ v.depth }}){% else %}-{% endif %}</td></tr>
 {% endfor %}
 </table></div>
-<p class="muted small">Records bound to the experiment's own record: start hash, an unbroken chain of steps, final hash (runs.jsonl).</p>
+<p class="muted small">The records read after verification are checked against the experiment's own record (runs.jsonl): start hash, an unbroken chain of state hashes, final hash. A consistency check - it does not bind every field of a record to the seal (docs/studio.md).</p>
 </details>
 {% endif %}
 

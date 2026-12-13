@@ -178,9 +178,11 @@ def worlds_page(folder: str, q: str = "", method: str = "", agent: str = "", pag
         if first <= total < first + per:
             rows.append({**r, "kind": kind_of(r), "original": original_of(r), "k": branch_point(r)})
         total += 1
+    pages = max(1, -(-total // per))
+    if page > pages and total:             # past the last page: show the last one, not an empty table
+        return worlds_page(folder, q, method, agent, pages, per)
     for row in rows:                       # a family link only where there is a family
         row["family"] = row["original"] or (row["id"] if row["id"] in with_family else None)
-    pages = max(1, -(-total // per))
     return {"rows": rows, "total": total, "page": min(max(page, 1), pages), "pages": pages, "per": per,
             "methods": sorted(m for m in methods if m), "agents": sorted(a for a in agents if a),
             "q": q, "method": method, "agent": agent}

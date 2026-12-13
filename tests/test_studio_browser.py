@@ -25,7 +25,8 @@ def _need(module):
     except ImportError:
         if REQUIRE:
             raise
-        pytest.skip(f"{module} not installed (PLANSPIEL_REQUIRE_BROWSER=1 makes this a failure)")
+        pytest.skip(f"{module} not installed (PLANSPIEL_REQUIRE_BROWSER=1 makes this a failure)",
+                    allow_module_level=True)
 
 
 _need("fastapi")

@@ -913,3 +913,45 @@ def test_figure_labels_get_room_for_their_length():
     long = dict(row, agent="x" * 80)
     got = plots.forest([long])
     assert got["label_w"] <= 330 and got["rows"][0]["short"].endswith("…") and len(got["rows"][0]["short"]) == plots.MAX_LABEL
+
+
+# ---------------------------------------------------------------- review of 6eb3ce9
+
+def test_a_comparison_without_an_estimate_stays_in_the_table():
+    """P2: forest() draws only rows with an estimate; the table beside it lists every comparison,
+    the missing one with why."""
+    from planspiel.studio import plots
+    s = _summary()
+    base = s["comparisons"]["exploratory"][0]
+    none = {**base, "agent": "lost", "difference": None, "ci": None, "interval_computed": None, "seeds": 0}
+    (metric, first, fig, table), = [m for m in plots.by_metric([base, none]) if m[0] == base["metric"]]
+    assert [r["label"] for r in fig["rows"]] == [f"{base['agent']} - treat_none"]
+    assert [r["label"] for r in table] == [f"{base['agent']} - treat_none", "lost - treat_none"]
+    lost = table[1]
+    assert not lost["drawn"] and lost["value"] == "-" and any("no estimate" in t for _, t in lost["notes"])
+    (_, _, fig, table), = plots.by_metric([none])
+    assert fig is None and len(table) == 1                       # nothing drawn, still listed
+
+
+def test_the_results_tab_lists_comparisons_without_an_estimate(root):
+    import json
+    path = os.path.join(root, "ci-dataset", "checks.json")
+    s = _summary()
+    s["comparisons"]["exploratory"].append({**s["comparisons"]["exploratory"][0], "agent": "lost",
+                                            "difference": None, "ci": None, "interval_computed": None})
+    with open(path, "w") as f:
+        json.dump(s, f)
+    c = TestClient(create_app([root]))
+    page = c.get(f"/experiments/{_key(c)}?tab=results").text
+    assert "lost - treat_none" in page and "no estimate: no complete pair" in page and 'class="not-drawn"' in page
+
+
+def test_a_page_past_the_last_shows_the_last_page(root):
+    """P3: page 999 showed an empty table while reporting a valid page."""
+    _many_worlds(root, 120)
+    got = results.worlds_page(os.path.join(root, "ci-dataset"), page=999)
+    assert got["page"] == 3 and got["pages"] == 3 and len(got["rows"]) == 20
+    c = TestClient(create_app([root]))
+    page = c.get(f"/experiments/{_key(c)}?tab=worlds&page=999").text
+    assert "page 3 of 3" in page and "/worlds/w00119-" in page
+    assert results.worlds_page(os.path.join(root, "ci-dataset"), q="nothing-matches", page=5)["rows"] == []

@@ -108,7 +108,8 @@ def forest(rows: List[Dict], label=lambda c: f"{c['agent']} - {c['reference']}")
     """A forest plot of comparisons of one measure: the estimate as a point, the reported
     interval as a line (dashed when exploratory), zero as a reference line. None if no row
     has an estimate."""
-    rows = [c for c in rows if c.get("difference") is not None]
+    every = rows
+    rows = [c for c in rows if c.get("difference") is not None]          # drawn: those with an estimate
     if not rows:
         return None
     values = [c["difference"] for c in rows] + [x for c in rows if c.get("ci") for x in c["ci"]]
@@ -130,16 +131,32 @@ def forest(rows: List[Dict], label=lambda c: f"{c['agent']} - {c['reference']}")
             "seeds": c.get("seeds"), "estimand": c.get("estimand"),
         })
     return {"width": WIDTH, "height": height, "zero": x(0.0), "top": PAD - 4, "bottom": PAD + ROW_H * len(rows),
+            "table": table_rows(every, label),
             "ticks": [{"x": x(t), "label": f"{t:g}"} for t in _ticks(lo, hi)], "rows": items,
             "label_w": lw}
 
 
-def by_metric(rows: List[Dict]) -> List[Tuple[str, Dict, Optional[Dict]]]:
-    """[(metric, its first row - unit, better, kind - , forest)] in the order of the rows."""
+def table_rows(rows: List[Dict], label=lambda c: f"{c['agent']} - {c['reference']}") -> List[Dict]:
+    """Every comparison of a measure for the table beside its figure - those without an estimate
+    included, with why (no complete pair; the report shows them as '-')."""
+    out = []
+    for c in rows:
+        missing = c.get("difference") is None
+        out.append({"label": label(c), "value": "-" if missing else f"{_r4(c['difference']):+}",
+                    "interval": interval_text(c), "exploratory": bool(c.get("ci") and c.get("exploratory")),
+                    "n": c.get("n"), "patients": c.get("patients"), "seeds": c.get("seeds"),
+                    "notes": ([("warn", "no estimate: no complete pair of worlds - not drawn")] if missing else [])
+                    + notes(c), "drawn": not missing})
+    return out
+
+
+def by_metric(rows: List[Dict]) -> List[Tuple[str, Dict, Optional[Dict], List[Dict]]]:
+    """[(metric, its first row - unit, better, kind - , forest or None, table rows)] in the order
+    of the rows; the table lists every comparison, the figure those with an estimate."""
     groups: Dict[str, List[Dict]] = {}
     for c in rows:
         groups.setdefault(c["metric"], []).append(c)
-    return [(m, cs[0], forest(cs)) for m, cs in groups.items()]
+    return [(m, cs[0], forest(cs), table_rows(cs)) for m, cs in groups.items()]
 
 
 def comparison_sets(summary: Dict) -> List[Dict]:
