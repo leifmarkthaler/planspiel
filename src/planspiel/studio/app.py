@@ -88,18 +88,18 @@ async def _load(line: Dict, sources: Dict) -> Optional[Dict]:
     runs = list(line["runs"])
 
     async def first(rid):
+        """Read and verified against the seals, once; the result is kept as soon as it is in, so a
+        run checked before the load's bound is reached keeps its state when another times out."""
         try:
-            return await branch.history(rid, False)       # read and verified against the seals, once
+            answer = await branch.history(rid, False)
         except Exception as exc:                          # noqa: BLE001 - shown per run
-            return exc
-
-    for rid, answer in zip(runs, await asyncio.gather(*(first(r) for r in runs))):
-        if isinstance(answer, Exception):
-            text = f"{type(answer).__name__}: {answer}"
+            text = f"{type(exc).__name__}: {exc}"
             sources[rid] = {"state": "not found" if "404" in text else "unavailable",
                             "reason": f"could not be read from the Gleitzeit at {branch.API} - {text}"}
-        else:
-            sources[rid] = _state_of(rid, answer)
+            return
+        sources[rid] = _state_of(rid, answer)
+
+    await asyncio.gather(*(first(r) for r in runs))
     pending = [r for r in runs if sources[r]["state"] == "pending"]
     if pending and all(sources[r]["state"] in ("verified", "pending") for r in runs):
         # only evidence still being sealed stands between the world and its display: wait for it
@@ -109,7 +109,31 @@ async def _load(line: Dict, sources: Dict) -> Optional[Dict]:
         return None
     results = [(rid, await branch.task_results(rid)) for rid in runs]
     start, steps = dataset.steps_from_results(results)
+    problem = binding_problem(line, start, [r for _, r in steps])
+    if problem:
+        for rid in runs:
+            sources[rid] = {**sources[rid], "state": "mismatch", "reason": problem}
+        return None
     return {"start": start, "steps": steps}
+
+
+def binding_problem(line: Dict, start: Dict, records: List[Dict]) -> Optional[str]:
+    """The records read after verification bound to the experiment's own record (runs.jsonl,
+    written when the experiment ran): the start state has the recorded start hash, every step
+    continues the one before, the last ends in the recorded final hash. Closes the window between
+    Gleitzeit's verification and the separate reading of the results; kernel playback (play)
+    then reproduces every step's hash where the engine code is the same."""
+    from planspiel import core
+    if line.get("start_hash") and core.digest(start) != line["start_hash"]:
+        return "the start state read from Gleitzeit is not the one the experiment recorded"
+    previous = core.digest(start)
+    for record in records:
+        if record.get("previous_state_hash") != previous:
+            return f"decision {record.get('decision')} does not continue the step before it"
+        previous = record.get("resulting_state_hash")
+    if line.get("final_hash") and previous != line["final_hash"]:
+        return "the steps read from Gleitzeit do not end in the final state the experiment recorded"
+    return None
 
 
 def load_world_from_gleitzeit(line: Dict) -> Dict:

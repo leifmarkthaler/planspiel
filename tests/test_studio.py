@@ -365,7 +365,8 @@ def _fake_gleitzeit(monkeypatch, first, later=None, steps=True):
     monkeypatch.setattr(branch, "verify_runs", verify)
     monkeypatch.setattr(branch, "task_results", task_results)
     monkeypatch.setattr(dataset, "load_worlds", never)
-    monkeypatch.setattr(dataset, "steps_from_results", lambda results: ({"s": 1}, [("w1", {"decision": 1})]))
+    record = {"decision": 1, "previous_state_hash": core.digest({"s": 1}), "resulting_state_hash": "sha256:end"}
+    monkeypatch.setattr(dataset, "steps_from_results", lambda results: ({"s": 1}, [("w1", record)]))
     return calls
 
 
@@ -407,7 +408,7 @@ def test_each_run_is_verified_once_and_the_steps_read_without_load_worlds(monkey
     """Review of fa7ecdd, P2: no second verification pass for a verified world."""
     calls = _fake_gleitzeit(monkeypatch, {"w1": _verify_result("verified"), "w2": _verify_result("verified")})
     got = load_world_from_gleitzeit(LINE)
-    assert got["state"] == "verified" and got["world"] == {"start": {"s": 1}, "steps": [("w1", {"decision": 1})]}
+    assert got["state"] == "verified" and got["world"]["start"] == {"s": 1} and got["world"]["steps"][0][0] == "w1"
     assert calls["history"] == ["w1", "w2"] and calls["verify_runs"] == [] and calls["task_results"] == ["w1", "w2"]
 
 
@@ -551,3 +552,53 @@ def test_wide_tables_scroll_and_large_records_collapse(root):
     assert 'class="scroll"' in c.get("/").text and 'class="scroll"' in c.get(f"/experiments/{key}").text
     page = c.get(f"/experiments/{key}/details/{_first_world_id()}").text
     assert 'class="scroll"' in page and "characters</summary>" in page
+
+
+# ---------------------------------------------------------------- stage 1.1, point 0 (review of 6661cc4)
+
+def _recorded_world():
+    engine = scenarios.load("causal_reference")
+    start = engine.initial_state(seed=0, patients=3)
+    _, records = core.run(start, scenarios.policies(engine)["treat_all"], engine)
+    line = {"start_hash": core.digest(start), "final_hash": records[-1]["resulting_state_hash"]}
+    return line, start, records
+
+
+def test_records_read_after_verification_are_bound_to_the_experiments_hashes():
+    """The results are read in a request after the verification; they must be the ones the experiment
+    recorded (runs.jsonl's start and final hash) and form one unbroken chain."""
+    from planspiel.studio.app import binding_problem
+    line, start, records = _recorded_world()
+    assert binding_problem(line, start, records) is None
+    assert "start state" in binding_problem(line, {**start, "clock": 999}, records)
+    broken = [dict(r) for r in records]
+    broken[1]["previous_state_hash"] = "sha256:" + "0" * 64
+    assert "does not continue" in binding_problem(line, start, broken)
+    assert "final state" in binding_problem({**line, "final_hash": "sha256:" + "1" * 64}, start, records)
+    assert "final state" in binding_problem(line, start, records[:-1])        # a step left out
+
+
+def test_records_changed_between_verification_and_reading_are_a_mismatch(monkeypatch):
+    calls = _fake_gleitzeit(monkeypatch, {"w1": _verify_result("verified"), "w2": _verify_result("verified")})
+    got = load_world_from_gleitzeit({**LINE, "final_hash": "sha256:recorded"})
+    assert got["state"] == "mismatch" and got["world"] is None
+    assert all("final state the experiment recorded" in v["reason"] for v in got["sources"].values())
+    assert calls["task_results"] == ["w1", "w2"]
+
+
+def test_runs_checked_before_the_bound_keep_their_state(monkeypatch):
+    """Point 0: a run whose verification came back before another run timed out keeps its result."""
+    import asyncio
+    from planspiel import branch
+    from planspiel.studio import app as studio_app
+
+    async def history(wid, deep=False):
+        if wid == "w2":
+            await asyncio.sleep(30)
+        return _verify_result("mismatch")
+
+    monkeypatch.setattr(branch, "history", history)
+    monkeypatch.setattr(studio_app, "LOAD_LIMIT_S", 0.3)
+    got = load_world_from_gleitzeit(LINE)
+    assert got["sources"]["w1"]["state"] == "mismatch" and got["sources"]["w2"]["state"] == "not checked"
+    assert got["state"] == "mismatch"
