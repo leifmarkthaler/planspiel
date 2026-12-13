@@ -3,8 +3,9 @@ number shown comes from the files the experiment runner wrote."""
 import hashlib
 import json
 import os
+import re
 from datetime import datetime, timezone
-from typing import Dict, List, Optional
+from typing import Dict, Iterator, List, Optional
 
 import yaml
 
@@ -41,9 +42,16 @@ def _json(path: str):
         return json.load(f)
 
 
-def _runs(folder: str) -> List[Dict]:
+def iter_runs(folder: str) -> Iterator[Dict]:
+    """runs.jsonl one line at a time - an experiment with thousands of worlds is never held whole."""
     with open(os.path.join(folder, "runs.jsonl")) as f:
-        return [json.loads(line) for line in f if line.strip()]
+        for line in f:
+            if line.strip():
+                yield json.loads(line)
+
+
+def _runs(folder: str) -> List[Dict]:
+    return list(iter_runs(folder))
 
 
 def _check_status(checks: List[Dict]) -> str:
@@ -101,16 +109,92 @@ def experiment(key: str, folder: str) -> Dict:
     if os.path.exists(path):
         with open(path) as f:
             config = f.read()
+    lines = sum(1 for _ in iter_runs(folder))          # read through once: an unreadable line fails here
     return {**overview(key, folder), "summary": summary, "reports": reports, "config": config,
-            "config_parsed": yaml.safe_load(config) if config else None, "worlds_list": _runs(folder)}
+            "config_parsed": yaml.safe_load(config) if config else None, "lines": lines}
 
 
 def world(folder: str, world_id: str) -> Optional[Dict]:
     """A world's line of runs.jsonl (None if there is none)."""
-    for r in _runs(folder):
+    for r in iter_runs(folder):
         if r.get("id") == world_id:
             return r
     return None
+
+
+PAGE_SIZE = 50
+_K = re.compile(r"/(?:full-)?k(\d+)-")
+
+
+def original_of(r: Dict) -> Optional[str]:
+    """The original world a branch, full rerun or intervention belongs to (None for an original).
+    A replay branch names it (`parent`); a full rerun only by its id, '<original>/full-k<k>-<alt>'."""
+    if r.get("method") == "original":
+        return None
+    return r.get("parent") or (r["id"].split("/", 1)[0] if "/" in r.get("id", "") else None)
+
+
+def branch_point(r: Dict) -> Optional[int]:
+    """After which decision a branch, rerun or intervention leaves its original's history."""
+    if r.get("after_decision") is not None:
+        return r["after_decision"]
+    m = _K.search(r.get("id", ""))
+    return int(m.group(1)) if m else None
+
+
+def kind_of(r: Dict) -> str:
+    """original, branch (a policy switch replayed from k), intervention (one decision replaced),
+    full rerun - from the recorded method and agent spec (scenarios.intervention parses it)."""
+    from planspiel import scenarios
+    if r.get("method") == "original":
+        return "original"
+    if r.get("method") == "full_rerun":
+        return "full rerun"
+    try:
+        if scenarios.intervention(r.get("spec") or r.get("agent") or ""):
+            return "intervention"
+    except ValueError:
+        pass
+    return "branch"
+
+
+def worlds_page(folder: str, q: str = "", method: str = "", agent: str = "", page: int = 1,
+                per: int = PAGE_SIZE) -> Dict:
+    """One page of the worlds, filtered - read through once, only the page's lines kept."""
+    q = q.strip().lower()
+    rows, total, methods, agents = [], 0, set(), set()
+    first = (max(page, 1) - 1) * per
+    for r in iter_runs(folder):
+        methods.add(r.get("method"))
+        agents.add(r.get("agent"))
+        if q and q not in r.get("id", "").lower():
+            continue
+        if method and r.get("method") != method:
+            continue
+        if agent and r.get("agent") != agent:
+            continue
+        if first <= total < first + per:
+            rows.append({**r, "kind": kind_of(r), "original": original_of(r), "k": branch_point(r)})
+        total += 1
+    pages = max(1, -(-total // per))
+    return {"rows": rows, "total": total, "page": min(max(page, 1), pages), "pages": pages, "per": per,
+            "methods": sorted(m for m in methods if m), "agents": sorted(a for a in agents if a),
+            "q": q, "method": method, "agent": agent}
+
+
+def family(folder: str, original_id: str) -> Optional[Dict]:
+    """An original world and every world derived from it (branches, full reruns, interventions),
+    each with its branch point - read through once."""
+    root, members = None, []
+    for r in iter_runs(folder):
+        if r.get("id") == original_id and r.get("method") == "original":
+            root = r
+        elif original_of(r) == original_id:
+            members.append({**r, "kind": kind_of(r), "k": branch_point(r)})
+    if root is None:
+        return None
+    members.sort(key=lambda m: (m["k"] if m["k"] is not None else 1e9, m["kind"], m["id"]))
+    return {"original": {**root, "kind": "original", "k": None}, "members": members}
 
 
 def safe_overview(key: str, folder: str) -> Dict:

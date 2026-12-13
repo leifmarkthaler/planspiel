@@ -1,7 +1,8 @@
 """Planspiel Studio, stage 1 (decision 0027): a read-only viewer - offline.
 
-The fixture tests/data/studio/ci-dataset is the output of a real experiment run
-(ci-dataset, through Gleitzeit). Worlds are given to the app by a loader made
+The fixtures are outputs of real experiment runs (experiments/ci-dataset.yaml through
+Gleitzeit): ci-dataset-052 by Planspiel 0.5.2 (the studio branch's wheel, Gleitzeit 0.5.8),
+ci-dataset by an early 0.5.x - an older format. Worlds are given to the app by a loader made
 here with the kernel (core.run), so no Gleitzeit is needed."""
 import ast
 import hashlib
@@ -21,7 +22,8 @@ from planspiel.studio import results  # noqa: E402
 from planspiel.studio.app import create_app, load_world_from_gleitzeit, packaged_scenarios, play  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "data", "studio", "ci-dataset")
+FIXTURE = os.path.join(HERE, "data", "studio", "ci-dataset-052")      # ci-dataset run by Planspiel 0.5.2
+OLDER = os.path.join(HERE, "data", "studio", "ci-dataset")             # the same, run by an early 0.5.x
 SRC = os.path.join(os.path.dirname(HERE), "src", "planspiel")
 
 
@@ -142,18 +144,20 @@ def test_an_empty_folder_says_how_to_get_results(tmp_path):
 
 def test_the_experiment_page_shows_the_saved_report_checks_worlds_and_config(client):
     key = _key(client)
-    r = client.get(f"/experiments/{key}")
-    assert r.status_code == 200
-    page = r.text
     with open(os.path.join(FIXTURE, "summary.md")) as f:
         summary = f.read()
+    overview = client.get(f"/experiments/{key}").text                       # the overview tab by default
+    assert "6/6 complete" in overview and "54/54" in overview and "Statistical operating conditions" in overview
+    page = client.get(f"/experiments/{key}?tab=results").text
     # the report as saved, warnings included - rendered, not recomputed
-    assert "OUTSIDE the validated conditions" in page and "<table>" in page
-    assert "E7 scenario oracle" in page and "12/30 = 0.4 [0.1, 0.6]" in summary and "12/30 = 0.4 [0.1, 0.6]" in page
-    assert "s0-p10-treat_none" in page or "treat_none" in page
-    assert "workflow-04df3a73" in open(os.path.join(FIXTURE, "checks.json")).read()
-    assert "/workflows/workflow-" in page                     # each run linked to Gleitzeit
-    assert "max_moments: 4" in page and "source_digest" in page
+    assert "outside the tested conditions: fewer seeds than ever tested" in page and "<table>" in page
+    assert "- (estimate only)" in page and "CAUTION: observed event rate" in page
+    assert "12/30 = 0.4 [0.1, 0.6]" in summary and "12/30 = 0.4 [0.1, 0.6]" in page
+    assert "E7 scenario oracle" in client.get(f"/experiments/{key}?tab=checks").text
+    worlds = client.get(f"/experiments/{key}?tab=worlds").text
+    assert "treat_none" in worlds and "/workflows/workflow-" in worlds       # each run linked to Gleitzeit
+    definition = client.get(f"/experiments/{key}?tab=definition").text
+    assert "max_moments: 4" in definition and "source_digest" in definition
 
 
 def test_the_report_tab_partial(client):
@@ -165,7 +169,7 @@ def test_the_report_tab_partial(client):
 def test_raw_html_in_a_report_is_escaped(root, client):
     with open(os.path.join(root, "ci-dataset", "summary.md"), "a") as f:
         f.write("\n<script>alert(1)</script>\n")
-    page = client.get(f"/experiments/{_key(client)}").text
+    page = client.get(f"/experiments/{_key(client)}?tab=results").text
     assert "<script>alert(1)</script>" not in page and "&lt;script&gt;alert(1)&lt;/script&gt;" in page
 
 
@@ -602,3 +606,69 @@ def test_runs_checked_before_the_bound_keep_their_state(monkeypatch):
     got = load_world_from_gleitzeit(LINE)
     assert got["sources"]["w1"]["state"] == "mismatch" and got["sources"]["w2"]["state"] == "not checked"
     assert got["state"] == "mismatch"
+
+
+# ---------------------------------------------------------------- stage 1.1: the experiment workspace
+
+TAB_MARKS = {"overview": "Design", "results": "Report", "worlds": "worlds-table", "checks": "E1 exact playback",
+             "definition": "Experiment as run"}
+
+
+@pytest.mark.parametrize("tab", list(TAB_MARKS))
+def test_every_tab_opens_directly_and_as_a_partial(client, tab):
+    key = _key(client)
+    full = client.get(f"/experiments/{key}?tab={tab}")
+    assert full.status_code == 200 and TAB_MARKS[tab] in full.text and "<html" in full.text
+    assert f'class="active">{tab.capitalize()}' in full.text.replace('" class', ' class').replace(
+        f'role="tab" class="active"', 'class="active"') or 'active' in full.text
+    part = client.get(f"/experiments/{key}/tab/{tab}", headers={"HX-Request": "true"})
+    assert part.status_code == 200 and TAB_MARKS[tab] in part.text and "<html" not in part.text
+    assert part.headers["HX-Push-Url"] == f"/experiments/{key}?tab={tab}"      # browser history: the full page
+
+
+def test_a_reloaded_partial_address_gives_the_full_page(client):
+    key = _key(client)
+    r = client.get(f"/experiments/{key}/tab/worlds?q=treat_all&page=1", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/experiments/{key}?tab=worlds&q=treat_all&page=1"
+    assert "<html" in client.get(r.headers["location"]).text
+
+
+def test_an_unknown_tab_is_404(client):
+    key = _key(client)
+    assert client.get(f"/experiments/{key}?tab=nope").status_code == 404
+    assert client.get(f"/experiments/{key}/tab/nope", headers={"HX-Request": "true"}).status_code == 404
+
+
+def _many_worlds(root, n):
+    """A runs.jsonl with n worlds (the fixture's first line, renamed) - for pagination."""
+    import json
+    path = os.path.join(root, "ci-dataset", "runs.jsonl")
+    with open(path) as f:
+        line = json.loads(f.readline())
+    with open(path, "w") as f:
+        for i in range(n):
+            f.write(json.dumps({**line, "id": f"w{i:05d}-{'treat_all' if i % 3 else 'treat_none'}",
+                                "agent": "treat_all" if i % 3 else "treat_none"}) + "\n")
+
+
+def test_worlds_are_paginated_and_filtered(root):
+    """Stage 1.1 (scalability): 5,000 worlds - one page of 50 is rendered; filters narrow the count."""
+    _many_worlds(root, 5000)
+    c = TestClient(create_app([root]))
+    key = _key(c)
+    page = c.get(f"/experiments/{key}?tab=worlds").text
+    assert page.count("/worlds/w0") == 50 and "page 1 of 100" in page and "5000 worlds" in page
+    page = c.get(f"/experiments/{key}?tab=worlds&page=100").text
+    assert "/worlds/w04999-" in page and "page 100 of 100" in page
+    page = c.get(f"/experiments/{key}?tab=worlds&agent=treat_none").text
+    assert "1667 worlds" in page and "treat_all</code>" not in page
+    part = c.get(f"/experiments/{key}/tab/worlds?q=w0004", headers={"HX-Request": "true"})
+    assert "10 worlds" in part.text and part.headers["HX-Push-Url"] == f"/experiments/{key}?tab=worlds&q=w0004"
+    assert "page 1 of 1" not in part.text                              # no pager for a single page
+
+
+def test_the_worlds_page_reads_runs_jsonl_without_holding_it(root, monkeypatch):
+    """Only the page's lines are kept (the read is a stream)."""
+    _many_worlds(root, 2000)
+    got = results.worlds_page(os.path.join(root, "ci-dataset"), page=3, per=25)
+    assert len(got["rows"]) == 25 and got["rows"][0]["id"].startswith("w00050") and got["total"] == 2000

@@ -1,0 +1,29 @@
+{% include "_tabbar.html" %}
+<div class="panel">
+<form class="filters" hx-get="/experiments/{{ e.id }}/tab/worlds" hx-target="#workspace"
+      hx-trigger="input changed delay:300ms from:input, change from:select">
+  <input type="hidden" name="tab" value="worlds">
+  <input type="search" name="q" value="{{ w.q }}" placeholder="world id contains ..." aria-label="filter by world id">
+  <select name="method" aria-label="method"><option value="">every method</option>{% for m in w.methods %}<option {% if m == w.method %}selected{% endif %}>{{ m }}</option>{% endfor %}</select>
+  <select name="agent" aria-label="agent"><option value="">every agent</option>{% for a in w.agents %}<option {% if a == w.agent %}selected{% endif %}>{{ a }}</option>{% endfor %}</select>
+  <span class="muted">{{ w.total }} world{{ "" if w.total == 1 else "s" }}</span>
+</form>
+<p class="muted small">One line of <code>runs.jsonl</code> per world. A world opens with its runs verified by Gleitzeit;</p>
+<div class="scroll"><table class="table" id="worlds-table">
+<tr><th>World</th><th>Kind</th><th>Agent</th><th>Seed</th><th>Decisions</th><th>Gleitzeit runs</th><th>Complete</th></tr>
+{% for r in w.rows %}
+<tr><td><a href="/experiments/{{ e.id }}/worlds/{{ r.id }}">{{ r.id }}</a></td>
+<td>{{ r.kind }}{% if r.k is not none %} after {{ r.k }}{% endif %}</td><td><code>{{ r.agent }}</code></td><td>{{ r.config.seed }}</td><td>{{ r.moments }}</td>
+<td>{% for x in r.runs %}<a href="{{ gleitzeit() }}/workflows/{{ x }}" target="_blank" rel="noopener"><code>{{ x[9:17] }}</code></a> {% endfor %}</td>
+<td>{% if r.ok %}<span class="badge passed">yes</span>{% else %}<span class="badge failed">no</span>{% endif %}</td></tr>
+{% endfor %}
+</table></div>
+{% if w.pages > 1 %}
+<nav class="pager">
+{% set base = "q=" ~ (w.q|urlencode) ~ "&method=" ~ (w.method|urlencode) ~ "&agent=" ~ (w.agent|urlencode) %}
+{% if w.page > 1 %}<a hx-get="/experiments/{{ e.id }}/tab/worlds?{{ base }}&page={{ w.page - 1 }}" hx-target="#workspace" href="/experiments/{{ e.id }}?tab=worlds&{{ base }}&page={{ w.page - 1 }}">previous</a>{% endif %}
+<span>page {{ w.page }} of {{ w.pages }}</span>
+{% if w.page < w.pages %}<a hx-get="/experiments/{{ e.id }}/tab/worlds?{{ base }}&page={{ w.page + 1 }}" hx-target="#workspace" href="/experiments/{{ e.id }}?tab=worlds&{{ base }}&page={{ w.page + 1 }}">next</a>{% endif %}
+</nav>
+{% endif %}
+</div>

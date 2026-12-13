@@ -76,3 +76,17 @@ pre.wrap { white-space: pre-wrap; max-width: 40rem; }
 .badge.state-not-checked { background: var(--bg3); color: var(--text3); }
 .retry { margin-top: 0.6rem; font: inherit; padding: 0.3rem 0.9rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); cursor: pointer; }
 .htmx-indicator { display: none; } .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--text2); }
+.workspace-tabs { margin-top: 1rem; }
+.workspace-tabs a { padding: 0.45rem 1rem; color: var(--text2); border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; }
+.workspace-tabs a:hover { text-decoration: none; color: var(--text); }
+.workspace-tabs a.active { background: var(--bg); border-color: var(--border); color: var(--text); margin-bottom: -1px; font-weight: 500; }
+.panel { background: var(--bg); border: 1px solid var(--border); border-top: none; padding: 1rem 1.25rem 1.25rem; }
+.panel > h2:first-child { margin-top: 0.25rem; }
+.table.kv th { width: 14rem; background: var(--bg3); }
+ul.plain { margin: 0 0 0.75rem 1.1rem; }
+.bad { color: #991b1b; }
+.filters { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
+.filters input, .filters select { font: inherit; padding: 0.3rem 0.5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.filters input[type=search] { min-width: 16rem; }
+.pager { display: flex; gap: 1rem; align-items: center; color: var(--text2); }
+.pager a { cursor: pointer; }

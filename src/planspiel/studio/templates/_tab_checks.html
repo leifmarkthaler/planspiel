@@ -1,0 +1,22 @@
+{% include "_tabbar.html" %}
+{% set s = e.summary %}
+<div class="panel">
+<h2>Checks</h2>
+<div class="scroll"><table class="table">
+<tr><th>Check</th><th>Status</th><th>n</th><th>Passed</th><th>Failures</th></tr>
+{% for c in s.checks or [] %}
+<tr><td>{{ c.check }}</td><td>{% if c.status %}<span class="badge {{ c.status|replace(' ', '-') }}">{{ c.status }}</span>{% else %}<span class="muted">not recorded</span>{% endif %}</td><td>{{ c.n }}</td><td>{{ c.passed }}</td>
+<td>{% if c.failures %}<details><summary>{{ c.failures|length }}</summary><pre class="wrap">{{ c.failures|tojson(indent=1) }}</pre></details>{% else %}-{% endif %}</td></tr>
+{% endfor %}
+</table></div>
+{% set v = s.verification or {} %}
+{% if v.counts %}
+<h2>Verification of the Gleitzeit runs (E6, at run time)</h2>
+<div class="scroll"><table class="table kv">
+{% for k, n in v.counts.items() %}<tr><th>{{ k|replace("_", " ") }}</th><td>{{ n }}</td></tr>{% endfor %}
+</table></div>
+{% if s.unverified_runs %}<p class="bad">Not verified: {% for r in s.unverified_runs %}<code>{{ r }}</code> {% endfor %}</p>{% endif %}
+{% endif %}
+{% set oc = (s.comparisons or {}).operating_conditions %}
+{% if oc %}<h2>Statistical operating conditions</h2><ul class="plain">{% for c in oc %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+</div>

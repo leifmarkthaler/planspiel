@@ -1,0 +1,15 @@
+{% include "_tabbar.html" %}
+<div class="panel">
+{% include "_plots.html" ignore missing %}
+<h2>Report</h2>
+{% if e.reports %}
+<div class="tabs" role="tablist">
+{% for m in e.reports %}
+  <button hx-get="/experiments/{{ e.id }}/report/{{ m }}" hx-target="#report" hx-swap="innerHTML"
+          class="{% if m == mode %}active{% endif %}"
+          onclick="this.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === this))">{{ m }}</button>
+{% endfor %}
+</div>
+<div id="report" class="report">{% include "_report.html" %}</div>
+{% else %}<div class="empty">This folder has no report.</div>{% endif %}
+</div>

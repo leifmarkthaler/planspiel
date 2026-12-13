@@ -10,7 +10,7 @@ from typing import Callable, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
@@ -228,12 +228,44 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
         e["reports"] = reports_of(e)
         return e, None
 
+    def tab_context(e: Dict, tab: str, request: Request) -> Dict:
+        if tab not in TABS:
+            raise HTTPException(404, "no such tab")
+        ctx = {"e": e, "tab": tab}
+        if tab == "worlds":
+            p = request.query_params
+            try:
+                number = int(p.get("page", "1"))
+            except ValueError:
+                number = 1
+            ctx["w"] = results.worlds_page(e["folder"], p.get("q", ""), p.get("method", ""), p.get("agent", ""),
+                                           number)
+        if tab == "results":
+            ctx["mode"] = (e["reports"] and list(e["reports"])[0]) or None
+        return ctx
+
     @app.get("/experiments/{key}", response_class=HTMLResponse)
-    def experiment(request: Request, key: str):
+    def experiment(request: Request, key: str, tab: str = "overview"):
+        """The experiment workspace; ?tab= opens a tab directly (links, reload, browser history)."""
         e, broken = read(key)
         if e is None:
             return page(request, "experiment_problem.html", r=broken, nav="experiments")
-        return page(request, "experiment.html", e=e, nav="experiments")
+        return page(request, "experiment.html", nav="experiments", tabs=TABS, **tab_context(e, tab, request))
+
+    @app.get("/experiments/{key}/tab/{tab}", response_class=HTMLResponse)
+    def experiment_tab(request: Request, key: str, tab: str):
+        """One tab's content (HTMX swaps it in and pushes ?tab= to the address bar)."""
+        from urllib.parse import urlencode
+        params = {k: v for k, v in request.query_params.items() if k != "tab" and v}
+        address = f"/experiments/{key}?" + urlencode({"tab": tab, **params})
+        if not request.headers.get("HX-Request"):
+            return RedirectResponse(address, status_code=303)    # a reload of a pushed address: the full page
+        e, broken = read(key)
+        if e is None:
+            raise HTTPException(404, "this result folder cannot be read")
+        response = page(request, f"_tab_{tab}.html" if tab in TABS else "_missing.html", **tab_context(e, tab, request))
+        response.headers["HX-Push-Url"] = address               # the address bar names the full page
+        return response
 
     @app.get("/experiments/{key}/report/{mode}", response_class=HTMLResponse)
     def report(request: Request, key: str, mode: str):
@@ -297,6 +329,7 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
 
 
 REPORT_MODES = (("standard", False), ("educational", True))
+TABS = ("overview", "results", "worlds", "checks", "definition")
 
 
 def reports_of(e: Dict) -> Dict[str, Dict]:
