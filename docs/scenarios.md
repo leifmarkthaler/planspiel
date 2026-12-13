@@ -364,7 +364,12 @@ write by hand:
   information check reports it as intended.
 - **Identity.** The canonical model's digest is in `SCENARIO`, so in every
   transition record; every Gleitzeit run carries the whole model as an input,
-  and a run whose model differs from the module is refused.
+  and a run whose model differs from the module is refused. Declaration order
+  is part of the model: nodes, hooks, interventions, outcomes and an action's
+  fields are evaluated in the order they were declared, so the canonical model
+  records that order (`"order"`, `"model_schema": 2`, since 0.5.4) - two models
+  declared in a different order have different digests. A model recorded
+  before (no `model_schema`) keeps its recorded digest and binds no order.
 
 ## Checking and running - the same for both
 

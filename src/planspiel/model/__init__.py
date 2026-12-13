@@ -35,6 +35,11 @@ from .. import core
 from .expr import Expr, ExprError, parse
 
 COMPILER_VERSION = "0.4.0"
+# the canonical model's own schema (decision 0029): 2 records the declaration order - the compiler
+# evaluates nodes, hooks, interventions, outcomes and an action's fields in it, and canonical JSON
+# sorts keys, so without it two models that behave differently had one digest. A spec without
+# "model_schema" is schema 1: its digest is computed as it was recorded, and it binds no order.
+MODEL_SCHEMA = 2
 TEMPORAL_SEMANTICS = "event-first/2.3"
 KINDS = ("baseline", "state", "measure", "event", "action")
 EVENT_MODES = ("once", "rising")
@@ -191,10 +196,13 @@ class Model:
     # ------------------------------------------------------------ the canonical model
 
     def spec(self) -> Dict:
-        """The canonical model - plain JSON, everything that defines the scenario."""
+        """The canonical model - plain JSON, everything that defines the scenario, its declaration
+        order included ("order": canonical JSON sorts the keys of the dicts, the order is a list)."""
         return {"name": self.name, "version": self.version, "doc": self.doc, "horizon_min": self.horizon_min,
                 "subjects": self.subjects, "arrival": self.arrival.text, "params": self.params,
                 "nodes": self.nodes, "outcomes": self.outcomes, "revealing": self.revealing, "interventions": self.interventions, "hooks": self.hooks,
+                "order": declaration_order(self.nodes, self.hooks, self.interventions, self.outcomes),
+                "model_schema": MODEL_SCHEMA,
                 "priorities": PRIORITIES, "key_scheme": KEY_SCHEME, "compiler": COMPILER_VERSION,
                 "temporal_semantics": TEMPORAL_SEMANTICS}
 
@@ -203,6 +211,44 @@ class Model:
 
     def problems(self) -> List[str]:
         return problems(self.spec())
+
+
+def declaration_order(nodes: Dict, hooks: Dict, interventions: Dict, outcomes: Dict) -> Dict:
+    """The order of everything the compiler iterates over - as lists, which canonical JSON keeps."""
+    return {"nodes": list(nodes), "hooks": list(hooks), "interventions": list(interventions),
+            "outcomes": list(outcomes),
+            "fields": {k: list(n["fields"]) for k, n in nodes.items() if n.get("kind") == "action"}}
+
+
+def in_declared_order(spec: Dict) -> Dict:
+    """A spec whose dicts follow its recorded declaration order (schema 2) - so a spec read back from
+    JSON, where key order is not guaranteed, compiles exactly as the model it came from. A schema-1
+    spec is returned as it is."""
+    order = spec.get("order")
+    if not order:
+        return spec
+    out = dict(spec)
+    out["nodes"] = {k: dict(spec["nodes"][k]) for k in order["nodes"]}
+    for k, names in (order.get("fields") or {}).items():
+        out["nodes"][k]["fields"] = {f: spec["nodes"][k]["fields"][f] for f in names}
+    for part in ("hooks", "interventions", "outcomes"):
+        out[part] = {k: spec[part][k] for k in order[part]}
+    return out
+
+
+def order_problems(spec: Dict) -> List[str]:
+    """The recorded order must name exactly what the model holds."""
+    order = spec.get("order")
+    if order is None:
+        return [] if spec.get("model_schema") is None else ["model_schema 2 without its declaration order"]
+    out = []
+    for part in ("nodes", "hooks", "interventions", "outcomes"):
+        if sorted(order.get(part) or []) != sorted(spec[part]) or len(set(order.get(part) or [])) != len(spec[part]):
+            out.append(f"order.{part} does not name exactly the model's {part}")
+    for k, n in spec["nodes"].items():
+        if n.get("kind") == "action" and sorted((order.get("fields") or {}).get(k) or []) != sorted(n["fields"]):
+            out.append(f"order.fields.{k} does not name exactly the action's fields")
+    return out
 
 
 PRIORITIES = {"start": 0, "update": 1, "set": 1, "occur": 2, "collect": 3, "release": 4, "condition": 5,
@@ -238,7 +284,10 @@ def fields_of(spec: Dict) -> Dict[str, str]:
 def problems(spec: Dict) -> List[str]:
     """What is wrong with a model, before it is compiled - names, triggers,
     information, same-minute cycles."""
-    out: List[str] = []
+    out: List[str] = order_problems(spec)
+    if out:
+        return out
+    spec = in_declared_order(spec)
     nodes = spec["nodes"]
     fields = fields_of(spec)
     clash = sorted(set(fields) & (set(nodes) | set(spec["params"]) | RESERVED))

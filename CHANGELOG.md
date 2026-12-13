@@ -2,6 +2,15 @@
 
 ## 0.5.4 - unreleased (Planspiel Studio, complete; the declarative core it builds on)
 
+The declarative core (decision 0029):
+
+- **The canonical model binds its declaration order** (`model_schema: 2`, `order`): the compiler
+  evaluates nodes, hooks, interventions, outcomes and an action's fields in declaration order, and
+  canonical JSON sorts keys - two models declared in a different order, behaving differently, had
+  one digest. Now they have different digests; a spec read back from JSON is compiled in its recorded
+  order. The digests of declarative models change; a model recorded before 0.5.4 (no
+  `model_schema`) keeps its recorded digest and does not acquire the order guarantee.
+
 Planspiel Studio (decisions 0027, 0029) - the read-only viewer, stages 1 and 1.1:
 
 Stage 1.1 - an exploration environment, still read-only and computing nothing:

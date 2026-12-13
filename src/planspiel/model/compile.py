@@ -38,7 +38,7 @@ import sys
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .. import core
-from . import COMPILER_VERSION, PRIORITIES, Model, ModelError, fields_of, visible_names
+from . import COMPILER_VERSION, PRIORITIES, Model, ModelError, fields_of, in_declared_order, visible_names
 from .expr import parse
 
 MAX_OPS_PER_MINUTE = 1000
@@ -51,6 +51,7 @@ def _pid(i: int) -> str:
 def build(model: Model, module_name: str) -> Dict[str, Any]:
     spec = model.spec()
     model_digest = core.digest(spec)
+    spec = in_declared_order(spec)              # evaluation follows the recorded declaration order
     nodes = spec["nodes"]
     E = {}                                                   # parsed expressions, by text
     for t in [spec["arrival"]] + [v for n in nodes.values() for k, v in n.items()
