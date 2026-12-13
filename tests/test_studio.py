@@ -1076,3 +1076,38 @@ def test_protocol_relative_links_are_external():
     from planspiel.studio.app import render_markdown
     html = render_markdown("[x](//example.org/a)", "https://docs/base")
     assert 'href="//example.org/a"' in html and 'rel="noopener"' in html and 'target="_blank"' in html
+
+
+# ---------------------------------------------------------------- replay is not rerun (decision 0030, register 117a580)
+
+def test_each_decision_is_shown_with_the_observations_it_was_made_on():
+    """Decision 1 on the start state's observations; decision n on those recorded after step n - 1 - each
+    replayed set equal to the recorded observation_hashes (the earlier viewer showed the step's output)."""
+    engine = scenarios.load("causal_reference")
+    start = engine.initial_state(seed=4, patients=3)
+    _, records = core.run(start, scenarios.policies(engine)["treat_high"], engine)
+    got = play("planspiel.scenarios.causal_reference", start, records)
+    assert got["played"] and len(got["observations"]) == len(records)
+    assert got["observations"][0] == {k: engine.observe(start, k) for k in start["pending"]}
+    for n in range(1, len(records)):
+        assert {k: core.digest(o) for k, o in got["observations"][n].items()} == records[n - 1]["observation_hashes"]
+        assert set(got["observations"][n]) >= set(records[n]["decided"])          # the deciders' own views
+    assert got["verified_by"][0] == "start" and got["verified_by"][1] == records[0]["decision"]
+
+
+def test_a_replay_whose_observations_diverge_is_refused():
+    engine = scenarios.load("causal_reference")
+    start = engine.initial_state(seed=4, patients=3)
+    _, records = core.run(start, scenarios.policies(engine)["treat_all"], engine)
+    records = [dict(r) for r in records]
+    records[1]["observation_hashes"] = {k: "sha256:" + "0" * 64 for k in records[1]["observation_hashes"]}
+    got = play("planspiel.scenarios.causal_reference", start, records)
+    assert not got["played"] and "observations' hashes" in got["reason"] and "nothing of the replay" in got["reason"]
+    records[1].pop("observation_hashes")
+    assert not play("planspiel.scenarios.causal_reference", start, records)["played"]     # none recorded: refused
+
+
+def test_the_page_labels_replayed_observations_verified_and_truth_derived(client):
+    page = client.get(f"/experiments/{_key(client)}/details/{_first_world_id()}").text
+    assert "derived by replay, not recorded" in page and "from the start state" in page
+    assert page.count('badge state-verified">verified') >= 2

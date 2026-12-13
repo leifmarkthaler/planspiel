@@ -218,14 +218,25 @@ def play(module, start: Dict, steps: List[Dict], allowed: Optional[List[str]] = 
         if not core.same_engine(record.get("engine"), here):
             return {"played": False, "reason": f"decision {record.get('decision')} was recorded by other "
                     "engine code than this installation - observations and hidden truth are not replayed"}
-    state, seen = start, []
+    # replay, not rerun (decision 0030, register 117a580): the recorded actions again, every step checked -
+    # its resulting state hash and its observations' hashes against the record; any divergence refuses
+    # the whole replay. Nothing is written; no branch, no intervention.
+    state, after = start, []
     for record in steps:
         state, observations, again = core.replay_step(state, record, engine)
         if again["resulting_state_hash"] != record["resulting_state_hash"]:
-            return {"played": False, "reason": f"playback diverged at decision {record.get('decision')}"}
-
-        seen.append(observations)
-    return {"played": True, "observations": seen, "truth": dataset.truth_of(engine, state)}
+            return {"played": False, "reason": f"replay diverged at decision {record.get('decision')} "
+                    "(its resulting state hash) - nothing of the replay is shown"}
+        recorded = record.get("observation_hashes")
+        if recorded is None or {k: core.digest(o) for k, o in observations.items()} != recorded:
+            return {"played": False, "reason": f"replay diverged at decision {record.get('decision')} "
+                    "(its observations' hashes) - nothing of the replay is shown"}
+        after.append(observations)
+    # what each decision was made on: decision 1 on the start state's observations (the start state is
+    # bound to runs.jsonl's start_hash), decision n on those after step n - 1 (checked against its record)
+    before = [{k: engine.observe(start, k) for k in start["pending"]}] + after[:-1]
+    return {"played": True, "observations": before, "verified_by": ["start"] + [r.get("decision") for r in steps[:-1]],
+            "truth": dataset.truth_of(engine, state)}
 
 
 def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] = None,

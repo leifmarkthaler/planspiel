@@ -52,9 +52,15 @@ the world is shown:
    Gleitzeit's seal holds them, its verification answer does not return them).
    A line of `runs.jsonl` without `start_hash` / `final_hash` (an older format) cannot bind the records:
    the page says "verified, not bound to runs.jsonl" instead of plain verified.
-3. **Kernel playback** reproduces every step's state hash - only when the records were made by the
-   same engine code as the installed Planspiel; otherwise observations and hidden truth are not
-   shown, with the reason.
+3. **Replay, not rerun.** To show what the deciders observed and the hidden truth - neither is recorded
+   (records hold only the observations' hashes) - Studio replays the recorded world locally: the recorded
+   actions again, no agent, nothing new executed or written, no branch or intervention. Every step's
+   resulting state hash and observations' hashes must equal the record's; any divergence refuses the whole
+   replay. Only with the same engine identity and the allowed scenario modules (below). A decision is shown
+   with the observations it was made on - decision 1 with the start state's, decision n with those recorded
+   after step n - 1 - marked verified; the hidden truth at the end is marked "derived by replay, not
+   recorded". New executions - experiments, previews, branches, changed models or parameters - are never
+   run by Studio itself; they go through Gleitzeit (decision 0030).
 
 **Playback runs scenario code.** The scenario a result folder names is imported only when it is one of
 Planspiel's packaged scenarios, or a module named when Studio was started
