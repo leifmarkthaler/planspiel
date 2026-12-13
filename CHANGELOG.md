@@ -1,6 +1,28 @@
 # Changelog
 
-## Unreleased - Planspiel Studio, stages 1 and 1.1 (decision 0027)
+## 0.5.3 - unreleased (computational identity; Planspiel Studio)
+
+The computational identity split (decision 0028) - before Studio's experiment builder; no new
+statistical method:
+
+- **Three fingerprints** in every record and result (`fingerprint_schema: 2`): `simulation_digest`
+  (everything that can influence a world, and every unlisted file), `analysis_digest` (the analysis
+  and its reporting - `analysis.py`, `stats.py`, `conditions.py`, `tested_conditions.json`,
+  `report.py`, `explain.py`, `validation*.py`), `application_digest` (Studio, every file, and the
+  package version). The legacy `source_digest` is still recorded, unchanged.
+- **Playback follows the simulation fingerprint**: a Studio update or a new report wording no longer
+  makes recorded worlds "another engine". Records from before 0.5.3 keep the legacy rule - nothing
+  is reinterpreted.
+- **A later report says whether it is the original analysis**: with other analysis code, the saved
+  numbers and decisions are shown with this Planspiel's wording - "a rendering, not a reproduction
+  of the original analysis"; for older results, "cannot be compared".
+- **`planspiel.analysis`**: the analysis of an experiment, moved unchanged out of `experiment.py`
+  (re-exported there - interfaces and result formats unchanged).
+- Tests: the partition, the dependency boundaries (nothing a world executes reaches analysis or
+  application code), the change matrix, legacy records, an installed wheel's fingerprints equal to
+  the source tree's. Docs: `docs/identity.md`.
+
+Planspiel Studio, stages 1 and 1.1 (decision 0027):
 
 Stage 1.1 - an exploration environment, still read-only and computing nothing:
 - **Experiment workspace**: Overview, Results, Worlds, Checks, Definition as tabs with their own
