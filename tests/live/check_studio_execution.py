@@ -47,7 +47,8 @@ def main(out_dir: str) -> int:
     c = TestClient(create_app([out_dir], token=token, workspace=tempfile.mkdtemp(prefix="studio-ws-")),
                    base_url="http://127.0.0.1")
     c.post("/login", data={"token": token}, headers={"origin": "http://127.0.0.1"})
-    c.headers.update({"origin": "http://127.0.0.1", "x-csrf-token": c.csrf})
+    csrf = re.search(r'"X-CSRF-Token": "([^"]+)"', c.get("/drafts").text).group(1)   # as a browser gets it
+    c.headers.update({"origin": "http://127.0.0.1", "x-csrf-token": csrf})
     problems = []
 
     def check(ok, what):
