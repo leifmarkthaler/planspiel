@@ -110,3 +110,33 @@ def test_the_ci_model_file_is_the_current_canonical_model():
     with open(path) as f:
         spec = json.load(f)
     assert Model.from_spec(spec).digest() == core.digest(spec) == core.digest(_spec())
+
+
+@pytest.mark.parametrize("change,message", [
+    (lambda s: s["params"].update({f"p{i}": "x" * 1000 for i in range(1100)}), "bytes of canonical JSON"),
+    (lambda s: s.update(horizon_min=11 * 365 * 1440), "horizon"),
+])
+def test_a_carried_model_is_bounded_before_it_is_built(change, message):
+    """Executable content from data (the auditor's boundary): size, horizon and periodic triggers are
+    bounded before anything is compiled."""
+    spec = _spec()
+    change(spec)
+    with pytest.raises(ModelError, match=message):
+        scenarios.load(spec)
+
+
+def test_too_many_parts_or_periodic_opportunities_are_refused():
+    from planspiel.model import every
+    M = Model("big", version="0.1", horizon_min=1440 * 365, subjects=1)
+    for i in range(scenarios.CARRIED_LIMITS["parts"] + 1):
+        M.state(f"s{i}", init="0")
+    with pytest.raises(ModelError, match="at most 500"):
+        scenarios.load(json.loads(json.dumps(M.spec())))
+    M = Model("ticking", version="0.1", horizon_min=1440 * 365, subjects=1)
+    M.state("x", init="0", update="x + 1", on=[every(1)])
+    with pytest.raises(ModelError, match="periodic opportunities"):
+        scenarios.load(json.loads(json.dumps(M.spec())))
+    M = Model("ticking_ok", version="0.1", horizon_min=1440 * 30, subjects=1)
+    M.state("x", init="0", update="x + 1", on=[every(60)])
+    M.event("end", at="1440 * 29", terminal=True)
+    assert scenarios.load(json.loads(json.dumps(M.spec()))).CARRIED

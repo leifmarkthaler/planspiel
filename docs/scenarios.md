@@ -371,6 +371,29 @@ write by hand:
   declared in a different order have different digests. A model recorded
   before (no `model_schema`) keeps its recorded digest and binds no order.
 
+## Carried models - a model as data (since 0.5.4)
+
+A declarative model can travel as its canonical spec instead of as an installed module: an
+experiment names a JSON file of it (`scenario: model:models/treatment.json`, written from
+`Model.spec()`), and every Gleitzeit task receives the spec itself as its scenario and compiles it in
+memory (`scenarios.load(spec)`). No file has to be installed on the workers. What a worker compiles
+and runs from that input is bounded:
+
+- **No code.** A spec is JSON; it is never imported or executed. Hooks (Python functions) are refused;
+  the only policies are declared ones (`Model.policy`), expressions over what their role observes.
+- **Every check again.** The model is rebuilt through its constructors (`Model.from_spec`): names,
+  triggers, information visibility, same-minute cycles, policies; the rebuilt digest must be the
+  spec's; only model schema 2 and this compiler's version, priorities, key scheme and temporal
+  semantics. A run's recorded model must equal its scenario (`check_run_model`).
+- **Bounded expressions** (above): at most 300 syntax nodes, every intermediate value at most 1e15,
+  numbers only, constant parts checked when the model is built.
+- **Bounded size** (`scenarios.CARRIED_LIMITS`), checked before anything is built: at most 1,000,000
+  bytes of canonical JSON, 500 nodes, outcomes, interventions and policies, a ten-year horizon, and
+  100,000 periodic opportunities per subject. A world has at most 999 subjects; a task is bounded by
+  its timeout.
+- **Identity.** The summary records the model (`scenario_model`) and `scenario_identity` names it by
+  its digest (`carried: true`); Studio replays it from the recorded spec - data, not a module.
+
 ## Checking and running - the same for both
 
 ```

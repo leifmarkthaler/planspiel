@@ -30,6 +30,13 @@ The declarative core (decision 0029):
   independent oracle written from the specification (no Planspiel code), 960 subjects agree, and a
   policy with the opposite rule is caught in every world.
 
+- **Carried declarative models**: an experiment may name a model file (`scenario: model:<path>`);
+  every Gleitzeit task receives the canonical spec as its scenario and compiles it in memory - no file
+  on the workers, no code: hooks refused, policies declared, every constructor check again, the digest
+  reproduced, expressions bounded, and the model's size bounded before it is built (1 MB, 500 parts,
+  ten-year horizon, 100,000 periodic opportunities per subject). The summary records the model;
+  Studio replays it from there. CI's live job runs one (`experiments/ci-carried.yaml`).
+
 Planspiel Studio (decisions 0027, 0029) - the read-only viewer, stages 1 and 1.1:
 
 Stage 1.1 - an exploration environment, still read-only and computing nothing:

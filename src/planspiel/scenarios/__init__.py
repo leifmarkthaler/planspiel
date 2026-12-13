@@ -70,6 +70,40 @@ REQUIRED = ("initial_state", "validate", "apply", "handle", "observe", "observat
 
 
 CARRIED_PREFIX = "planspiel_model_"         # the module name of a carried model: + its digest's first 16 hex
+# what a carried model may be - it is compiled and run on a worker from a task's input, so its size is
+# bounded before anything is built (expressions have their own bounds - model.expr; a world at most 999
+# subjects - the compiler; a task its timeout - Gleitzeit)
+CARRIED_LIMITS = {
+    "spec_bytes": 1_000_000,         # the canonical JSON
+    "parts": 500,                    # nodes + outcomes + interventions + policies
+    "horizon_min": 10 * 365 * 1440,  # ten years of minutes
+    "periodic_per_subject": 100_000, # opportunities of every() triggers over the horizon, per subject
+}
+
+
+def carried_problems(spec: Dict) -> List[str]:
+    """Why a spec exceeds what a carried model may be (CARRIED_LIMITS) - checked before it is built."""
+    from .. import core
+    out = []
+    size = len(core.canonical(spec))
+    if size > CARRIED_LIMITS["spec_bytes"]:
+        out.append(f"{size} bytes of canonical JSON - at most {CARRIED_LIMITS['spec_bytes']}")
+    parts = sum(len(spec.get(k) or {}) for k in ("nodes", "outcomes", "interventions", "policies"))
+    if parts > CARRIED_LIMITS["parts"]:
+        out.append(f"{parts} nodes, outcomes, interventions and policies - at most {CARRIED_LIMITS['parts']}")
+    horizon = spec.get("horizon_min")
+    if not isinstance(horizon, int) or horizon > CARRIED_LIMITS["horizon_min"]:
+        out.append(f"horizon {horizon!r} minutes - at most {CARRIED_LIMITS['horizon_min']}")
+        return out
+    periodic = 0
+    for n in (spec.get("nodes") or {}).values():
+        for t in n.get("on") or []:
+            if isinstance(t, dict) and isinstance(t.get("every"), int) and t["every"] > 0:
+                end = horizon if t.get("until") is None else min(horizon, t["until"])
+                periodic += max(0, (end - int(t.get("origin") or 0)) // t["every"] + 1)
+    if periodic > CARRIED_LIMITS["periodic_per_subject"]:
+        out.append(f"{periodic} periodic opportunities per subject - at most {CARRIED_LIMITS['periodic_per_subject']}")
+    return out
 
 
 def carried(spec: Dict) -> ModuleType:
@@ -87,6 +121,9 @@ def carried(spec: Dict) -> ModuleType:
     if spec.get("hooks"):
         raise ModelError(f"carried model {spec.get('name')}: hooks {sorted(spec['hooks'])} are code - a carried "
                          "model has none")
+    too_big = carried_problems(spec)
+    if too_big:
+        raise ModelError(f"carried model {spec.get('name')}: " + "; ".join(too_big))
     digest = core.digest(spec)
     name = CARRIED_PREFIX + digest.split(":", 1)[1][:16]
     module = sys.modules.get(name)
