@@ -4,6 +4,8 @@
 
 **Reproducible World Simulation and Counterfactual Experiments**
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25163549.svg)](https://doi.org/10.5281/zenodo.25163549)
+
 A Python framework for defining, simulating and evaluating dynamic worlds, interventions and decision-making strategies.
 
 The central principle is that simulation should make experimental assumptions explicit, interventions controllable, uncertainty measurable and results reproducible.
