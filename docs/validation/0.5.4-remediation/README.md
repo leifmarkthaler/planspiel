@@ -13,10 +13,22 @@ frozen comparison point is `5df5f00`. This folder holds the evidence per finding
 | F10 | `7f2400c` | outcome missingness, execution missingness, population mismatch; the last two put a comparison outside tested conditions | [f10-oracle.md](f10-oracle.md): 30 paired seeds, hand-derived estimates, an independent recomputation |
 | F5 | `4159cff` | `fixed_policy_parameters`: an explicit acknowledgement, recorded, not a bypass | `tests/test_policy_parameters.py`: the threshold case (0.3 vs 0.5) |
 | F8 | `c274a38` | the numeric invariant for every number read or produced | `tests/test_numeric_invariant.py`: the reproduction first, then the invariant |
-| Fixtures | (next) | Studio fixtures regenerated with the corrected engine and Gleitzeit 0.5.8 | [fixtures.md](fixtures.md) |
+| Fixtures | `4e21108` | Studio fixtures regenerated with the corrected engine and Gleitzeit 0.5.8 | [fixtures.md](fixtures.md) |
 
-**Negative controls (X3):** [negative-controls.md](negative-controls.md) has every regression test on
-`5df5f00` and on the candidate.
+## Group B: execution integrity
+
+| Finding | Commit | What | Evidence |
+|---|---|---|---|
+| GA-1, 2, 4, 5 | `dcf62d9` | the Group A review's items: the acknowledgement in a real `checks.json`, eligibility that never increases what may be reported, the changelog's assessment guidance, the order of ends | GA-1: [group-b-live.md](group-b-live.md) section 3; GA-2: its test fails on `4e21108`; GA-5: [horizon-oracle.md](horizon-oracle.md) |
+| F1 | `54685f7` | a preview: exactly one Gleitzeit run per world, at most 30 moments, truncated worlds, no inference | `tests/test_preview_contract.py` |
+| F2 | `f0ecd75` | the approval plan is an upper bound (`execution_bound`) | `tests/test_execution_bound.py`, `tests/test_plan_bound.py` |
+| R4 | `c8ed5df` | an approval binds the plan the page showed | `tests/test_studio_execution.py`, `tests/test_start_lifecycle.py` |
+| F3 | `95d428e` | the frozen identity enforced before approval, at Start, and in the runner | the same |
+| F7, F6 | `c93bbd9`, `0150974` | an execution per Start, supervised outside Studio; at the time limit every submitted run confirmed ended or reported | `tests/test_supervisor.py`, `tests/test_start_lifecycle.py`; live: [group-b-live.md](group-b-live.md) |
+
+**Negative controls (X3), Group A and B, with each test's own failure message (GA-3):**
+[negative-controls.md](negative-controls.md). F6's defect is demonstrated on `5df5f00` with its own
+launcher in [f6_f7_demo_5df5f00.py](f6_f7_demo_5df5f00.py) ([output](f6_f7_demo_5df5f00-output.txt)).
 
 ## Rerunning the negative controls
 

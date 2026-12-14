@@ -1,0 +1,2 @@
+1. Studio exited; 4 s later (limit 2 s) the runner wrote its marker 0.14 s ago -> STILL RUNNING past its limit
+2. the limit's outcome: "stopped after 2 s (the preview's time limit)" - while the runner had submitted 'wf-1' to Gleitzeit: not cancelled, not confirmed, not mentioned
