@@ -248,6 +248,28 @@ def records_of(results):
     return out
 
 
+class SubmissionOutcomeUnknown(RuntimeError):
+    """A submission whose outcome is not known (R2): Gleitzeit may have created the run - with Gleitzeit
+    0.5.8, whose client sends a request again after a timeout, a connection error or a server error, even
+    more than once - or not. Planspiel never sends it again: check Gleitzeit before resubmitting.
+    Gleitzeit 0.5.9 says so itself (its OutcomeUnknownError); with 0.5.8 every failed submission is one."""
+
+    def __init__(self, what: str, cause: BaseException):
+        gz_says = type(cause).__name__ == "OutcomeUnknownError"
+        super().__init__(f"outcome unknown - {what} {'(Gleitzeit: ' if gz_says else '('}{type(cause).__name__}: "
+                         f"{cause}) - Gleitzeit may have created the run, possibly more than once; it is not sent "
+                         "again: check Gleitzeit before resubmitting")
+        self.cause = cause
+
+
+async def _send(what: str, call):
+    """A request that creates a run: its failure is an unknown outcome, never a 'not created' (R2)."""
+    try:
+        return await call
+    except Exception as exc:                        # noqa: BLE001 - whatever it was, the outcome is not known
+        raise SubmissionOutcomeUnknown(what, exc) from exc
+
+
 async def _collect(c, wid: str, timeout: int) -> gz.Run:
     try:
         status = (await c.wait_for_workflow(wid, timeout=timeout)).status
@@ -268,7 +290,7 @@ async def replay(of: str, definition: Dict, timeout: int = 3600, submitted=None,
     (Gleitzeit has no Workflow.replay returning a Run yet - on its list.)
     `submitted(workflow_id)`: told the new run's id as soon as Gleitzeit gives it."""
     async with GleitzeitClient(API) as c:
-        plan = await c.replay_workflow(of, workflow=definition)
+        plan = await _send(f"the replay of {of}", c.replay_workflow(of, workflow=definition))
         if submitted:
             submitted(plan["workflow_id"])
         run = await _collect(c, plan["workflow_id"], timeout)
@@ -284,7 +306,8 @@ async def submit_and_collect(definition: Dict, timeout: int = 3600, submitted=No
     run_async does, with `submitted(workflow_id)` told the run's id as soon as Gleitzeit gives it (so a
     run can be cancelled before it ends - F6)."""
     async with GleitzeitClient(API) as c:
-        wid = (await c.submit_workflow(definition)).workflow_id
+        wid = (await _send(f"the submission of {definition.get('name', 'a workflow')}",
+                           c.submit_workflow(definition))).workflow_id
         if submitted:
             submitted(wid)
         run = await _collect(c, wid, timeout)

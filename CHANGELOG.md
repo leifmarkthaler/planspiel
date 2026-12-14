@@ -73,6 +73,13 @@
   throughout. A revision left unpublished by an interruption is set aside by the next save. Drafts saved
   before 0.5.4 stay readable and are migrated on their next save. Before freezing, the saved model must
   correspond to the saved source.
+- **R2: a submission whose outcome is not known is said to be so - and Gleitzeit 0.5.8's duplicate
+  submissions are a known limitation.** Gleitzeit 0.5.8's client sends a request again after a timeout, a
+  connection error or a server error, so a submission may create a run more than once. Exactly-once
+  submission is not guaranteed with that version, and Planspiel adds no retry of its own. A failed
+  submission is now recorded as of unknown outcome. Its world reports "outcome unknown - check Gleitzeit
+  before resubmitting", and the submission is never sent again. Gleitzeit 0.5.9's `OutcomeUnknownError` is
+  recognised by name; 0.5.4 does not depend on 0.5.9. Before, such a world showed only the bare error.
 
 - **F9: the horizon contract 2 - results can change.** Until 0.5.3 the kernel checked the horizon *after* an
   event:

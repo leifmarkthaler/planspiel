@@ -266,6 +266,16 @@ statistical comparison.
 
 ## Known limitations
 
+- **Gleitzeit 0.5.8 may run a submission twice.** Its client sends a request again after a timeout, a
+  connection error or a server error, so a submission can create a run more than once. Exactly-once
+  submission is not guaranteed with that version.
+  - Planspiel adds no retry of its own.
+  - A failed submission is recorded as of **unknown outcome** and reported as "outcome unknown - check
+    Gleitzeit before resubmitting". It is never presented as "not created" and never sent again.
+  - Gleitzeit 0.5.9 says so itself (`OutcomeUnknownError`, recognised by name). Planspiel 0.5.4 does not
+    depend on it.
+  - An approval plan's counts are therefore intended execution, not a guaranteed maximum.
+
 - **Records from before 0.5.3** are compared by the legacy fingerprint, which covers every package file:
   after any change - Studio included - their observations and hidden truth are not replayed (their
   steps are shown). Records from 0.5.3 on compare by the simulation fingerprint

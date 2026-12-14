@@ -551,6 +551,9 @@ class Runner:
             try:
                 run = await branch.submit_and_collect(fn.to_dict(*args, **kwargs), timeout=3600, submitted=submitted,
                                                       collected=collected)
+            except branch.SubmissionOutcomeUnknown as exc:
+                self._note({"event": "outcome_unknown", "seq": seq, "error": str(exc)[:500]})
+                raise                                  # never sent again - the world is incomplete, said why
             except Exception as exc:
                 self._note({"event": "failed", "seq": seq, "error": f"{type(exc).__name__}: {exc}"[:500]})
                 raise
@@ -561,6 +564,9 @@ class Runner:
         seq, submitted, collected = self._recorded("replay")
         try:
             return await branch.replay(of, definition, submitted=submitted, collected=collected)
+        except branch.SubmissionOutcomeUnknown as exc:
+            self._note({"event": "outcome_unknown", "seq": seq, "error": str(exc)[:500]})
+            raise
         except Exception as exc:
             self._note({"event": "failed", "seq": seq, "error": f"{type(exc).__name__}: {exc}"[:500]})
             raise
