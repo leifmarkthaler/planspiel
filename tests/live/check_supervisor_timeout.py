@@ -21,14 +21,15 @@ from planspiel.studio import lifecycle, remote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL = os.path.join(HERE, "..", "..", "experiments", "models", "declared-treatment.json")
+# enough work that the limit falls while runs are still in Gleitzeit: 20 worlds of up to 30 moments
 EXPERIMENT = """name: live-timeout
 scenario: model:{model}
-seeds: [0, 1]
+seeds: {{start: 0, stop: 10}}
 worlds:
   patients: [8]
 agents: [d_treat_none, d_treat_all]
 max_moments: 30
-preview: true
+concurrency: 8
 """
 
 
@@ -38,7 +39,7 @@ async def final_status(wid):
         return (await c.get_workflow_status(wid)).status
 
 
-def main(out_dir: str, limit_s: float = 4.0) -> int:
+def main(out_dir: str, limit_s: float = 12.0) -> int:
     problems = []
 
     def check(ok, what):
