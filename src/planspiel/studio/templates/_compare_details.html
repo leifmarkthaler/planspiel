@@ -14,8 +14,8 @@
 {% for r in rows %}
 <tr class="{% if r.same_action and r.same_state %}same{% else %}differs{% endif %}">
 <td>{{ r.decision }}</td><td>{{ r.a.clock if r.a else "-" }} / {{ r.b.clock if r.b else "-" }}</td>
-<td>{% if r.a %}<pre>{{ r.a.applied_actions|tojson }}</pre>{% else %}<span class="muted">-</span>{% endif %}</td>
-<td>{% if r.b %}<pre>{{ r.b.applied_actions|tojson }}</pre>{% else %}<span class="muted">-</span>{% endif %}</td>
+<td>{% if r.a %}<pre data-json>{{ r.a.applied_actions|tojson }}</pre>{% else %}<span class="muted">-</span>{% endif %}</td>
+<td>{% if r.b %}<pre data-json>{{ r.b.applied_actions|tojson }}</pre>{% else %}<span class="muted">-</span>{% endif %}</td>
 <td>{{ "yes" if r.same_action else "no" }}</td><td>{{ "yes" if r.same_state else "no" }}</td></tr>
 {% endfor %}
 </table></div>
@@ -25,7 +25,7 @@
 <p class="muted small">Per subject, from kernel playback of each world. Same seed - the subjects' drawn values are the same unless the policy changed them.</p>
 <div class="scroll"><table class="table compact">
 <tr><th>Subject</th><th>A</th><th>B</th><th></th></tr>
-{% for t in truth %}<tr class="{{ 'same' if t.same else 'differs' }}"><td>{{ t.subject }}</td><td><pre>{{ t.a|tojson }}</pre></td><td><pre>{{ t.b|tojson }}</pre></td><td>{{ "same" if t.same else "differs" }}</td></tr>{% endfor %}
+{% for t in truth %}<tr class="{{ 'same' if t.same else 'differs' }}"><td>{{ t.subject }}</td><td><pre data-json>{{ t.a|tojson }}</pre></td><td><pre data-json>{{ t.b|tojson }}</pre></td><td>{{ "same" if t.same else "differs" }}</td></tr>{% endfor %}
 </table></div>
 {% elif rows %}<p class="muted">Hidden truth not compared: {{ (A.played or {}).reason or (B.played or {}).reason or "playback unavailable" }}.</p>
 {% endif %}

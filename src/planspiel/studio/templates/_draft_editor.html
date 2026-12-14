@@ -12,7 +12,7 @@
   <div class="editor-body {{ view }}">
     {% if view == "experiment" %}
     <div class="pane source-pane">
-      <textarea name="experiment" spellcheck="false" aria-label="experiment">{{ d.experiment if d.experiment is not none else experiment_template }}</textarea>
+      <textarea name="experiment" data-editor="yaml" spellcheck="false" aria-label="experiment">{{ d.experiment if d.experiment is not none else experiment_template }}</textarea>
       <p class="muted small">The experiment for this model (YAML: seeds, agents, worlds, parameters, analysis ...) - Studio sets
       its scenario. Saved with the draft; frozen with the model when you take a snapshot.</p>
     </div>
@@ -20,7 +20,7 @@
     {% else %}<input type="hidden" name="experiment" value="{{ d.experiment if d.experiment is not none else experiment_template }}">{% endif %}
     {% if view in ("source", "split") %}
     <div class="pane source-pane">
-      <textarea name="source" spellcheck="false" aria-label="source">{{ d.source }}</textarea>
+      <textarea name="source" data-editor="python" spellcheck="false" aria-label="source">{{ d.source }}</textarea>
     </div>
     {% elif view != "experiment" %}<input type="hidden" name="source" value="{{ d.source }}">{% endif %}
     {% if view in ("visual", "split") %}

@@ -87,6 +87,15 @@ lifetime). To end every session at once, **change the token** (a new token file,
 Every tab and page has its own address (`?tab=`, filters, page) - links, reload and browser history
 work.
 
+JSON - actions, events, observations, resources, the hidden truth, identities, check failures - shows
+as a tree: an object or a list on one line with + / - to open it, closed a short preview, the path of
+a part on hover and a button to copy it (long lists 200 entries at a time). *Text* switches every JSON
+view on the page to the formatted text in colours; the choice is kept. The experiment as run shows as
+YAML in colours, and the draft's source (Python) and experiment (YAML) are code editors with line
+numbers. These are CodeMirror 5.65.2 and the JSON tree of Gleitzeit's UI, both shipped with the
+package (CodeMirror's MIT licence beside it) - nothing is loaded from elsewhere. Without JavaScript the
+same content shows as plain text.
+
 ## What a world page guarantees
 
 A world is shown only when all of the following hold - otherwise its state says why, and nothing of

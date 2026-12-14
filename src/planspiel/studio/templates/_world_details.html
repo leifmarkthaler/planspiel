@@ -53,15 +53,15 @@
 <section class="step" id="step-{{ r.decision }}" data-step="{{ r.decision }}"{% if not loop.first %} hidden{% endif %}>
   <h3>Decision {{ r.decision }} <span class="muted small">at {{ r.clock }} · decided by {{ r.decided|join(", ") or "-" }}</span></h3>
   <div class="inspect-grid">
-    <div><h4>Proposed</h4><pre>{{ r.proposed_actions|tojson(indent=1) }}</pre></div>
-    <div><h4>Applied</h4><pre>{{ r.applied_actions|tojson(indent=1) }}</pre></div>
-    <div><h4>Invalid</h4>{% if r.invalid_actions or r.invalid_inputs %}<pre class="bad">{{ {"actions": r.invalid_actions, "inputs": r.invalid_inputs}|tojson(indent=1) }}</pre>{% else %}<p class="muted">none</p>{% endif %}</div>
-    {% if played and played.played %}<div class="observed"><h4>Observed <span class="tag">what the deciders saw</span> <span class="badge state-verified">verified</span></h4><pre>{{ played.observations[loop.index0]|tojson(indent=1) }}</pre><p class="muted small">{% if loop.first %}from the start state (bound to runs.jsonl's start hash){% else %}replayed - equal to the hashes recorded with decision {{ played.verified_by[loop.index0] }}{% endif %}</p></div>{% endif %}
-    <div><h4>Events processed</h4>{% if r.processed_events %}<pre>{{ r.processed_events|tojson(indent=1) }}</pre>{% else %}<p class="muted">none</p>{% endif %}</div>
-    <div><h4>Resources</h4>{% if r.allocations or r.resource_ops %}<pre>{{ {"allocations": r.allocations, "operations": r.resource_ops}|tojson(indent=1) }}</pre>{% else %}<p class="muted">none</p>{% endif %}</div>
-    {% if r.inputs %}<div><h4>Inputs</h4><pre>{{ r.inputs|tojson(indent=1) }}</pre></div>{% endif %}
+    <div><h4>Proposed</h4><pre data-json>{{ r.proposed_actions|tojson(indent=1) }}</pre></div>
+    <div><h4>Applied</h4><pre data-json>{{ r.applied_actions|tojson(indent=1) }}</pre></div>
+    <div><h4>Invalid</h4>{% if r.invalid_actions or r.invalid_inputs %}<pre data-json class="bad">{{ {"actions": r.invalid_actions, "inputs": r.invalid_inputs}|tojson(indent=1) }}</pre>{% else %}<p class="muted">none</p>{% endif %}</div>
+    {% if played and played.played %}<div class="observed"><h4>Observed <span class="tag">what the deciders saw</span> <span class="badge state-verified">verified</span></h4><pre data-json>{{ played.observations[loop.index0]|tojson(indent=1) }}</pre><p class="muted small">{% if loop.first %}from the start state (bound to runs.jsonl's start hash){% else %}replayed - equal to the hashes recorded with decision {{ played.verified_by[loop.index0] }}{% endif %}</p></div>{% endif %}
+    <div><h4>Events processed</h4>{% if r.processed_events %}<pre data-json>{{ r.processed_events|tojson(indent=1) }}</pre>{% else %}<p class="muted">none</p>{% endif %}</div>
+    <div><h4>Resources</h4>{% if r.allocations or r.resource_ops %}<pre data-json>{{ {"allocations": r.allocations, "operations": r.resource_ops}|tojson(indent=1) }}</pre>{% else %}<p class="muted">none</p>{% endif %}</div>
+    {% if r.inputs %}<div><h4>Inputs</h4><pre data-json>{{ r.inputs|tojson(indent=1) }}</pre></div>{% endif %}
   </div>
-  <details><summary>Hashes and engine</summary><pre class="wrap">{{ {"previous_state_hash": r.previous_state_hash, "resulting_state_hash": r.resulting_state_hash, "action_hash": r.action_hash, "observation_hashes": r.observation_hashes, "engine": r.engine, "scenario_version": r.scenario_version}|tojson(indent=1) }}</pre></details>
+  <details><summary>Hashes and engine</summary><pre data-json class="wrap">{{ {"previous_state_hash": r.previous_state_hash, "resulting_state_hash": r.resulting_state_hash, "action_hash": r.action_hash, "observation_hashes": r.observation_hashes, "engine": r.engine, "scenario_version": r.scenario_version}|tojson(indent=1) }}</pre></details>
 </section>
 {% endfor %}
 </div>
@@ -76,7 +76,7 @@ studioStep({{ w.records[0].decision if w.records else 0 }});
 {% if played and played.played %}
 <h2>Hidden truth at the end <span class="tag">never shown to an agent</span> <span class="tag">derived by replay, not recorded</span></h2>
 <details class="truth-box"{% if (played.truth|tojson)|length < 2000 %} open{% endif %}><summary>{{ played.truth|length }} subjects</summary>
-<pre class="code truth">{{ played.truth|tojson(indent=1) }}</pre></details>
+<pre data-json class="code truth">{{ played.truth|tojson(indent=1) }}</pre></details>
 {% endif %}
 {% endif %}
 </div>

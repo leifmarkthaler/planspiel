@@ -78,6 +78,10 @@ Planspiel Studio - authoring and access (decisions 0029, 0030):
   approval up atomically and runs the experiment runner as a separate process against the configured
   Gleitzeit. Every world's first run carries the snapshot's hash as an input (`admit`'s `snapshot`);
   `experiment.yaml` and `checks.json` name it (`--snapshot`). A Runs page follows them.
+- **Code and JSON**: JSON shows as a tree with + / - (the JSON tree of Gleitzeit's UI) or as formatted
+  text in colours, one switch for the page, kept; the experiment as run in colours; the draft's source
+  and experiment are code editors (CodeMirror 5.65.2 with its Python, YAML and JSON modes, shipped with
+  the package with its MIT licence - nothing from a CDN); without JavaScript, plain text as before.
 - Studio runs nothing new itself: previews and experiments go through Gleitzeit; a recorded world is
   replayed locally only to inspect it, every step and its observations checked against their hashes,
   the hidden truth marked as derived by replay.

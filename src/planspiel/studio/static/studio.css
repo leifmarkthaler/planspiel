@@ -171,3 +171,55 @@ tr.differs td:last-child { color: #9a3412; font-weight: 500; }
 .plans { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
 .card.plan { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 0.9rem 1.1rem; }
 .card.plan h2 { margin-top: 0; }
+
+/* JSON as a tree or as text, code in colours (studio.js; jsontree.js and CodeMirror) -
+   the colours as in Gleitzeit's UI: keys blue, text green, numbers violet, true/false/null amber */
+.sj { margin: 0.2rem 0; }
+.sj-bar { display: flex; gap: 0.15rem; justify-content: flex-end; margin-bottom: 0.15rem; }
+.sj-bar button { border: 1px solid var(--border); background: var(--bg); color: var(--text2); font-size: 0.7rem;
+                 padding: 0 0.45rem; border-radius: 4px; cursor: pointer; line-height: 1.4rem; }
+.sj-bar button.on { color: var(--primary); border-color: var(--primary); }
+.sj-tree { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.4rem; max-height: 28rem; overflow: auto; }
+.sj-code .sj-tree, .sj-code .CodeMirror { max-height: none; }
+.sj-bad .sj-tree { border-left: 3px solid var(--error); }
+.sj-truth .sj-tree, .sj-truth .CodeMirror { border-left: 3px solid var(--warning); }
+.observed .sj-tree, .observed .CodeMirror { border-left: 3px solid var(--primary); }
+.inspect-grid .sj-tree { max-height: 18rem; }
+.table .sj-tree { padding: 0.15rem 0.25rem; }
+.sj-text .CodeMirror, .sc .CodeMirror { height: auto; border: 1px solid var(--border); border-radius: 6px; font-size: 0.8rem; }
+.sj-text .CodeMirror-scroll { max-height: 28rem; }
+.inspect-grid .sj-text .CodeMirror-scroll { max-height: 18rem; }
+.sc { margin: 0.4rem 0 0.8rem; }
+.source-pane .CodeMirror { height: auto; min-height: 32rem; border: 1px solid var(--border); border-radius: 6px; font-size: 0.82rem; line-height: 1.45; }
+.source-pane .CodeMirror-scroll { min-height: 32rem; }
+.CodeMirror-gutters { background: var(--bg2); border-right: 1px solid var(--border); }
+.cm-s-default .cm-string.cm-property { color: #1e40af; }
+.cm-s-default .cm-string { color: #047857; }
+.cm-s-default .cm-number { color: #7c3aed; }
+.cm-s-default .cm-atom { color: #b45309; }
+
+.jt { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8rem; line-height: 1.55; overflow-wrap: anywhere; }
+.jt-children { padding-left: 1.35rem; border-left: 1px dotted var(--border); margin-left: 0.55rem; }
+.jt-row { display: flex; align-items: baseline; padding: 0.05rem 0.25rem; border-radius: 0.25rem; }
+.jt-row:hover { background: var(--bg2); }
+.jt-openable { cursor: pointer; }
+.jt-toggle { flex: none; width: 1.05rem; height: 1.05rem; margin-right: 0.35rem; padding: 0; line-height: 0.9rem; font-size: 0.8rem;
+             border: 1px solid #cbd5e1; border-radius: 0.2rem; background: var(--bg); color: var(--text2); cursor: pointer; align-self: center; }
+.jt-open > .jt-row > .jt-toggle, .jt-toggle:hover { color: var(--primary); border-color: var(--primary); }
+.jt-toggle.jt-leaf { visibility: hidden; }
+.jt-key { color: #1e40af; }
+.jt-index { color: var(--text3); }
+.jt-colon { color: var(--text2); white-space: pre; }
+.jt-string { color: #047857; white-space: pre-wrap; }
+.jt-row > .jt-key, .jt-row > .jt-index, .jt-row > .jt-colon, .jt-row > .jt-toggle, .jt-row > .jt-label { flex: none; }
+.jt-row > .jt-string, .jt-row > span:has(> .jt-string), .jt-row > .jt-preview { flex: 0 1 auto; min-width: 0; }
+.jt-number { color: #7c3aed; }
+.jt-boolean, .jt-null { color: #b45309; }
+.jt-label { color: var(--text2); }
+.jt-preview { color: var(--text2); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.jt-count { color: var(--text3); font-size: 0.72rem; margin-left: 0.6rem; white-space: nowrap; }
+.jt-copy { margin-left: 0.5rem; padding: 0 0.2rem; border: 0; background: none; color: var(--text3); cursor: pointer; visibility: hidden; flex: none; align-self: center; }
+.jt-row:hover > .jt-copy { visibility: visible; }
+.jt-copy:hover, .jt-copied { color: var(--primary); visibility: visible; }
+.jt-more { border: 0; background: none; color: var(--primary); cursor: pointer; padding: 0; font: inherit; font-size: 0.75rem; }
+.jt-more-row { display: block; margin: 0.2rem 0 0.2rem 1.6rem; }

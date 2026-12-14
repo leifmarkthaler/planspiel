@@ -237,7 +237,7 @@ def test_a_draft_is_created_edited_validated_and_saved_in_the_browser(page):
     page.goto(page.base + "/drafts")
     page.get_by_role("button", name="Create").click()
     page.wait_for_url("**/drafts/*")
-    page.wait_for_selector("textarea[name=source]")
+    page.wait_for_selector("textarea[name=source]", state="attached")       # behind the code editor
     page.fill("input[name='e:param:p_risk']", "0.6")
     page.get_by_role("button", name="Apply to source").click()
     page.wait_for_function("document.querySelector('textarea[name=source]').value.includes(\"'p_risk': 0.6\")")
@@ -249,3 +249,63 @@ def test_a_draft_is_created_edited_validated_and_saved_in_the_browser(page):
     page.wait_for_selector("text=Saved - revision 3")
     page.goto(page.base + "/drafts")
     assert "New model" in page.text_content("table")
+
+
+def test_json_shows_as_a_tree_or_as_text_and_the_choice_is_kept(page):
+    """The JSON of a step (actions, events, observations ...) is a tree with + / - (jsontree.js); the
+    bar switches to the text in colours (CodeMirror), and the page remembers that choice."""
+    _open_world(page)
+    page.wait_for_selector("svg.timeline")
+    page.locator(".step-btn[data-step='3']").click()
+    step = page.locator(".inspector section.step:not([hidden])")
+    trees = step.locator(".sj-tree.jt:not([hidden])")
+    assert trees.count() >= 3
+    assert page.locator(".truth-box .sj-tree.jt").count() == 1                         # the hidden truth too
+    toggle = step.locator(".jt-openable:visible > .jt-toggle").first
+    before = toggle.get_attribute("aria-expanded")
+    toggle.click()
+    assert toggle.get_attribute("aria-expanded") != before                     # opens or closes
+    step.locator(".sj-bar button[data-view=text]").first.click()
+    page.wait_for_selector(".inspector section.step:not([hidden]) .sj-text:not([hidden]) .CodeMirror")
+    assert step.locator(".sj-tree:not([hidden])").count() == 0
+    key = step.locator(".sj-text .cm-string.cm-property").first                # keys and values in
+    assert key.evaluate("e => getComputedStyle(e).color") == "rgb(30, 64, 175)"  # Gleitzeit's colours
+    value = step.locator(".sj-text .cm-string:not(.cm-property)").first
+    assert value.evaluate("e => getComputedStyle(e).color") == "rgb(4, 120, 87)"
+    _open_world(page)                                                          # the choice is kept
+    page.wait_for_selector("svg.timeline")
+    page.wait_for_selector(".inspector section.step:not([hidden]) .sj-text .CodeMirror")
+    assert page.locator(".inspector section.step:not([hidden]) .sj-tree:not([hidden])").count() == 0
+
+
+def test_the_experiment_as_run_shows_in_colours(page):
+    _open_experiment(page)
+    page.get_by_role("tab", name="Definition").click()
+    page.wait_for_selector(".sc .CodeMirror")
+    assert page.locator(".sc .cm-atom, .sc .cm-meta, .sc .cm-number").count() > 0
+    assert page.locator("pre[data-code]").count() == 0
+
+
+def test_the_draft_source_and_experiment_are_code_editors(page):
+    """The textareas become CodeMirror editors (Python, YAML); what is typed there is what the form
+    sends - saved, and there after a reload."""
+    page.goto(page.base + "/drafts")
+    page.get_by_role("button", name="Create").click()
+    page.wait_for_url("**/drafts/*")
+    page.goto(page.url.split("?")[0] + "?view=source")
+    page.wait_for_selector(".source-pane .CodeMirror")
+    assert not page.locator("textarea[name=source]").is_visible()
+    assert page.locator(".source-pane .cm-keyword, .source-pane .cm-variable").count() > 0
+    page.evaluate("document.querySelector('.source-pane .CodeMirror').CodeMirror.execCommand('goDocEnd')")
+    page.locator(".source-pane .CodeMirror textarea").focus()
+    page.keyboard.type("\n# typed in the browser")
+    assert "# typed in the browser" in page.input_value("textarea[name=source]")
+    page.get_by_role("button", name="Save").click()
+    page.wait_for_selector("text=Saved - revision 2")
+    page.reload()
+    page.wait_for_selector(".source-pane .CodeMirror")
+    assert "# typed in the browser" in page.input_value("textarea[name=source]")
+    page.goto(page.url.split("?")[0] + "?view=experiment")
+    page.wait_for_selector(".source-pane .CodeMirror")
+    page.get_by_role("button", name="Check experiment").click()
+    page.wait_for_selector("#state .state-box")

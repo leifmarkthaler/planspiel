@@ -6,7 +6,7 @@
 <tr><th>Check</th><th>Status</th><th>n</th><th>Passed</th><th>Failures</th></tr>
 {% for c in s.checks or [] %}
 <tr><td>{{ c.check }}</td><td>{% if c.status %}<span class="badge {{ c.status|replace(' ', '-') }}">{{ c.status }}</span>{% else %}<span class="muted">not recorded</span>{% endif %}</td><td>{{ c.n }}</td><td>{{ c.passed }}</td>
-<td>{% if c.failures %}<details><summary>{{ c.failures|length }}</summary><pre class="wrap">{{ c.failures|tojson(indent=1) }}</pre></details>{% else %}-{% endif %}</td></tr>
+<td>{% if c.failures %}<details><summary>{{ c.failures|length }}</summary><pre data-json class="wrap">{{ c.failures|tojson(indent=1) }}</pre></details>{% else %}-{% endif %}</td></tr>
 {% endfor %}
 </table></div>
 {% set v = s.verification or {} %}

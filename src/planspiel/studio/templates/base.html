@@ -5,8 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Planspiel Studio{% endblock %}</title>
 <link rel="icon" href="{{ url_for('static', path='planspiel.svg') }}">
+<!-- CodeMirror's styles first: studio.css sets the colours over them -->
+<link rel="stylesheet" href="{{ url_for('static', path='vendor/codemirror-5.65.2.min.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', path='studio.css') }}">
 <script src="{{ url_for('static', path=htmx) }}"></script>
+<script src="{{ url_for('static', path='vendor/codemirror-5.65.2.min.js') }}"></script>
+<script src="{{ url_for('static', path='vendor/codemirror-5.65.2-javascript.min.js') }}"></script>
+<script src="{{ url_for('static', path='vendor/codemirror-5.65.2-python.min.js') }}"></script>
+<script src="{{ url_for('static', path='vendor/codemirror-5.65.2-yaml.min.js') }}"></script>
+<script src="{{ url_for('static', path='jsontree.js') }}"></script>
+<script src="{{ url_for('static', path='studio.js') }}"></script>
 </head>
 <body hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
 <nav class="navbar"><div class="nav-container">

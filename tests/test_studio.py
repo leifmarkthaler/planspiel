@@ -302,6 +302,24 @@ def test_vendored_assets_are_served_offline(client):
     assert client.get("/static/studio.css").status_code == 200
 
 
+def test_code_and_json_views_are_vendored_and_loaded_on_every_page(client):
+    """CodeMirror 5.65.2 (with its licence), the JSON tree and studio.js come from the package -
+    no CDN - and every page loads them."""
+    import re
+    for path in ("vendor/codemirror-5.65.2.min.js", "vendor/codemirror-5.65.2.min.css",
+                 "vendor/codemirror-5.65.2-javascript.min.js", "vendor/codemirror-5.65.2-python.min.js",
+                 "vendor/codemirror-5.65.2-yaml.min.js", "vendor/codemirror-LICENSE", "jsontree.js", "studio.js"):
+        assert client.get("/static/" + path).status_code == 200, path
+    assert "MIT License" in client.get("/static/vendor/codemirror-LICENSE").text
+    page = client.get("/").text
+    from urllib.parse import urlsplit
+    scripts = [urlsplit(s) for s in re.findall(r'<(?:script src|link rel="stylesheet" href)="([^"]+)"', page)]
+    assert len({s.netloc for s in scripts}) == 1                             # all from Studio itself
+    assert {s.netloc for s in scripts} <= {"testserver", "127.0.0.1", "localhost"}
+    assert all(s.path.startswith("/static/") for s in scripts)
+    assert any(s.path.endswith("/studio.js") for s in scripts)
+
+
 def test_a_run_this_gleitzeit_does_not_have_fails_at_once(monkeypatch):
     """Found in use: the runs of an experiment recorded by another Gleitzeit gave a 404 that the
     core's verification asks again for 150 s. Studio reads each run once first and stops there."""

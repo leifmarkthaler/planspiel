@@ -4,9 +4,9 @@
 {% if e.config %}
 <h2>Experiment as run</h2>
 <p class="muted"><code>experiment.yaml</code> as the runner wrote it, with the engine identity it ran under.</p>
-<pre class="code">{{ e.config }}</pre>
+<pre class="code" data-code="yaml">{{ e.config }}</pre>
 {% else %}<div class="empty">No experiment.yaml in this folder.</div>{% endif %}
-{% if s.engine %}<h2>Engine</h2><details><summary>identity recorded in checks.json</summary><pre class="code">{{ s.engine|tojson(indent=1) }}</pre></details>{% endif %}
-{% if s.scenario_identity %}<h2>Scenario identity</h2><pre class="code">{{ s.scenario_identity|tojson(indent=1) }}</pre>{% endif %}
+{% if s.engine %}<h2>Engine</h2><details><summary>identity recorded in checks.json</summary><pre data-json class="code">{{ s.engine|tojson(indent=1) }}</pre></details>{% endif %}
+{% if s.scenario_identity %}<h2>Scenario identity</h2><pre data-json class="code">{{ s.scenario_identity|tojson(indent=1) }}</pre>{% endif %}
 {% if s.environments %}<h2>Execution environments</h2><ul class="plain">{% for env in s.environments %}<li><code>{{ env }}</code></li>{% endfor %}</ul>{% endif %}
 </div>

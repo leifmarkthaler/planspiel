@@ -44,7 +44,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "planspiel" = ["regions/*.json", "tested_conditions.json"]
-"planspiel.studio" = ["templates/*.html", "static/*.css", "static/*.svg", "static/vendor/*"]
+"planspiel.studio" = ["templates/*.html", "static/*.css", "static/*.js", "static/*.svg", "static/vendor/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
