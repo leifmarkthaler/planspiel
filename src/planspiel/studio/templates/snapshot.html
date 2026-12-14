@@ -22,11 +22,14 @@ The full hash, which every run of it carries into Gleitzeit: <code class="small"
     <tr><td>Subjects per world</td><td>{{ p.subjects_per_world|join(", ") }}</td></tr>
     <tr><td>Parameter combinations</td><td>{% if p.parameter_combinations %}{% for c in p.parameter_combinations %}<code>{{ c|tojson }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}none varied{% endif %}</td></tr>
     <tr><td>Worlds</td><td>{{ p.worlds }}</td></tr>
-    <tr><td>Branch runs</td><td>{{ p.branch_runs }}</td></tr>
-    <tr><td>Gleitzeit runs, at most</td><td>{{ p.runs_at_most }}</td></tr>
+    <tr><td>Branch and intervention jobs</td><td>{{ p.branch_jobs }} branch (replay and full rerun each), {{ p.intervention_jobs }} intervention</td></tr>
+    <tr><td>Gleitzeit runs (submitted workflows), at most</td><td>{{ p.runs_at_most }} <span class="muted small">- every job with up to {{ p.max_runs }} run{{ "" if p.max_runs == 1 else "s" }} (continuations)</span></td></tr>
+    <tr><td>Decisions, at most</td><td>{{ p.decisions_at_most }} <span class="muted small">- up to {{ p.max_moments }} moments per run, one decision per subject and deciding role per moment</span></td></tr>
     <tr><td>Model agents</td><td>{{ p.model_agents|join(", ") or "none - scripted or declared policies only" }}</td></tr>
-    <tr><td>Model calls, at most</td><td>{{ p.model_decisions_at_most }}</td></tr>
-    <tr><td>Gleitzeit</td><td><code>{{ p.gleitzeit }}</code></td></tr>
+    <tr><td>Model calls (provider requests), at most</td><td>{{ p.model_decisions_at_most }}</td></tr>
+    {% if p.bound.unknown %}<tr><td>Not bounded</td><td>{{ p.bound.unknown|join("; ") }}</td></tr>{% endif %}
+    <tr><td>Gleitzeit</td><td><code>{{ p.gleitzeit }}</code>{% if p.gleitzeit_client %} <span class="muted small">(client {{ p.gleitzeit_client }})</span>{% endif %}</td></tr>
+    <tr><td colspan="2" class="muted small">These numbers are the {{ p.bound.intended_execution }}.</td></tr>
     <tr><td>Results into</td><td><code class="small">{{ run_into }}</code></td></tr>
   </table>
   <form hx-post="/snapshots/{{ h }}/approve" hx-target="#approval-{{ kind }}" hx-swap="innerHTML">

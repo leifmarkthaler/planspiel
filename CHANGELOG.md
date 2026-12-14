@@ -11,6 +11,18 @@
   end in its run is recorded as `truncated` (not completed), the summary counts truncated worlds, and no
   inferential comparison is drawn from a preview. The approval plan names agents, seeds, subjects per world
   and parameter combinations.
+- **F2: the approval plan is an upper bound.** Before, the plan counted one run of `max_moments` per world,
+  branches once (without their continuations or the convergence branch), and the model's default population.
+  Now `experiment.execution_bound()` counts every job the runner can start:
+  - originals;
+  - replay branches and full reruns, the convergence alternative included;
+  - intervention jobs.
+
+  Each job may have up to `max_runs` runs, each run up to `max_moments` moments, and each moment one decision
+  per subject and deciding role, with each configuration's own population. The plan separates submitted
+  workflows, logical decisions and provider requests (model calls). Where no bound can be given it says
+  "unknown". With Gleitzeit 0.5.8 it states that it describes intended execution, because Gleitzeit 0.5.8
+  may submit a workflow twice when a submission times out.
 
 - **F9: the horizon contract 2 - results can change.** Until 0.5.3 the kernel checked the horizon *after* an
   event:

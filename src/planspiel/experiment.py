@@ -944,6 +944,74 @@ def evaluate(rows: List[Dict], pairs: List[Dict], engine: ModuleType, branching:
 
 # ---------------------------------------------------------------- an experiment
 
+DUPLICATE_SUBMISSION_NOTE = (
+    "intended execution: Gleitzeit 0.5.8's client may send a submission again when the first attempt times out "
+    "(its known limitation F18), so a workflow can run twice - these counts are what the runner intends, not a "
+    "guaranteed maximum under submission failures")
+
+
+def _model_roles(exp: "Experiment", spec: str) -> int:
+    """How many deciding roles of a world with `spec` are played by model agents (each decision a model call)."""
+    cast = exp.cast_of(spec)
+    parts = list(cast.values()) if isinstance(cast, dict) else [cast]
+    return sum(0 if deterministic(p) else 1 for p in parts)
+
+
+def execution_bound(exp: "Experiment", engine: Optional[ModuleType] = None) -> Dict:
+    """An upper bound of what the runner may do for `exp` (F2, 0.5.4) - computed from the experiment alone,
+    nothing is run. Counts every job the runner can start - originals; per branched original, per depth and
+    per alternative (its own agent first: the convergence branch), a replay branch and a full rerun; per
+    intervention original, per depth and per action, a replay and a full rerun - each with up to max_runs
+    Gleitzeit runs (its continuations), each run up to max_moments decision moments, each moment up to one
+    decision per subject per deciding role, with the population of each configuration. Distinguishes the
+    submitted workflows (Gleitzeit runs), the logical decisions, and the provider requests (decisions by model
+    agents - each a model call). A bound that cannot be given is "unknown", with the reason."""
+    from .scenarios import deciding
+    engine = engine or exp.engine()
+    roles = deciding(engine)
+    default_pop = ((getattr(engine, "WORLD", {}) or {}).get("patients") or {}).get("default") \
+        or (getattr(engine, "MODEL", None) or {}).get("subjects")
+    jobs = {"originals": 0, "branch_replays": 0, "branch_reruns": 0, "intervention_replays": 0,
+            "intervention_reruns": 0}
+    decisions, requests, unknown = 0, 0, []
+    populations = []
+    for cfg in exp.world_configs():
+        pop = cfg.get("patients", default_pop)
+        populations.append(pop)
+        for agent in exp.agents_or_none():
+            specs = [("originals", agent)]
+            b, iv = exp.branching, exp.interventions
+            if b and agent in b.of_agents:
+                for _ in b.depths:
+                    for alt in [agent] + [a for a in b.alternatives if a != agent]:
+                        specs += [("branch_replays", f"{agent}>{alt}@1"), ("branch_reruns", f"{agent}>{alt}@1")]
+            if iv and agent in iv.of_agents:
+                for _ in iv.depths:
+                    for _a in iv.actions:
+                        specs += [("intervention_replays", agent), ("intervention_reruns", agent)]
+            for kind, spec in specs:
+                jobs[kind] += 1
+                if pop is None or not roles:
+                    continue
+                per_job = exp.max_runs * exp.max_moments * int(pop)
+                decisions += per_job * len(roles)
+                requests += per_job * _model_roles(exp, spec)
+    total_jobs = sum(jobs.values())
+    if roles and any(p is None for p in populations):
+        unknown.append("the scenario's population per world is not declared (no 'patients' axis or default)")
+    informants = hasattr(engine, "informant")
+    out = {"jobs": jobs, "worlds": jobs["originals"], "max_runs": exp.max_runs, "max_moments": exp.max_moments,
+           "deciding_roles": roles, "population_per_configuration": populations,
+           "submitted_workflows_at_most": total_jobs * exp.max_runs,
+           "decision_moments_at_most": total_jobs * exp.max_runs * exp.max_moments,
+           "logical_decisions_at_most": "unknown" if unknown else decisions,
+           "provider_requests_at_most": "unknown" if (unknown or informants) else requests,
+           "unknown": unknown + (["informants answer through models: their requests are not bounded here"]
+                                 if informants else []),
+           "intended_execution": DUPLICATE_SUBMISSION_NOTE}
+    return out
+
+
 def analysis_of(exp: "Experiment", rows: List[Dict], pairs: List[Dict], engine: ModuleType, checks: List[Dict]) -> Dict:
     """The summary's analysis entries; a preview's worlds are descriptive only (F1): outcomes, no
     comparison, no conditions, no intervention effects - nothing inferential is drawn from a preview."""

@@ -81,7 +81,10 @@ def test_a_run_goes_from_snapshot_through_approval_to_gleitzeit(studio):
     approval = _approve(c, h, "run")
     a = ws.approval(approval)
     assert a["snapshot"] == h and a["kind"] == "run" and not a["used"]
-    assert a["plan"]["worlds"] == 10 and a["plan"]["branch_runs"] == 10 and a["plan"]["gleitzeit"] == ADDRESS
+    # F2: 5 seeds x d_treat_none x 1 depth x (convergence + d_treat_high) x (replay + full rerun) = 20 branch jobs
+    # (5df5f00 counted 10 - without the convergence branch); every job up to max_runs (20) runs
+    assert a["plan"]["worlds"] == 10 and a["plan"]["branch_jobs"] == 20 and a["plan"]["gleitzeit"] == ADDRESS
+    assert a["plan"]["runs_at_most"] == (10 + 20) * 20
     started = c.post(f"/approvals/{approval}/start").text
     assert "Started" in started and str(os.getpid()) in started
     [call] = launcher.calls
@@ -138,7 +141,8 @@ def test_a_preview_is_a_bounded_gleitzeit_run_approved_like_a_run(studio):
     approval = _approve(c, h, "preview")
     plan = ws.approval(approval)["plan"]
     assert plan["experiment"]["seeds"] == [0, 1] and plan["max_moments"] == 30
-    assert "branching" not in plan["experiment"] and plan["branch_runs"] == 0 and plan["worlds"] == 4
+    assert "branching" not in plan["experiment"] and plan["branch_jobs"] == 0 and plan["worlds"] == 4
+    assert plan["runs_at_most"] == 4                                   # one Gleitzeit run per preview world
     assert plan["experiment"]["name"] == "studio-trial-preview"
     c.post(f"/approvals/{approval}/start")
     [call] = launcher.calls

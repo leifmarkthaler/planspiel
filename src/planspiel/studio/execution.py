@@ -119,10 +119,19 @@ def bounded(experiment: Dict) -> Dict:
     return out
 
 
+def gleitzeit_client_version() -> Optional[str]:
+    try:
+        import gleitzeit
+        return getattr(gleitzeit, "__version__", None)
+    except Exception:                                 # noqa: BLE001 - shown as unknown
+        return None
+
+
 def plan(snapshot: Dict, kind: str) -> Dict:
-    """What an approval approves: the experiment that will run and what it costs - worlds, Gleitzeit
-    runs at most, and decisions by model agents (each a model call) at most."""
-    from planspiel.experiment import deterministic
+    """What an approval approves: the experiment that will run and an upper bound of what it may do
+    (experiment.execution_bound - F2): Gleitzeit runs (continuations, branches, interventions included),
+    logical decisions and provider requests (model calls), or "unknown" where no bound can be given."""
+    from planspiel.experiment import deterministic, execution_bound
     raw = bounded(snapshot["experiment"]) if kind == "preview" else snapshot["experiment"]
     with tempfile.TemporaryDirectory() as folder:
         exp = _with_model(raw, snapshot["model"], folder)
@@ -130,24 +139,24 @@ def plan(snapshot: Dict, kind: str) -> Dict:
         agents = exp.agents_or_none()
         worlds = len(configs) * len(agents)
         model_agents = [a for a in agents if not deterministic(exp.cast_of(a))]
-        branches = 0
-        if exp.branching:
-            b = exp.branching
-            of = [a for a in agents if a in (b.of_agents or agents)]
-            branches = len(configs) * len(of) * len(b.depths) * len(b.alternatives) * 2
-        model_worlds = len(configs) * len(model_agents)
+        bound = execution_bound(exp)
         default_subjects = int(snapshot["model"].get("subjects", 1))
         subjects = sorted({int(c.get("patients", default_subjects)) for c in configs})
         combos = [dict(zip(exp.parameters, v)) for v in __import__("itertools").product(*exp.parameters.values())] \
             if exp.parameters else []
-        return {"kind": kind, "experiment": raw, "worlds": worlds, "branch_runs": branches,
+        jobs = bound["jobs"]
+        return {"kind": kind, "experiment": raw, "worlds": worlds,
+                "branch_jobs": jobs["branch_replays"] + jobs["branch_reruns"],
+                "intervention_jobs": jobs["intervention_replays"] + jobs["intervention_reruns"],
                 "agents": agents, "seeds": exp.seed_list(), "subjects_per_world": subjects,
-                "parameter_combinations": combos,
-                "runs_at_most": worlds * exp.max_runs + branches, "max_moments": exp.max_moments,
+                "parameter_combinations": combos, "max_runs": exp.max_runs, "max_moments": exp.max_moments,
+                "runs_at_most": bound["submitted_workflows_at_most"],
+                "decisions_at_most": bound["logical_decisions_at_most"],
                 "model_agents": model_agents,
-                "model_decisions_at_most": model_worlds * exp.max_moments * int(snapshot["model"].get("subjects", 1)),
+                "model_decisions_at_most": bound["provider_requests_at_most"],
+                "bound": bound,
                 "timeout_s": PREVIEW_TIMEOUT_S if kind == "preview" else None,
-                "gleitzeit": gleitzeit_address()}
+                "gleitzeit": gleitzeit_address(), "gleitzeit_client": gleitzeit_client_version()}
 
 
 def command(experiment_file: str, out: str, snapshot_hash: str) -> List[str]:

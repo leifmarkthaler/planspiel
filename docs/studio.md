@@ -64,8 +64,18 @@ with the session's CSRF token - never a link or a GET):
      **truncated**, not as completed, and a preview's summary draws no inferential comparison;
    - the **run** as written.
 
-   Each plan names the agents, seeds, subjects per world, parameter combinations, worlds, Gleitzeit runs,
-   model calls, the Gleitzeit address and the results folder. An approval names exactly
+   Each plan names the agents, seeds, subjects per world, parameter combinations, the worlds, the Gleitzeit
+   address and the results folder. It also gives **upper bounds** of what the runner may do
+   (`experiment.execution_bound`):
+   - the submitted Gleitzeit runs, counting every job: originals, replay branches and full reruns (the
+     convergence branch included), and intervention jobs, each with its continuations up to `max_runs`;
+   - the logical decisions: per run up to `max_moments` moments, and per moment one decision per subject
+     and deciding role, with each configuration's own population;
+   - the provider requests: the decisions made by model agents, each a model call.
+
+   Where no bound can be given, the plan says "unknown" and why. With Gleitzeit 0.5.8 these numbers
+   describe *intended* execution: its client may resend a submission that timed out, so a workflow can run
+   twice, and the numbers are not a guaranteed maximum under submission failures. An approval names exactly
    one snapshot by hash, its kind and that plan.
 3. **Start** - uses the approval up atomically (a reload or a double click finds it gone), checks that the
    snapshot still has its hash and that the plan is still the one approved (the same Gleitzeit, the same
