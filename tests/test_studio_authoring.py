@@ -36,13 +36,15 @@ def test_a_new_draft_opens_in_the_editor(studio):
     assert "M = Model(&#34;new_model&#34;" in page or "M = Model(\"new_model\"" in page
     assert 'name="e:param:p_risk"' in page and "Reads as a model" in page
     assert draft in c.get("/drafts").text
-    assert (ws / "drafts" / draft / "source.py").exists()
+    from planspiel.studio.workspace import Workspace
+    assert Workspace(str(ws)).read(draft)["source"]
 
 
 def test_a_copy_of_a_packaged_model_is_the_same_model(studio):
     c, ws = studio
     draft = _new(c, "declarative_reference")
-    saved = json.loads((ws / "drafts" / draft / "model.json").read_text())
+    from planspiel.studio.workspace import Workspace
+    saved = Workspace(str(ws)).read(draft)["model"]
     assert core.digest(saved) == scenarios.load("declarative_reference").MODEL_DIGEST
 
 
@@ -94,8 +96,10 @@ def test_save_keeps_revisions_and_refuses_a_stale_one(studio):
     assert "Not saved" in stale and "revision 2" in stale
     broken = c.post(f"/drafts/{draft}/save", data={"source": "half a model (", "title": "Mine", "revision": "2"}).text
     assert "Saved - revision 3" in broken and "does not read as a model yet" in broken
-    assert (ws / "drafts" / draft / "source.py").read_text() == "half a model ("        # the text is kept
-    assert not (ws / "drafts" / draft / "model.json").exists()                          # no stale model
+    from planspiel.studio.workspace import Workspace
+    got = Workspace(str(ws)).read(draft)
+    assert got["source"] == "half a model ("                                              # the text is kept
+    assert got["model"] is None                                                           # no stale model
 
 
 def test_writes_need_studios_origin_and_csrf(tmp_path):

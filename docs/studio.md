@@ -30,6 +30,14 @@ no world is created. A visual edit that would make the model invalid is refused,
 workspace; a symlink in the way is refused, also one placed between the check and the write. A source
 that does not read as a model is kept as it is.
 
+Each saved revision is a folder of its own (`drafts/<id>/revisions/<n>/`) holding the source, the experiment,
+the canonical model and the metadata. It is written in full and synced to disk, and only then published by
+replacing one pointer file (`current`). A revision number therefore names exactly one coherent set of
+inputs, also after an interrupted save: the draft is at the old revision or the new one, never a mix.
+Readers and Snapshot resolve the pointer once. A draft saved before 0.5.4 is read as it is and migrated by
+its next save. Before a snapshot, the saved model is checked against the saved source: it must be the model
+the source describes.
+
 The visual fields name the source text they were built from. Once the source changes, the visual view
 is marked out of date and *Apply to source* is off; a forced apply is refused by Studio, and nothing on
 the page changes - so the visual fields never overwrite source edits. *Update view from source* rebuilds

@@ -84,6 +84,21 @@ class Workspace:
             for fd in reversed(fds):
                 os.close(fd)
 
+    @contextmanager
+    def _sub(self, d: int, name: str) -> Iterator[int]:
+        """A descriptor of the folder `name` inside the folder of descriptor `d` (O_NOFOLLOW) - opened
+        through the descriptor already held, never by a path from the root again."""
+        try:
+            fd = os.open(name, _DIR, dir_fd=d)
+        except OSError as e:
+            if e.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK):
+                raise WorkspaceError(f"{name}: not a plain folder (a symlink?)") from None
+            raise
+        try:
+            yield fd
+        finally:
+            os.close(fd)
+
     def _read(self, d: int, name: str) -> Optional[str]:
         try:
             fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=d)
@@ -121,11 +136,33 @@ class Workspace:
         self.save(draft_id, source, title, based_on=None, model=model, kind=kind)
         return draft_id
 
+    # A draft's revisions (F4, 0.5.4): each revision is a folder of its own, revisions/<n>/ - source.py,
+    # experiment.yaml, model.json (when the source reads as a model), meta.json - written in full under a
+    # temporary name, synced to disk with its folder, renamed to <n>, and only then published by replacing
+    # the one pointer file `current` (written, synced, renamed, the folder synced). A reader resolves the
+    # pointer once and reads everything from that revision's folder, which never changes after it is
+    # published - so a revision number names exactly one coherent set of inputs, also after an interrupted
+    # save: the pointer names the old revision or the new one, never a mix. A revision left unpublished by an
+    # interruption is set aside by the next save. A draft from before 0.5.4 (its files directly in its folder,
+    # no pointer) is read as it is, and migrated by its next save.
+
+    def _fault(self, point: str) -> None:
+        """Tests: an interruption at a persistence boundary (see save)."""
+
+    @staticmethod
+    def _sync(d: int) -> None:
+        os.fsync(d)
+
+    def _current(self, d: int) -> Optional[int]:
+        text = self._read(d, "current")
+        return int(text) if text is not None else None
+
     def save(self, draft_id: str, source: str, title: str, based_on: Optional[int], model: Optional[Dict] = None,
              kind: Optional[str] = None, experiment: Optional[str] = None) -> int:
-        """Write a draft; returns its new revision. `based_on`: the revision the edit started from - a
-        draft saved since is a Conflict (None only for the first save). `model`: the canonical spec when
-        the source reads as one, else None (model.json is then removed - it would be stale)."""
+        """Write a draft as a new revision; returns its number. `based_on`: the revision the edit started from
+        - a draft saved since is a Conflict (None only for the first save). `model`: the canonical spec when
+        the source reads as one, else None (the revision then has none). `experiment`: None keeps the
+        previous revision's experiment."""
         _valid_id(draft_id)
         with self._dir("drafts", draft_id) as d:
             # read - compare - write under an exclusive lock on the draft's directory descriptor: two
@@ -133,36 +170,73 @@ class Workspace:
             fcntl.flock(d, fcntl.LOCK_EX)
             if self._between:
                 self._between(draft_id)
-            meta = json.loads(self._read(d, "meta.json") or "null")
+            previous = self._read_revision(d)
+            meta = previous["meta"] if previous else None
             current = meta["revision"] if meta else 0
             if meta is not None and based_on != current:
                 raise Conflict(f"draft {draft_id} is at revision {current}, this edit started from {based_on}")
             revision = current + 1
-            self._write(d, "source.py", source)
+            if experiment is None and previous:
+                experiment = previous["experiment"]
+            files = {"source.py": source, "meta.json": json.dumps({
+                "revision": revision, "title": title, "kind": kind or (meta or {}).get("kind", "scenario"),
+                "saved": time.strftime("%Y-%m-%d %H:%M:%S")})}
             if experiment is not None:
-                self._write(d, "experiment.yaml", experiment)
+                files["experiment.yaml"] = experiment
             if model is not None:
-                self._write(d, "model.json", json.dumps(model, indent=1, sort_keys=True))
-            else:
-                try:
-                    os.unlink("model.json", dir_fd=d)
-                except FileNotFoundError:
-                    pass
-            self._write(d, "meta.json", json.dumps({"revision": revision, "title": title,
-                                                    "kind": kind or (meta or {}).get("kind", "scenario"),
-                                                    "saved": time.strftime("%Y-%m-%d %H:%M:%S")}))
+                files["model.json"] = json.dumps(model, indent=1, sort_keys=True)
+            try:
+                os.mkdir("revisions", 0o700, dir_fd=d)
+            except FileExistsError:
+                pass
+            with self._sub(d, "revisions") as r:
+                if str(revision) in os.listdir(r):              # left unpublished by an interrupted save
+                    os.rename(str(revision), f".abandoned-{revision}-{secrets.token_hex(4)}", src_dir_fd=r,
+                              dst_dir_fd=r)
+                tmp = f".new-{revision}-{secrets.token_hex(4)}"
+                os.mkdir(tmp, 0o700, dir_fd=r)
+                with self._sub(r, tmp) as t:
+                    for name in ("source.py", "experiment.yaml", "model.json", "meta.json"):
+                        if name in files:
+                            self._write(t, name, files[name])
+                            self._fault(f"file:{name}")
+                    self._sync(t)
+                os.rename(tmp, str(revision), src_dir_fd=r, dst_dir_fd=r)
+                self._sync(r)
+                self._fault("revision-renamed")
+            self._write(d, "current", str(revision))                    # the one atomic step that publishes it
+            self._sync(d)
+            self._fault("published")
         return revision
+
+    def _read_revision(self, d: int) -> Optional[Dict]:
+        """The published revision of the draft at descriptor `d`: {meta, source, experiment, model} - all from
+        one revision folder (the pointer resolved once), or from the pre-0.5.4 layout when there is no pointer."""
+        current = self._current(d)
+        if current is None:
+            meta = self._read(d, "meta.json")                           # a draft from before 0.5.4
+            if meta is None:
+                return None
+            r = d
+            files = {n: self._read(r, n) for n in ("source.py", "experiment.yaml", "model.json")}
+            return {"meta": json.loads(meta), "source": files["source.py"] or "",
+                    "experiment": files["experiment.yaml"],
+                    "model": json.loads(files["model.json"]) if files["model.json"] else None, "layout": "flat"}
+        with self._sub(d, "revisions") as fd, self._sub(fd, str(current)) as rd:
+            meta = json.loads(self._read(rd, "meta.json"))
+            model = self._read(rd, "model.json")
+            return {"meta": meta, "source": self._read(rd, "source.py") or "",
+                    "experiment": self._read(rd, "experiment.yaml"),
+                    "model": json.loads(model) if model else None, "layout": "revisions"}
 
     def read(self, draft_id: str) -> Dict:
         _valid_id(draft_id)
         with self._dir("drafts", draft_id) as d:
-            meta = self._read(d, "meta.json")
-            if meta is None:
+            got = self._read_revision(d)
+            if got is None:
                 raise WorkspaceError("no such draft")
-            model = self._read(d, "model.json")
-            return {"id": draft_id, **json.loads(meta), "source": self._read(d, "source.py") or "",
-                    "model": json.loads(model) if model else None,
-                    "experiment": self._read(d, "experiment.yaml")}
+            return {"id": draft_id, **got["meta"], "source": got["source"], "model": got["model"],
+                    "experiment": got["experiment"]}
 
     def list(self) -> List[Dict]:
         out = []

@@ -66,6 +66,13 @@
   - **The submission record's intent** is on disk before a request is sent. A death after sending leaves
     the submission's outcome unknown, and a line cut short never erases it.
   - **Final statuses** are Gleitzeit's own: `timeout` is not final, and `completed_with_failures` is.
+- **F4: coherent draft revisions.** A save wrote its four files one by one in place, and a read took no lock.
+  An interruption, or a reader during a save, could see the new source with the old metadata or experiment,
+  and a snapshot could freeze such a mix. Now each revision is an immutable folder, written in full and
+  synced, then published by replacing one pointer file atomically. Readers and Snapshot use one revision
+  throughout. A revision left unpublished by an interruption is set aside by the next save. Drafts saved
+  before 0.5.4 stay readable and are migrated on their next save. Before freezing, the saved model must
+  correspond to the saved source.
 
 - **F9: the horizon contract 2 - results can change.** Until 0.5.3 the kernel checked the horizon *after* an
   event:

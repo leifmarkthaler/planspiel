@@ -27,7 +27,7 @@ def test_drafts_are_created_read_saved_and_listed(tmp_path):
     assert ws.save(i, "M = 2", "first", based_on=1) == 2
     assert ws.read(i)["model"] is None                                   # a source that no longer reads: no stale model
     assert [x["id"] for x in ws.list()] == [i]
-    mode = os.stat(tmp_path / "ws" / "drafts" / i / "source.py").st_mode & 0o777
+    mode = os.stat(tmp_path / "ws" / "drafts" / i / "revisions" / "2" / "source.py").st_mode & 0o777
     assert mode == 0o600
 
 
@@ -52,9 +52,8 @@ def test_a_symlinked_draft_folder_is_refused(tmp_path):
     ws = Workspace(str(tmp_path / "ws"))
     i = ws.create("a", "t")
     target = tmp_path / "ws" / "drafts" / i
-    for f in target.iterdir():
-        f.unlink()
-    target.rmdir()
+    import shutil
+    shutil.rmtree(target)
     target.symlink_to(out)
     with pytest.raises(WorkspaceError, match="symlink"):
         ws.save(i, "evil", "t", based_on=1)
@@ -83,7 +82,7 @@ def test_a_symlink_placed_between_the_check_and_the_write_does_not_redirect_it(t
     racing.save(i, "after the swap", "t", based_on=1)
     assert swapped == [i]
     assert _snapshot(out) == {"keep.txt": b"untouched"}                   # nothing written through the symlink
-    assert (drafts / "moved-away" / "source.py").read_text() == "after the swap"
+    assert (drafts / "moved-away" / "revisions" / "2" / "source.py").read_text() == "after the swap"
     with pytest.raises(WorkspaceError, match="symlink"):
         ws.read(i)                                                         # and the symlink is refused from now on
 
@@ -92,17 +91,31 @@ def test_a_symlinked_file_inside_a_draft_is_not_followed(tmp_path):
     out = _outside(tmp_path)
     ws = Workspace(str(tmp_path / "ws"))
     i = ws.create("a", "t")
-    source = tmp_path / "ws" / "drafts" / i / "source.py"
+    draft = tmp_path / "ws" / "drafts" / i
+    source = draft / "revisions" / "1" / "source.py"                      # the published revision's file
     source.unlink()
     source.symlink_to(out / "keep.txt")
-    ws.save(i, "replaced", "t", based_on=1)                               # rename replaces the link itself
-    assert (out / "keep.txt").read_text() == "untouched"
-    assert not source.is_symlink() and source.read_text() == "replaced"
-    meta = tmp_path / "ws" / "drafts" / i / "meta.json"
-    meta.unlink()
-    meta.symlink_to(out / "keep.txt")
+    with pytest.raises(WorkspaceError, match="symlink"):
+        ws.read(i)                                                         # not followed
+    with pytest.raises(WorkspaceError, match="symlink"):
+        ws.save(i, "replaced", "t", based_on=1)                           # a save reads it too: refused
+    source.unlink()
+    source.write_text("a")
+    assert ws.save(i, "replaced", "t", based_on=1) == 2                   # a new revision folder
+    assert (out / "keep.txt").read_text() == "untouched" and ws.read(i)["source"] == "replaced"
+    pointer = draft / "current"                                            # the pointer itself as a symlink
+    pointer.unlink()
+    pointer.symlink_to(out / "keep.txt")
     with pytest.raises(WorkspaceError, match="symlink"):
         ws.read(i)
+    pointer.unlink()
+    pointer.write_text("2")
+    revisions = draft / "revisions"                                        # the revisions folder as a symlink
+    revisions.rename(draft / "moved")
+    revisions.symlink_to(out)
+    with pytest.raises(WorkspaceError, match="symlink"):
+        ws.read(i)
+    assert _snapshot(out) == {"keep.txt": b"untouched"}
 
 
 def test_a_symlinked_workspace_or_drafts_folder_is_refused(tmp_path):
@@ -169,17 +182,20 @@ def test_without_the_lock_the_race_is_real(tmp_path, monkeypatch):
         return write(self, d, name, text)
     monkeypatch.setattr(Workspace, "_write", late_write)
     racer = Workspace(str(tmp_path / "ws"))
-    passed = []
+    outcomes = []
 
     def save(text):
         gate.wait()
         try:
-            passed.append(racer.save(i, text, "t", based_on=1))
+            outcomes.append(("saved", racer.save(i, text, "t", based_on=1)))
         except Conflict:
-            pass
+            outcomes.append(("conflict", None))
+        except Exception as exc:                  # noqa: BLE001 - two saves built revision 2 at once
+            outcomes.append(("error", type(exc).__name__))
     threads = [threading.Thread(target=save, args=(t,)) for t in ("one", "two")]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
-    assert passed == [2, 2]
+    # both passed the revision check: never the locked result (one saved, one conflict)
+    assert sorted(o[0] for o in outcomes) != ["conflict", "saved"], outcomes

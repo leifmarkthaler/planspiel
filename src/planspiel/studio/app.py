@@ -542,6 +542,11 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
                 model_problems += Model.from_spec(spec).problems()
             except ModelError as exc:
                 model_problems.append(str(exc))
+            # F4: the saved canonical model is the model the saved source describes - one revision's inputs
+            from planspiel import core
+            read_back, _ = authoring.read(d.get("source") or "")
+            if read_back is None or core.digest(read_back.spec()) != core.digest(spec):
+                model_problems.append("the saved model does not correspond to the saved source - save the draft again")
         if d.get("experiment") is None:
             experiment_problems.append("no experiment saved yet - Save stores the one in the Experiment view")
         elif not model_problems:
