@@ -1,5 +1,10 @@
 {% include "_tabbar.html" %}
 <div class="panel">
+{% if e.legacy_horizon %}<div class="state-box pending" data-legacy-horizon><b>Legacy horizon semantics</b> - these
+results were recorded by Planspiel 0.5.3 or earlier (horizon contract 1), when an event after the horizon could
+change the final state and events at the horizon after the first were dropped. They are shown as recorded - not
+recomputed, and not validated by the corrected engine. Assess whether the defect affected their outcomes
+(<a href="{{ docs_url('CHANGELOG.md') }}" target="_blank" rel="noopener">CHANGELOG 0.5.4</a>).</div>{% endif %}
 {% include "_plots.html" %}
 <h2>Report</h2>
 {% if e.reports %}

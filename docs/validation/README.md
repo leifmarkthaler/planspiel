@@ -11,6 +11,32 @@ statistics benchmark: [ademp.md](ademp.md). Three layers, each where it belongs:
 | Structural equations | `scenarios/causal_reference.py` and `causal_reference_shared.py` against oracles written from their specifications that import nothing from Planspiel (`tests/reference/independent_oracles.py`) | local / CI (`tests/test_independent_oracles.py`, `tests/test_causal_reference.py`) |
 | Runs, branches, reruns | the causal reference as Gleitzeit runs: every original, branch and full rerun checked against the oracle (E7) | Gleitzeit (`experiments/causal-reference*.yaml`) |
 
+## Status of this evidence after 0.5.4
+
+0.5.4 corrected the kernel's horizon (F9: horizon contract 2) and the eligibility of paired comparisons (F10:
+unmatched subjects). Everything below this section was produced before those corrections. It stays as
+recorded, and it is **historical validation evidence**, not validation of the corrected engine. There are three
+kinds of evidence:
+
+| Kind | What | Where |
+|---|---|---|
+| **Historical validation evidence** | every result below: made under horizon contract 1, and for statistics before the F10 rule | this page, as recorded |
+| **Current regression evidence** | the test suite at the release commit, the oracles of the corrections (hand-derived and analytical), and the negative controls against `5df5f00` | CI; [0.5.4-remediation/](0.5.4-remediation/) |
+| **Validation awaiting regeneration** | the results below, rerun with the corrected engine and analysis | not yet run - a later release |
+
+How each historical result relates to the corrections:
+
+| Result | Kernel worlds (F9) | Paired classification (F10) |
+|---|---|---|
+| Estimator benchmark; ADEMP; ADEMP 2 (A–D); ADEMP 3 | none: generated data, no worlds | the methods' coverage is unaffected. The classification a comparison now receives can differ when worlds are lost or subjects unmatched |
+| Causal reference through Gleitzeit (`c0918fb`, `116acf7`); interference | yes: recorded under contract 1 | yes, where comparisons are reported |
+| Queueing reference and its benchmark (`608ad98`) | yes: recorded under contract 1 | no paired comparison |
+| Studio's execution check (`711ba9b`) | yes: recorded under contract 1 | – |
+
+Results recorded under contract 1 are labelled "legacy horizon semantics" in Studio, in reports and in dataset
+exports. Whether the defect affected a particular outcome has to be assessed per result: it changes a world
+only when events fall at or after its horizon (see the [CHANGELOG](../../CHANGELOG.md), 0.5.4).
+
 ## Estimator benchmark - commit c0918fb
 
 `python -m planspiel.validation --reps 5000 --bootstrap 2000` (raw results: `stats-benchmark-c0918fb.json`).

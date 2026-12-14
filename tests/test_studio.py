@@ -260,9 +260,20 @@ def test_playback_is_refused_for_records_of_other_engine_code():
     engine = scenarios.load("causal_reference")
     start = engine.initial_state(seed=0, patients=2)
     _, records = core.run(start, scenarios.policies(engine)["treat_all"], engine)
-    records[0] = {**records[0], "engine": {"commit": "0" * 40, "dirty": False, "source_digest": "sha256:other"}}
+    records[0] = {**records[0], "engine": {"commit": "0" * 40, "dirty": False, "source_digest": "sha256:other",
+                                            "horizon_contract": 2}}
     got = play("planspiel.scenarios.causal_reference", start, records)
     assert got["played"] is False and "other engine code" in got["reason"]
+
+
+def test_records_of_the_legacy_horizon_contract_are_not_replayed():
+    """A record without horizon_contract was made by 0.5.3 or earlier (contract 1): not replayed, and said so."""
+    engine = scenarios.load("causal_reference")
+    start = engine.initial_state(seed=0, patients=2)
+    _, records = core.run(start, scenarios.policies(engine)["treat_all"], engine)
+    legacy = {k: v for k, v in records[0]["engine"].items() if k != "horizon_contract"}
+    got = play("planspiel.scenarios.causal_reference", start, [{**records[0], "engine": legacy}] + records[1:])
+    assert got["played"] is False and "legacy horizon semantics (contract 1" in got["reason"]
 
 
 def test_scenarios_and_validation_pages(client):

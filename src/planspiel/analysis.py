@@ -252,7 +252,8 @@ def markdown(s: Dict, educational: bool = False, renderer: Optional[Dict] = None
     lines = [f"# Experiment {s['experiment']}", "", *about,
              f"Engine {s['engine'].get('source_digest') or '(no source digest)'} - commit "
              f"{s['engine']['commit'] or 'unknown (no git)'} (dirty: {s['engine']['dirty']}), Gleitzeit "
-             f"{s['engine']['gleitzeit']['version']} {s['engine']['gleitzeit'].get('commit') or ''}.",
+             f"{s['engine']['gleitzeit']['version']} {s['engine']['gleitzeit'].get('commit') or ''}. Horizon "
+             f"contract {s['engine'].get('horizon_contract') or '1 (legacy: Planspiel 0.5.3 and earlier)'}.",
              f"Scenario {s['scenario']['name']} {s['scenario']['version']} ({s['scenario']['module']}).",
              f"{s['worlds']} original worlds ({s.get('complete_worlds', s['worlds'])} complete), "
              f"{s['gleitzeit_runs']} Gleitzeit runs, {s['wall_total_s']} s.", "",

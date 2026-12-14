@@ -76,7 +76,7 @@ except ModuleNotFoundError as e:        # archival environment - assessment revi
     gz = None
 
 from . import core
-from .identity import engine_identity, same_engine, scenario_identity
+from .identity import engine_identity, horizon_contract, same_engine, scenario_identity
 from .scenarios import load, subjects
 
 SCHEMA_VERSION = 2
@@ -358,6 +358,9 @@ def export_world(world: Dict, engine, experiment_id: str, split: str, emit, allo
     observe_rows(engine.observations(state), state["clock"], verified=False)     # before any record's hash
     for run_id, record in world["steps"]:
         ctx["run_id"], ctx["decision"] = run_id, record["decision"]
+        if not allow_other_engine and horizon_contract(record.get("engine")) != horizon_contract(here):
+            fail(record, f"recorded under horizon contract {horizon_contract(record.get('engine'))} (the legacy "
+                         f"semantics of Planspiel 0.5.3 and earlier) - this is contract {horizon_contract(here)}")
         if not allow_other_engine and not same_engine(record.get("engine"), here):
             fail(record, f"recorded by engine {(record.get('engine') or {}).get('source_digest')} - this is "
                          f"{here['source_digest']}")
@@ -390,6 +393,9 @@ def export_world(world: Dict, engine, experiment_id: str, split: str, emit, allo
         problems = engine.oracle(state, world.get("spec") or world["agent"], world_of(world["config"]))
         oracle = "passed" if not problems else f"failed: {problems[0]}"
     return {"world_id": wid, "seed": world["seed"], "split": split, "config": world.get("config"),
+            # the horizon semantics the world was recorded under (F9): 1 = legacy (0.5.3 and earlier)
+            "horizon_contract": min((horizon_contract(r.get("engine")) for _, r in world["steps"]),
+                                    default=horizon_contract(here)),
             "method": world.get("method"), "agent": world.get("agent"), "spec": world.get("spec"),
             "branch_of": world.get("branch_of"), "after_decision": world.get("after_decision"),
             "runs": world.get("runs"), "start_hash": core.digest(world["start"]), "final_hash": core.digest(state),

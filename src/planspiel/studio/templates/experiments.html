@@ -19,7 +19,8 @@
   <td>{% if r.complete is not none %}{{ r.complete }}/{{ r.worlds }} complete{% else %}{{ r.worlds }}{% endif %}</td>
   <td>{{ r.runs }}</td>
   <td><span class="badge {{ r.checks|replace(' ', '-') }}">{{ r.checks }}</span></td>
-  <td>{% if r.dirty %}<span class="badge failed">uncommitted changes</span>{% elif r.commit %}<code>{{ r.commit[:7] }}</code>{% else %}<span class="muted">commit unknown</span>{% endif %}</td>
+  <td>{% if r.dirty %}<span class="badge failed">uncommitted changes</span>{% elif r.commit %}<code>{{ r.commit[:7] }}</code>{% else %}<span class="muted">commit unknown</span>{% endif %}
+      {% if r.legacy_horizon %}<span class="badge incomplete" title="Recorded under horizon contract 1 (Planspiel 0.5.3 and earlier): an event after the horizon could change the final state and events at the horizon after the first were dropped - assess whether this affected the outcomes (CHANGELOG 0.5.4)">legacy horizon semantics</span>{% endif %}</td>
   <td class="muted">{{ r.modified }}</td>
 </tr>
 {% endif %}

@@ -2,6 +2,35 @@
 
 ## 0.5.4 - unreleased (Planspiel Studio, complete; the declarative core it builds on)
 
+**Corrections (stabilization, release register "Planspiel 0.5.4 remediation plan"):**
+
+- **F9: the horizon contract 2 - results can change.** Until 0.5.3 the kernel checked the horizon *after* an
+  event:
+  - the first event after the horizon H was still handled, which could change the final state and moved the
+    clock past H;
+  - when several events fell at exactly H, only the first was processed;
+  - `first_moment()` (worlds nobody decides in, and every world's start) did not check the horizon at all.
+
+  Now `first_moment()` and `step()` share one event loop, and so do continuations, replay and branches:
+  - every event at t <= H is processed in queue order, including events created at H;
+  - no event after H is handled;
+  - nobody is asked to decide at H;
+  - a world ending by the horizon has its clock at H, so outcomes are evaluated at H;
+  - more than 1,000,000 events at one minute is an execution error;
+  - declarative periodic operations include H.
+
+  The simulation fingerprint changes, and the engine identity records `horizon_contract: 2`. Reference worlds:
+  245 of 740 end differently, each only by further events at exactly H
+  (`docs/validation/0.5.4-remediation/reference-hashes.md`).
+
+  **Earlier results:** worlds recorded by Planspiel 0.5.3 and earlier (no `horizon_contract` in their engine
+  identity) are labelled "legacy horizon semantics" in Studio, in reports and in dataset exports. They are
+  still read and their identities are unchanged, but they are not replayed under contract 2. **If you have
+  results from 0.5.3 or earlier, assess whether the defect affected them:** a world is affected only when
+  events fell after its horizon or more than one fell at it. Time outcomes of subjects still present at the
+  end were measured to the last handled event, not to H. The archived validation results are labelled
+  historical (`docs/validation/README.md`).
+
 The declarative core (decision 0029):
 
 - **The canonical model binds its declaration order** (`model_schema: 2`, `order`): the compiler

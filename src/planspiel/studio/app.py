@@ -215,7 +215,12 @@ def play(module, start: Dict, steps: List[Dict], allowed: Optional[List[str]] = 
     else:
         engine = scenarios.load(module)
     here = core.engine_identity()
+    from planspiel.identity import horizon_contract
     for record in steps:
+        if horizon_contract(record.get("engine")) != horizon_contract(here):
+            return {"played": False, "reason": f"decision {record.get('decision')} was recorded under the legacy "
+                    "horizon semantics (contract 1, Planspiel 0.5.3 and earlier) - not replayed under contract "
+                    f"{horizon_contract(here)}; observations and hidden truth are not shown (CHANGELOG 0.5.4)"}
         if not core.same_engine(record.get("engine"), here):
             return {"played": False, "reason": f"decision {record.get('decision')} was recorded by other "
                     "engine code than this installation - observations and hidden truth are not replayed"}
@@ -360,10 +365,11 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
         if tab == "results":
             ctx["mode"] = (e["reports"] and list(e["reports"])[0]) or None
         if tab == "overview":
-            from planspiel.identity import engine_identity, same_analysis, same_engine
+            from planspiel.identity import engine_identity, horizon_contract, same_analysis, same_engine
             here, recorded = engine_identity(), (e["summary"] or {}).get("engine") or {}
             ctx["code"] = {"simulation": same_engine(recorded, here), "analysis": same_analysis(recorded, here),
-                           "schema": recorded.get("fingerprint_schema") or 1}
+                           "schema": recorded.get("fingerprint_schema") or 1,
+                           "horizon": horizon_contract(recorded), "horizon_here": horizon_contract(here)}
         return ctx
 
     @app.get("/experiments/{key}", response_class=HTMLResponse)

@@ -9,6 +9,8 @@ from typing import Dict, Iterator, List, Optional
 
 import yaml
 
+from planspiel.identity import HORIZON_CONTRACT, horizon_contract
+
 MARKERS = ("runs.jsonl", "checks.json")       # an experiment's output folder holds both
 MAX_DEPTH = 4                                 # how deep below a root folders are searched
 REPORTS = (("standard", "summary.md"), ("educational", "summary-educational.md"))
@@ -91,6 +93,7 @@ def overview(key: str, folder: str) -> Dict:
         "complete": summary.get("complete_worlds"), "runs": summary.get("gleitzeit_runs"),
         "checks": _check_status(summary.get("checks") or []), "dirty": engine.get("dirty"),
         "commit": engine.get("commit"),
+        "legacy_horizon": horizon_contract(engine) < HORIZON_CONTRACT,    # recorded under contract 1 (F9)
         "modified": datetime.fromtimestamp(os.path.getmtime(os.path.join(folder, "checks.json")),
                                            timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
     }

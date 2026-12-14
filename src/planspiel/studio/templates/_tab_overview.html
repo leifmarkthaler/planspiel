@@ -13,6 +13,7 @@
 <div class="facts">
   <div><span>Simulation code</span>{% if code.simulation %}<span class="badge passed">this installation's</span> - worlds play back here{% else %}<span class="badge incomplete">other</span> - steps shown, observations and truth not replayed{% endif %}</div>
   <div><span>Analysis code</span>{% if code.analysis %}<span class="badge passed">this installation's</span>{% elif code.analysis is sameas false %}<span class="badge incomplete">other</span> - saved results shown; a rendering here is not a reproduction of the original analysis{% else %}<span class="badge not-recorded">cannot be compared</span> - recorded before the analysis fingerprint{% endif %}</div>
+  <div><span>Horizon semantics</span>{% if code.horizon == code.horizon_here %}<span class="badge passed">contract {{ code.horizon }}</span> - observation window [0, H], no decision at H{% else %}<span class="badge incomplete">legacy - contract {{ code.horizon }}</span> - recorded by Planspiel 0.5.3 or earlier: an event after the horizon could change the final state, and events at the horizon after the first were dropped. These results are shown as recorded; assess whether the defect affected their outcomes (<a href="{{ docs_url('CHANGELOG.md') }}" target="_blank" rel="noopener">CHANGELOG 0.5.4</a>){% endif %}</div>
   <div><span>Fingerprints</span>schema {{ code.schema }} <span class="muted small">(<a href="{{ docs_url('docs/identity.md') }}" target="_blank" rel="noopener">identity</a>)</span></div>
 </div>
 {% set c = e.config_parsed or {} %}
