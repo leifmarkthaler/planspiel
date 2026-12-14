@@ -8,6 +8,9 @@ digest <code>{{ snap.model_digest[7:19] }}</code>) and its experiment, with the 
 simulation <code>{{ snap.planspiel.simulation_digest[7:19] }}</code>). It does not change: a changed draft is a new snapshot.
 The full hash, which every run of it carries into Gleitzeit: <code class="small">{{ h }}</code></p>
 {% for p in problems %}<div class="state-box mismatch"><code>{{ p }}</code></div>{% endfor %}
+{% if stale %}<div class="state-box mismatch" data-stale-snapshot><b>A new snapshot is needed</b> - this installation is not the code
+the snapshot froze, so it cannot be approved or run here. Take a new snapshot of the draft (its saved revision is unchanged):
+<ul class="plain">{% for p in stale %}<li><code>{{ p }}</code></li>{% endfor %}</ul></div>{% endif %}
 <div class="plans">
 {% for kind in ["preview", "run"] if kind in plans %}{% set p = plans[kind] %}
 <div class="card plan">

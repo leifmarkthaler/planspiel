@@ -1127,7 +1127,21 @@ async def run_experiment(exp: Experiment, out: str, snapshot: Optional[str] = No
 
 
 
-if __name__ == "__main__":
+def frozen_problems(frozen: Dict, raw: Dict) -> List[str]:
+    """F3: the runner's own check, before it submits anything - the code running now is the code the Studio
+    snapshot froze, and the model file is the snapshot's model (by digest)."""
+    from .identity import frozen_differences
+    problems = frozen_differences(frozen)
+    scenario = str(raw.get("scenario", ""))
+    if frozen.get("model_digest") and scenario.startswith("model:"):
+        import json as _json
+        with open(scenario[len("model:"):]) as f:
+            if core.digest(_json.load(f)) != frozen["model_digest"]:
+                problems.append("model: the model file is not the snapshot's model")
+    return problems
+
+
+def main(argv: Optional[List[str]] = None) -> None:
     parser = argparse.ArgumentParser(description="Run a Planspiel experiment.")
     parser.add_argument("experiment", help="the experiment's YAML file")
     parser.add_argument("--out", default=None)
@@ -1140,7 +1154,10 @@ if __name__ == "__main__":
     parser.add_argument("--snapshot", default=None,
                         help="the hash of the Studio snapshot this experiment was approved for (Studio passes "
                              "it): an input of every world's first run, in experiment.yaml and the summary")
-    args = parser.parse_args()
+    parser.add_argument("--frozen-identity", default=None,
+                        help="a JSON file with the code identity a Studio snapshot froze (Studio passes it): "
+                             "checked before anything is submitted - on a difference nothing runs (exit 3)")
+    args = parser.parse_args(argv)
     if args.snapshot is not None and not re.fullmatch(r"sha256:[0-9a-f]{64}", args.snapshot):
         sys.exit("--snapshot: a snapshot hash, sha256:<64 hex digits>")
     identity_now = engine_identity()
@@ -1153,6 +1170,15 @@ if __name__ == "__main__":
         path = raw["scenario"][len("model:"):]
         if not os.path.isabs(path):
             raw["scenario"] = "model:" + os.path.join(os.path.dirname(os.path.abspath(args.experiment)), path)
+    if args.frozen_identity:
+        import json as _json
+        with open(args.frozen_identity) as f:
+            problems = frozen_problems(_json.load(f), raw)
+        if problems:
+            print("Not run - the code is not the code the snapshot froze; a new snapshot is needed:", file=sys.stderr)
+            for p in problems:
+                print("  " + p, file=sys.stderr)
+            sys.exit(3)                              # nothing submitted, nothing written
     exp = Experiment.model_validate(raw)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out = args.out or os.path.join("experiments", "out", f"{exp.name}-{stamp}")
@@ -1168,3 +1194,7 @@ if __name__ == "__main__":
     # a check not executed (no case) fails too: zero comparisons are no evidence
     failed = [c for c in summary["checks"] if c["status"] != "passed"]
     sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

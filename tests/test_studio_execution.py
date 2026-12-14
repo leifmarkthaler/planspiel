@@ -310,3 +310,84 @@ def test_an_approval_binds_the_plan_the_page_showed(studio, monkeypatch):
     monkeypatch.setenv("GLEITZEIT_API_URL", ADDRESS)
     approval = _approve(c, h, "run")
     assert ws.approval(approval)["plan_digest"] == shown
+
+
+# ---------------------------------------------------------------- F3: the frozen identity is enforced
+
+def _changed_identity(monkeypatch, part="application_digest"):
+    """The installation changes - here its application code (a Planspiel update)."""
+    from planspiel import identity
+    real = identity.frozen_identity()
+    monkeypatch.setattr(identity, "frozen_identity", lambda: {**real, part: "sha256:" + "f" * 64})
+
+
+def test_a_snapshot_of_other_code_cannot_be_approved(studio, monkeypatch):
+    c, ws, draft, launcher, _ = studio
+    h = _snapshot(c, draft)
+    _changed_identity(monkeypatch)
+    page = c.get(f"/snapshots/{h}").text
+    assert "A new snapshot is needed" in page and "application_digest" in page and "Approve this" not in page
+    r = c.post(f"/snapshots/{h}/approve", data={"kind": "run", "plan_digest": "x"})
+    assert "a new snapshot is needed" in r.text and "for example after a Planspiel update" in r.text
+    assert not launcher.calls
+
+
+def test_a_change_between_approval_and_start_refuses_the_start(studio, monkeypatch):
+    c, ws, draft, launcher, _ = studio
+    h = _snapshot(c, draft)
+    approval = _approve(c, h, "run")
+    _changed_identity(monkeypatch, "simulation_digest")
+    r = c.post(f"/approvals/{approval}/start").text
+    assert "a new snapshot is needed" in r and "simulation code differs" in r
+    assert not launcher.calls and not ws.approval(approval)["used"]          # nothing started, nothing used up
+
+
+def test_the_runner_refuses_before_it_submits_anything(studio, monkeypatch, tmp_path):
+    """Between Start and the runner's start: the runner checks the frozen identity itself - on a difference
+    it exits 3 before any Gleitzeit run, and writes nothing."""
+    import json
+    from planspiel import experiment as ex
+    c, ws, draft, launcher, _ = studio
+    h = _snapshot(c, draft)
+    snap = ws.snapshot(h)
+    (tmp_path / "model.json").write_text(json.dumps(snap["model"]))
+    (tmp_path / "experiment.yaml").write_text("name: x\nscenario: model:model.json\nseeds: [0]\n"
+                                              "agents: [d_treat_none]\n")
+    frozen = execution.frozen_for_the_runner(snap)
+    (tmp_path / "identity.json").write_text(json.dumps({**frozen, "analysis_digest": "sha256:" + "e" * 64}))
+
+    def never(*a, **k):
+        raise AssertionError("submitted")
+    monkeypatch.setattr(ex, "run_experiment", never)
+    monkeypatch.setattr(ex.Runner, "_submit", never)
+    out = tmp_path / "out"
+    with pytest.raises(SystemExit) as stop:
+        ex.main([str(tmp_path / "experiment.yaml"), "--out", str(out), "--allow-dirty",
+                 "--frozen-identity", str(tmp_path / "identity.json"), "--snapshot", h])
+    assert stop.value.code == 3 and not out.exists()
+    # the model file is the snapshot's model, by digest
+    (tmp_path / "identity.json").write_text(json.dumps({**frozen, "model_digest": "sha256:" + "d" * 64}))
+    with pytest.raises(SystemExit) as stop:
+        ex.main([str(tmp_path / "experiment.yaml"), "--out", str(out), "--allow-dirty",
+                 "--frozen-identity", str(tmp_path / "identity.json"), "--snapshot", h])
+    assert stop.value.code == 3 and not out.exists()
+    # the unchanged identity passes the check (and would run)
+    assert ex.frozen_problems(frozen, {"scenario": "model:" + str(tmp_path / "model.json")}) == []
+
+
+def test_unchanged_code_runs_and_the_runner_gets_the_frozen_identity(studio):
+    """Positive control: nothing changed - approved, started; the runner's command carries the identity file."""
+    import json
+    c, ws, draft, launcher, _ = studio
+    h = _snapshot(c, draft)
+    c.post(f"/approvals/{_approve(c, h, 'run')}/start")
+    [call] = launcher.calls
+    i = call["cmd"].index("--frozen-identity")
+    with open(call["cmd"][i + 1]) as f:
+        assert json.load(f) == execution.frozen_for_the_runner(ws.snapshot(h))
+
+
+def test_a_snapshot_from_before_the_horizon_contract_needs_a_new_snapshot():
+    from planspiel.identity import frozen_differences, frozen_identity
+    old = {k: v for k, v in frozen_identity().items() if k != "horizon_contract"}
+    assert any(p.startswith("horizon_contract") for p in frozen_differences(old))

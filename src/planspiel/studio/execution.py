@@ -92,12 +92,31 @@ def check_experiment(text: str, spec: Optional[Dict]) -> Tuple[Optional[Dict], L
 
 def freeze(spec: Dict, experiment: Dict, draft: Dict) -> Dict:
     """The snapshot's content: model, experiment, and the identities of the code that will run them."""
-    from planspiel.identity import engine_identity, fingerprints
-    identity = engine_identity()
+    from planspiel.identity import frozen_identity
     return {"schema": SNAPSHOT_SCHEMA, "model": spec, "model_digest": core.digest(spec),
             "experiment": experiment,
             "draft": {"id": draft["id"], "revision": draft["revision"], "title": draft["title"]},
-            "planspiel": {"version": identity.get("version"), **fingerprints()}}
+            "planspiel": frozen_identity()}
+
+
+def identity_problems(snapshot: Dict) -> List[str]:
+    """Why this installation may not run the snapshot (F3): its frozen identity is not the running code's,
+    or the running compiler reads its model as another one. [] when it may. Checked before an approval, at
+    Start, and - by the runner itself (--frozen-identity) - before anything is submitted."""
+    from planspiel.identity import frozen_differences
+    from planspiel.model import Model, ModelError
+    problems = frozen_differences(snapshot.get("planspiel") or {})
+    try:
+        if core.digest(Model.from_spec(copy.deepcopy(snapshot["model"])).spec()) != snapshot["model_digest"]:
+            problems.append("model: this installation's compiler reads the snapshot's model as another model")
+    except (ModelError, KeyError, TypeError, ValueError) as exc:
+        problems.append(f"model: this installation cannot read the snapshot's model ({exc})")
+    return problems
+
+
+def frozen_for_the_runner(snapshot: Dict) -> Dict:
+    """What the runner checks before it submits anything: the frozen identity and the model's digest."""
+    return {**(snapshot.get("planspiel") or {}), "model_digest": snapshot["model_digest"]}
 
 
 def bounded(experiment: Dict) -> Dict:
@@ -159,9 +178,10 @@ def plan(snapshot: Dict, kind: str) -> Dict:
                 "gleitzeit": gleitzeit_address(), "gleitzeit_client": gleitzeit_client_version()}
 
 
-def command(experiment_file: str, out: str, snapshot_hash: str) -> List[str]:
-    """The runner's command line - the snapshot's hash, never the token."""
-    return [sys.executable, "-m", "planspiel.experiment", experiment_file, "--out", out, "--snapshot", snapshot_hash]
+def command(experiment_file: str, out: str, snapshot_hash: str, frozen_file: Optional[str] = None) -> List[str]:
+    """The runner's command line - the snapshot's hash and the frozen identity's file, never the token."""
+    return [sys.executable, "-m", "planspiel.experiment", experiment_file, "--out", out,
+            *(["--frozen-identity", frozen_file] if frozen_file else []), "--snapshot", snapshot_hash]
 
 
 def environment() -> Dict[str, str]:

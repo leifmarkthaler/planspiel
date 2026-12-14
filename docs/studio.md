@@ -79,7 +79,20 @@ with the session's CSRF token - never a link or a GET):
 
    The approve form carries the digest of the plan the page showed. The plan is computed again at the
    approval, and when it is no longer that one (the Gleitzeit address, the code or the installation
-   changed), nothing is approved: reload the page and approve what it shows. An approval names exactly
+   changed), nothing is approved: reload the page and approve what it shows.
+
+   **The frozen code is enforced.** A snapshot freezes the identity of the code that will run it: the
+   Planspiel version, the horizon contract, and the simulation, analysis and application fingerprints. It is
+   compared with the running code:
+   - on the snapshot's page;
+   - at the approval;
+   - at Start;
+   - by the runner itself before it submits anything (`--frozen-identity`; on a difference it exits without
+     submitting or writing).
+
+   The model is also checked: the running compiler must read it as the same model. On any difference the
+   snapshot cannot be approved or run here; take a new snapshot. The page says which part differs and
+   why, for example "the runner or Studio code differs (for example after a Planspiel update)". An approval names exactly
    one snapshot by hash, its kind and that plan.
 3. **Start** - uses the approval up atomically (a reload or a double click finds it gone), checks that the
    snapshot still has its hash and that the plan is still the one approved (the same Gleitzeit, the same

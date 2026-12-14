@@ -665,6 +665,10 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
     def snapshot_page(request: Request, h: str):
         snap = snapshot_or_404(h)
         plans, problems = {}, []
+        stale = execution.identity_problems(snap)          # F3: this installation may not run it
+        if stale:
+            return page(request, "snapshot.html", h=h, snap=snap, plans={}, problems=[], stale=stale,
+                        digests={}, run_into=run_into, nav="drafts")
         for kind in ("preview", "run"):
             try:
                 plans[kind] = execution.plan(snap, kind)
@@ -686,6 +690,10 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
             raise HTTPException(400, "kind: preview or run")
         if run_into is None:
             raise HTTPException(409, "Studio has no results folder to run into")
+        stale = execution.identity_problems(snap)
+        if stale:
+            return page(request, "_start_refused.html", problem="a new snapshot is needed - the code that would run "
+                        "it is not the code it froze: " + "; ".join(stale))
         plan = execution.plan(snap, kind)
         if f.get("plan_digest") != core.digest(plan):
             return page(request, "_start_refused.html",
@@ -701,8 +709,16 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
         approved (the same experiment, the same Gleitzeit)."""
         from planspiel import core
         try:
+            pending = ws.approval(approval_id)
+            snap = ws.snapshot(pending["snapshot"])
+        except WorkspaceError as exc:
+            return page(request, "_start_refused.html", problem=str(exc))
+        stale = execution.identity_problems(snap)         # F3: before anything is used up or started
+        if stale:
+            return page(request, "_start_refused.html", problem="a new snapshot is needed - the code that would run "
+                        "it is not the code it froze: " + "; ".join(stale))
+        try:
             a = ws.consume(approval_id)
-            snap = ws.snapshot(a["snapshot"])
         except WorkspaceError as exc:
             return page(request, "_start_refused.html", problem=str(exc))
         plan = execution.plan(snap, a["kind"])
@@ -718,13 +734,15 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
         inputs = ws.launch_inputs(approval_id, {
             "model.json": _json.dumps(snap["model"]),
             "experiment.yaml": _yaml.safe_dump({**plan["experiment"], "scenario": "model:model.json"},
-                                               sort_keys=False)})
+                                               sort_keys=False),
+            "identity.json": _json.dumps(execution.frozen_for_the_runner(snap))})
         os.makedirs(out)
         record = {"id": approval_id, "snapshot": a["snapshot"], "kind": a["kind"], "experiment": name,
                   "out": out, "gleitzeit": plan["gleitzeit"], "started": time.strftime("%Y-%m-%d %H:%M:%S"),
                   "status": "running", "draft": snap["draft"]}
         ws.record_run(approval_id, record)
-        pid = start_runner(execution.command(os.path.join(inputs, "experiment.yaml"), out, a["snapshot"]),
+        pid = start_runner(execution.command(os.path.join(inputs, "experiment.yaml"), out, a["snapshot"],
+                                             os.path.join(inputs, "identity.json")),
                            execution.environment(), os.path.join(out, "studio-run.log"),
                            execution.PREVIEW_TIMEOUT_S if a["kind"] == "preview" else None,
                            lambda outcome: ws.record_run(approval_id, outcome))

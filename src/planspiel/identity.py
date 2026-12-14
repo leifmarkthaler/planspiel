@@ -259,6 +259,34 @@ def scenario_identity(engine) -> Dict:
                     "it reads are not identified"}
 
 
+FROZEN = ("version", "horizon_contract", "simulation_digest", "analysis_digest", "application_digest")
+FROZEN_WHY = {"version": "Planspiel was updated",
+              "horizon_contract": "the horizon semantics differ",
+              "simulation_digest": "the simulation code differs",
+              "analysis_digest": "the analysis code differs",
+              "application_digest": "the runner or Studio code differs (for example after a Planspiel update)"}
+
+
+def frozen_identity() -> Dict:
+    """What a Studio snapshot freezes of the code that will run it, and what must still hold when it is
+    approved, started, and before the runner submits anything (F3, 0.5.4): the version, the horizon contract
+    and the three fingerprints."""
+    e = engine_identity()
+    return {k: e.get(k) for k in FROZEN}
+
+
+def frozen_differences(frozen: Dict, now: Optional[Dict] = None) -> list:
+    """Why the running code is not the code `frozen` names - [] when it is. A part the snapshot does not
+    record (a snapshot from before 0.5.4) counts as different: a new snapshot is needed."""
+    now = now if now is not None else frozen_identity()
+    out = []
+    for k in FROZEN:
+        if (frozen or {}).get(k) != now.get(k):
+            out.append(f"{k}: the snapshot's {str((frozen or {}).get(k))[:26]}, this installation's "
+                       f"{str(now.get(k))[:26]} - {FROZEN_WHY[k]}")
+    return out
+
+
 def same_environment(a: Dict, b: Dict) -> bool:
     """Ran in the same environment (interpreter, platform, dependency versions,
     Gleitzeit's source) - False when either did not record one."""

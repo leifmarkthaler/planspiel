@@ -26,6 +26,16 @@
 - **R4: an approval binds the plan that was shown.** The approve form carries the digest of the plan the
   snapshot's page showed. When the plan computed again at the approval is different, the approval is
   refused. Before, an approval recorded whatever plan was computed when the button was pressed.
+- **F3: a snapshot's frozen code is enforced, not only recorded.** The snapshot's identity (version, horizon
+  contract, simulation, analysis and application fingerprints) and its model (as the running compiler reads
+  it) are compared with the running code:
+  - on the snapshot's page and before an approval;
+  - at Start, before the approval is used up;
+  - by the runner itself before it submits anything (`--frozen-identity`, exit 3: nothing submitted,
+    nothing written).
+
+  On a difference a new snapshot is needed, and the reason is shown. Snapshots taken before 0.5.4 lack the
+  horizon contract and need a new snapshot. They stay readable.
 
 - **F9: the horizon contract 2 - results can change.** Until 0.5.3 the kernel checked the horizon *after* an
   event:
