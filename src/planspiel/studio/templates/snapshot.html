@@ -13,9 +13,14 @@ The full hash, which every run of it carries into Gleitzeit: <code class="small"
 <div class="card plan">
   <h2>{{ "Preview" if kind == "preview" else "Run" }}</h2>
   {% if kind == "preview" %}<p class="muted small">A real Gleitzeit run of a reduction: the first {{ p.experiment.seeds|length }} seeds, at most
-  {{ p.max_moments }} moments, no branching or interventions - stopped after {{ p.timeout_s }} s.</p>
+  {{ p.max_moments }} moments per world in exactly one Gleitzeit run per world, no branching or interventions. A world that does
+  not end in it is reported as truncated; nothing inferential is drawn from a preview.</p>
   {% else %}<p class="muted small">The experiment as written.</p>{% endif %}
   <table class="table compact">
+    <tr><td>Agents</td><td>{{ p.agents|join(", ") }}</td></tr>
+    <tr><td>Seeds</td><td>{{ p.seeds|join(", ") }}</td></tr>
+    <tr><td>Subjects per world</td><td>{{ p.subjects_per_world|join(", ") }}</td></tr>
+    <tr><td>Parameter combinations</td><td>{% if p.parameter_combinations %}{% for c in p.parameter_combinations %}<code>{{ c|tojson }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}none varied{% endif %}</td></tr>
     <tr><td>Worlds</td><td>{{ p.worlds }}</td></tr>
     <tr><td>Branch runs</td><td>{{ p.branch_runs }}</td></tr>
     <tr><td>Gleitzeit runs, at most</td><td>{{ p.runs_at_most }}</td></tr>

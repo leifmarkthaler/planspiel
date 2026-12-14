@@ -34,9 +34,9 @@ import yaml
 
 from planspiel import core
 
+from planspiel.experiment import PREVIEW_MAX_MOMENTS, PREVIEW_SEEDS  # the runner enforces them (F1)
+
 SNAPSHOT_SCHEMA = 1
-PREVIEW_SEEDS = 2
-PREVIEW_MAX_MOMENTS = 30
 PREVIEW_TIMEOUT_S = 600
 NOT_FROM_THE_EXPERIMENT = ("scenario",)        # Studio sets these: the scenario is the draft's model
 
@@ -110,6 +110,8 @@ def bounded(experiment: Dict) -> Dict:
         seeds = list(range(r.start, r.stop))
     out["seeds"] = list(seeds)[:PREVIEW_SEEDS]
     out["max_moments"] = min(int(out.get("max_moments", 90)), PREVIEW_MAX_MOMENTS)
+    out["max_runs"] = 1                          # exactly one Gleitzeit run per world - whatever was given (F1)
+    out["preview"] = True                        # the runner enforces the preview's limits and truncates
     out.pop("branching", None)
     out.pop("interventions", None)
     out["concurrency"] = min(int(out.get("concurrency", 8)), 4)
@@ -134,7 +136,13 @@ def plan(snapshot: Dict, kind: str) -> Dict:
             of = [a for a in agents if a in (b.of_agents or agents)]
             branches = len(configs) * len(of) * len(b.depths) * len(b.alternatives) * 2
         model_worlds = len(configs) * len(model_agents)
+        default_subjects = int(snapshot["model"].get("subjects", 1))
+        subjects = sorted({int(c.get("patients", default_subjects)) for c in configs})
+        combos = [dict(zip(exp.parameters, v)) for v in __import__("itertools").product(*exp.parameters.values())] \
+            if exp.parameters else []
         return {"kind": kind, "experiment": raw, "worlds": worlds, "branch_runs": branches,
+                "agents": agents, "seeds": exp.seed_list(), "subjects_per_world": subjects,
+                "parameter_combinations": combos,
                 "runs_at_most": worlds * exp.max_runs + branches, "max_moments": exp.max_moments,
                 "model_agents": model_agents,
                 "model_decisions_at_most": model_worlds * exp.max_moments * int(snapshot["model"].get("subjects", 1)),

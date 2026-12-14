@@ -4,6 +4,14 @@
 
 **Corrections (stabilization, release register "Planspiel 0.5.4 remediation plan"):**
 
+- **F1 - previews are bounded per world, not per run.** A preview's `max_moments` limited each Gleitzeit run,
+  while the world was continued up to `max_runs` (20) runs - up to 600 moments. Now a preview (the
+  experiment's `preview: true`, set by Studio) has exactly one Gleitzeit run per world, at most 2 seeds and
+  30 moments, no branching or interventions - refused otherwise by the runner itself. A world that does not
+  end in its run is recorded as `truncated` (not completed), the summary counts truncated worlds, and no
+  inferential comparison is drawn from a preview. The approval plan names agents, seeds, subjects per world
+  and parameter combinations.
+
 - **F9: the horizon contract 2 - results can change.** Until 0.5.3 the kernel checked the horizon *after* an
   event:
   - the first event after the horizon H was still handled, which could change the final state and moved the

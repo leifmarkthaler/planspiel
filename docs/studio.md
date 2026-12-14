@@ -57,9 +57,15 @@ with the session's CSRF token - never a link or a GET):
 1. **Snapshot** - the draft *as saved* (its model and its experiment, the Experiment view's YAML) is frozen
    with the identities of the code that will run it. Its hash names it; the same content is the same
    snapshot; a changed draft is a new one. A snapshot whose stored content no longer has its hash is refused.
-2. **Approve** - the snapshot's page shows two plans: a **preview** (the first 2 seeds, at most 30 moments,
-   no branching or interventions, stopped after 10 minutes) and the **run** as written - worlds, Gleitzeit
-   runs at most, model calls at most, the Gleitzeit address, the results folder. An approval names exactly
+2. **Approve** - the snapshot's page shows two plans:
+   - a **preview**: the first 2 seeds, at most 30 decision moments per world in **exactly one Gleitzeit run
+     per world** (never continued), and no branching or interventions. The runner itself enforces these
+     limits (`preview: true` in the experiment). A world that does not end within its run is reported as
+     **truncated**, not as completed, and a preview's summary draws no inferential comparison;
+   - the **run** as written.
+
+   Each plan names the agents, seeds, subjects per world, parameter combinations, worlds, Gleitzeit runs,
+   model calls, the Gleitzeit address and the results folder. An approval names exactly
    one snapshot by hash, its kind and that plan.
 3. **Start** - uses the approval up atomically (a reload or a double click finds it gone), checks that the
    snapshot still has its hash and that the plan is still the one approved (the same Gleitzeit, the same

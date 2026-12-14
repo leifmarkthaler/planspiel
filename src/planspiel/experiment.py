@@ -126,6 +126,11 @@ from .stats import COMPARED
 
 # ---------------------------------------------------------------- the experiment description
 
+PREVIEW_SEEDS = 2                 # a preview (F1): its seeds, moments per world, and one Gleitzeit run per world
+PREVIEW_MAX_MOMENTS = 30
+TRUNCATED = "truncated"           # a preview world that did not end in its one run
+
+
 def _unique(what: str, values: List) -> None:
     dup = sorted({str(v) for v in values if values.count(v) > 1})
     if dup:
@@ -239,9 +244,29 @@ class Experiment(BaseModel):
     # raise GLEITZEIT_MAX_LOOP_ITERATIONS and GLEITZEIT_MAX_COMMITS_PER_RUN on the server, then this
     gleitzeit_max_moments: int = Field(default=90, ge=1)
     max_runs: int = Field(default=20, ge=1)    # Gleitzeit runs per world (an original and its continuations)
+    # a preview (F1, 0.5.4): at most PREVIEW_SEEDS seeds and PREVIEW_MAX_MOMENTS moments per world, exactly one
+    # Gleitzeit run per world (no continuation), no branching or interventions; a world that does not end in
+    # it is "truncated", and no inferential comparison is drawn
+    preview: bool = False
     options: Optional[Dict] = None             # a model agent's sampling settings
     analysis: Optional[Analysis] = None
     evidence_timeout_s: float = Field(default=150.0, ge=0)   # E6: how long to wait for runs to be sealed
+
+    @model_validator(mode="after")
+    def _a_preview(self):
+        if not self.preview:
+            return self
+        if "max_runs" in self.model_fields_set and self.max_runs != 1:
+            raise ValueError(f"max_runs {self.max_runs}: a preview has exactly one Gleitzeit run per world")
+        self.max_runs = 1
+        seeds = self.seed_list()
+        if len(seeds) > PREVIEW_SEEDS:
+            raise ValueError(f"a preview has at most {PREVIEW_SEEDS} seeds, not {len(seeds)}")
+        if self.max_moments > PREVIEW_MAX_MOMENTS:
+            raise ValueError(f"a preview has at most {PREVIEW_MAX_MOMENTS} moments per world, not {self.max_moments}")
+        if self.branching or self.interventions:
+            raise ValueError("a preview has no branching or interventions")
+        return self
 
     @field_validator("seeds")
     @classmethod
@@ -526,6 +551,9 @@ class Runner:
             if state["done"]:
                 return runs, steps, sum(walls), None
             if len(runs) >= e.max_runs:
+                if e.preview:
+                    return runs, steps, sum(walls), (f"{TRUNCATED}: the preview's one Gleitzeit run of at most "
+                                                     f"{e.max_moments} moments ended before the world did")
                 return runs, steps, sum(walls), f"the world did not end within {len(runs)} runs (max_runs)"
             try:
                 run, wall = await self._submit(self.encounter_from, state, agent, run.workflow_id,
@@ -626,6 +654,8 @@ class Runner:
                # complete: every run succeeded (Run.ok - completed_with_warnings included, its
                # world is continued) and the world ended; else `incomplete` says why
                "ok": problem is None and final is not None, "incomplete": problem,
+               # a preview world that did not end in its one run (F1): not completed - truncated
+               "truncated": bool(problem and problem.startswith(TRUNCATED)),
                "start_hash": core.digest(start) if start is not None else None,
                "final_hash": core.digest(final) if final is not None else None,
                "moments": len(records), "agent_calls": sum(len(r["decided"]) for r in records),
@@ -914,6 +944,15 @@ def evaluate(rows: List[Dict], pairs: List[Dict], engine: ModuleType, branching:
 
 # ---------------------------------------------------------------- an experiment
 
+def analysis_of(exp: "Experiment", rows: List[Dict], pairs: List[Dict], engine: ModuleType, checks: List[Dict]) -> Dict:
+    """The summary's analysis entries; a preview's worlds are descriptive only (F1): outcomes, no
+    comparison, no conditions, no intervention effects - nothing inferential is drawn from a preview."""
+    if exp.preview:
+        out = analyse(exp.model_copy(update={"analysis": None}), rows, [], engine, checks)
+        return {**out, "comparisons": None, "conditions": None, "interventions": []}
+    return analyse(exp, rows, pairs, engine, checks)
+
+
 def recorded_variation(exp: "Experiment") -> Dict:
     """What the summary (checks.json) records of the parameter variation: the varied parameters and the
     acknowledgement that declared policies keep their defaults (F5) - experiment.yaml has both as given."""
@@ -979,7 +1018,7 @@ async def run_experiment(exp: Experiment, out: str, snapshot: Optional[str] = No
                            if s["record"].get("engine", {}).get("environment")})
 
     from .identity import scenario_identity
-    found = analyse(exp, rows, pairs, engine, ev["checks"])          # the analysis (analysis.py)
+    found = analysis_of(exp, rows, pairs, engine, ev["checks"])      # the analysis (analysis.py)
     summary = {"experiment": exp.name, **({"snapshot": snapshot} if snapshot else {}),
                "engine": engine_identity(), "scenario_identity": scenario_identity(engine),
                "scenario": {"module": engine.__name__, "name": engine.SCENARIO.get("name"),
@@ -992,6 +1031,9 @@ async def run_experiment(exp: Experiment, out: str, snapshot: Optional[str] = No
                **recorded_variation(exp),
                "outcomes": found["outcomes"],
                "worlds": len(originals),
+               **({"preview": {"truncated_worlds": sum(1 for o in originals if o.get("truncated")),
+                               "runs_per_world": 1, "max_moments": exp.max_moments,
+                               "inference": "none - a preview is descriptive only"}} if exp.preview else {}),
                "complete_worlds": sum(1 for o in originals if o["ok"]),
                "analysis": found["analysis"],
                "comparisons": found["comparisons"],
