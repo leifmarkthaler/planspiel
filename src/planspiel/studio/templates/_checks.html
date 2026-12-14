@@ -17,7 +17,12 @@
 {%- endmacro %}
 
 {% macro ready_check(ready, oob=False) -%}
-<span id="check-ready" class="check {{ 'valid' if ready.ready else 'invalid' }}" data-revision="{{ ready.revision }}"{% if oob %} hx-swap-oob="true"{% endif %}
-      title="{{ 'Snapshot takes revision ' ~ ready.revision ~ ' as saved' if ready.ready else (ready.model_problems or ready.experiment_problems)|join('; ') }}">
-<b>Snapshot</b> <span class="check-text">{% if ready.ready %}ready - revision {{ ready.revision }} as saved (model and experiment valid){% else %}not ready - revision {{ ready.revision }} as saved: {{ (ready.model_problems or ready.experiment_problems)[0] }}{% endif %}</span><span class="check-unsaved"> - the changes on this page are not in it: save first</span></span>
+{# the saved revision: what Studio checked of it - the very checks Snapshot makes (readiness() in app.py) #}
+{% set mp, ep = ready.model_problems, ready.experiment_problems %}
+<span id="check-ready" class="checks-group saved {{ 'is-ready' if ready.ready else 'not-ready' }}" data-revision="{{ ready.revision }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+<span class="checks-label">Saved revision {{ ready.revision }}:</span>
+<span class="check {{ 'invalid' if mp else 'valid' }}" title="{{ mp|join('; ') }}"><b>Model</b> {{ "not valid - " ~ mp[0] if mp else "valid" }}</span>
+<span class="check {{ 'unchecked' if mp else ('invalid' if ep else 'valid') }}" title="{{ ep|join('; ') }}"><b>Experiment</b> {% if mp %}not checked - the model is not valid{% elif ep %}{{ ep[0] if "no experiment saved" in ep[0] else "not valid - " ~ ep[0] }}{% else %}valid{% endif %}</span>
+<span class="check {{ 'valid' if ready.ready else 'invalid' }}"><b>Snapshot</b> {{ "ready" if ready.ready else "not ready" }}</span>
+<span class="check-unsaved">the changes on this page are not in revision {{ ready.revision }} - save first</span></span>
 {%- endmacro %}

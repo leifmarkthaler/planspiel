@@ -88,9 +88,10 @@ Planspiel Studio - authoring and access (decisions 0029, 0030):
   exactly as typed, asks before discarding visual edits not applied, and no longer sends the visual fields
   (it used to apply them too). Apply keeps the title and experiment typed on the page (they reverted to the
   saved ones). What is not saved is shown part by part (source, visual edits, experiment, title), the
-  browser asks before leaving, and only a successful save clears it. Model, experiment and snapshot
-  readiness are three checks; readiness is the saved revision's, by the checks *Snapshot* makes; a check
-  whose input changed is marked out of date; *Snapshot* is off while anything is unsaved. The Split
+  browser asks before leaving, and only a successful save clears it. The checks in two labelled lines:
+  *This page* (model, experiment - the text being edited; marked out of date when it changes) and *Saved
+  revision N* (its model, its experiment, snapshot readiness - by the checks *Snapshot* makes); *Snapshot*
+  is off while anything is unsaved. The Split
   divider can be dragged.
 - **World pages**: empty step panels in one line; the *verified* badge says what it covers - the
   observation hashes and resulting-state hashes checked, which decisions were replayed - and what not;

@@ -436,16 +436,20 @@ def test_leaving_with_unsaved_changes_asks_and_a_save_clears_them(page):
 
 def test_a_snapshot_is_of_the_saved_revision_and_only_when_nothing_is_unsaved(page):
     _new_draft(page)
-    assert "not ready - revision 1 as saved" in page.text_content("#check-ready")
+    flat = lambda sel: " ".join(page.inner_text(sel).split())                     # as shown
+    assert flat(".checks-group.page") == "This page: Model not validated Experiment not checked"
+    assert "Saved revision 1:" in flat("#check-ready") and "Snapshot not ready" in flat("#check-ready")
     page.get_by_role("button", name="Save").click()                              # stores the experiment shown
     page.wait_for_selector("text=Saved - revision 2")
-    assert "ready - revision 2 as saved" in page.text_content("#check-ready")
+    assert "Saved revision 2: Model valid Experiment valid Snapshot ready" in flat("#check-ready")
     page.fill("input[name=title]", "Changed again")
     assert page.locator("#snapshot-btn").is_disabled()
-    assert "save first" in page.text_content("#check-ready")
+    assert page.locator("#check-ready .check-unsaved").is_visible()
+    assert "not in revision 2 - save first" in flat("#check-ready")
     page.get_by_role("button", name="Save").click()
     page.wait_for_selector("text=Saved - revision 3")
-    assert "ready - revision 3 as saved" in page.text_content("#check-ready")
+    assert "Saved revision 3:" in flat("#check-ready") and "Snapshot ready" in flat("#check-ready")
+    assert not page.locator("#check-ready .check-unsaved").is_visible()
     page.get_by_role("button", name="Snapshot to run…").click()
     page.wait_for_url("**/snapshots/sha256:*")
     assert "revision 3" in page.text_content("main")

@@ -207,8 +207,8 @@
                 snap.title = unsavedForSnapshot ? 'Save first - a snapshot freezes the draft as saved'
                                                 : 'Freeze the draft as saved - model and experiment - to preview or run it in Gleitzeit';
             }
-            const ready = ed.querySelector('#check-ready');
-            if (ready) ready.classList.toggle('unsaved', unsavedForSnapshot);
+            // (the saved revision's checks read "not in revision N" from #editor.is-dirty - a class on the
+            // swapped-in #check-ready would be reset by HTMX settling it)
             window.__studioDirty = d;
         };
         const stale = kinds => kinds.forEach(k => ed.querySelectorAll(`[data-check="${k}"]`).forEach(el => {

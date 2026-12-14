@@ -174,7 +174,11 @@ def test_the_three_checks_and_readiness_of_the_saved_revision(studio):
     from planspiel.studio.authoring import BLANK
     page = c.get(f"/drafts/{draft}").text
     assert 'id="check-model"' in page and 'id="check-experiment"' in page and 'id="check-ready"' in page
-    assert "not ready - revision 1 as saved: no experiment saved yet" in page
+    import re as _re
+    flat = lambda html: _re.sub(r"\s+", " ", _re.sub(r"<[^>]+>", " ", html))
+    assert "This page: Model not validated" in flat(page)                    # each says what it describes
+    assert "Saved revision 1: Model valid Experiment no experiment saved yet" in flat(page)
+    assert "Snapshot not ready" in flat(page)
     v = c.post(f"/drafts/{draft}/validate", data={"source": BLANK}).text
     assert 'id="check-model" class="check valid"' in v and 'hx-swap-oob="true"' in v
     bad = c.post(f"/drafts/{draft}/experiment/check", data={"source": BLANK, "experiment": "name: x\nagents: [nobody]\n"}).text
@@ -184,7 +188,8 @@ def test_the_three_checks_and_readiness_of_the_saved_revision(studio):
     import html
     saved = c.post(f"/drafts/{draft}/save", data={"source": BLANK, "title": "t", "revision": "1",
                                                   "experiment": html.unescape(template)}).text
-    assert 'data-save="ok"' in saved and "ready - revision 2 as saved" in saved and 'id="check-ready" class="check valid"' in saved
+    assert 'data-save="ok"' in saved and 'id="check-ready" class="checks-group saved is-ready"' in saved
+    assert "Saved revision 2: Model valid Experiment valid Snapshot ready" in flat(saved)
     snap = c.post(f"/drafts/{draft}/snapshot", data={"revision": "2"})
     assert snap.headers.get("HX-Redirect", "").startswith("/snapshots/sha256:")
     failed = c.post(f"/drafts/{draft}/save", data={"source": BLANK, "title": "t", "revision": "1"}).text

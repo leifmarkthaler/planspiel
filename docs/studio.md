@@ -40,11 +40,12 @@ with the arrow keys); its position is kept.
 
 What is not saved is shown beside the revision, each part on its own - the source, visual edits not yet
 applied, the experiment, the title; leaving the page then makes the browser ask. Only a successful *Save*
-clears it; a refused save (another tab saved first) keeps everything on the page. Three checks stand
-apart: **Model** (*Validate*), **Experiment** (*Check experiment*, against the model as the source reads
-now) and **Snapshot** - whether the revision *as saved* passes exactly the checks *Snapshot* makes. A
-check whose input changed since is marked out of date; *Snapshot* is off while anything is not saved,
-since it freezes the saved revision, not the page.
+clears it; a refused save (another tab saved first) keeps everything on the page. The checks show in two
+labelled lines, each naming what it describes. **This page**: *Model* (*Validate*) and *Experiment*
+(*Check experiment*, against the model as the source on the page reads) - the text being edited, saved
+or not; a check whose input changed since is marked out of date. **Saved revision N**: its model, its
+experiment and whether it can be snapshot - exactly the checks *Snapshot* makes, run by Studio on every
+save. *Snapshot* is off while anything is not saved, since it freezes the saved revision, not the page.
 
 Studio runs nothing new itself (decision 0030): a preview or an experiment of a draft is a Gleitzeit run.
 

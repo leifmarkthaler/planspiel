@@ -50,8 +50,11 @@
     {% endif %}
   </div>
   <div class="checks" aria-live="polite">
-    {{ model_check(state if state.validated else (none if state.ok else state)) }}
-    {{ experiment_check() }}
+    <span class="checks-group page" title="Validate and Check experiment check the text on this page, saved or not">
+      <span class="checks-label">This page:</span>
+      {{ model_check(state if state.validated else (none if state.ok else state)) }}
+      {{ experiment_check() }}
+    </span>
     {{ ready_check(ready) }}
   </div>
   <div class="draft-actions">

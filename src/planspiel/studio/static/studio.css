@@ -230,14 +230,17 @@ tr.differs td:last-child { color: #9a3412; font-weight: 500; }
 .split-handle:hover, .split-handle:focus { background: #bfdbfe; outline: none; }
 .dirty { font-size: 0.78rem; color: var(--text3); }
 .dirty.has-changes { color: #92400e; background: #fef3c7; padding: 0 0.45rem; border-radius: 4px; font-weight: 600; }
-.checks { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin: 0.6rem 0 0; font-size: 0.82rem; }
+.checks { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.6rem 0 0; font-size: 0.82rem; }
+.checks-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; }
+.checks-label { font-weight: 600; color: var(--text2); min-width: 8.5rem; }
 .check { padding: 0.15rem 0.55rem; border-radius: 4px; background: var(--bg3); color: var(--text2); }
 .check.valid { background: #dcfce7; color: #166534; }
 .check.invalid { background: #fee2e2; color: #991b1b; }
 .check-stale, .check-unsaved { display: none; }
+.check-unsaved { color: #92400e; font-weight: 600; }
 .check.stale { background: #fef3c7; color: #92400e; }
-.check.stale .check-stale, .check.unsaved .check-unsaved { display: inline; }
-.check.unsaved { box-shadow: inset 0 0 0 1px #fcd34d; }
+.check.stale .check-stale, #editor.is-dirty #check-ready .check-unsaved { display: inline; }
+#editor.is-dirty #check-ready > .check { opacity: 0.7; }
 #state [data-check].stale { opacity: 0.55; }
 #state [data-check].stale::before { content: "Out of date - its input changed since this check"; display: block; font-size: 0.78rem; font-weight: 600; color: #92400e; margin-top: 1rem; }
 #state [data-check].stale > .state-box { margin-top: 0.3rem; }
