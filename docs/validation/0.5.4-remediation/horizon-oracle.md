@@ -17,11 +17,15 @@ For a world with horizon H (an integer minute):
    events, and those at t <= H are processed.
 5. **The end at the horizon.** When the next event is after H, or the events at H are done, the world
    ends: `end = "horizon"`, nobody pending, **clock = H**. Final outcomes are evaluated at that clock.
-6. **The other ends are unchanged.**
-   - The scenario's `finished()` is asked after a moment's events, as before.
-   - An empty queue before H ends the world with "no more events" (or the scenario's own reason) at the
-     clock of the last event.
-   - When both apply, the horizon is recorded (as `step()` did before).
+6. **The order of ends** (after a moment's events):
+   1. A terminal event does not stop processing at once. The moment's remaining events, and later ones up
+      to the next decision or H, still run.
+   2. The horizon first: if events at H were processed, or events after H remain queued, the world ends
+      at the horizon, with clock H, even when the scenario's `finished()` would also say it is over.
+   3. Then the scenario's `finished()`: if it says so, the world ends with its own reason, at the clock of
+      the last event.
+   4. Then an empty queue with nobody deciding: "no more events", at the last event. A subject still
+      present is censored there, not at H.
 7. **Same-time cascades.** More than 1,000,000 events at one minute is an execution error. It never
    produces a completed or a truncated world.
 8. **One implementation.** `first_moment()` and `step()` both run events through `core.run_events()`.
@@ -41,6 +45,10 @@ leaving time minus arrival, or the final clock minus arrival when the subject ne
 | first arrival after H | 150 arrival | – | 100, horizon | 150 |
 | terminal, then queued | 50 discharge (finished), 60 x, 120 y | 50, 60 | 100, horizon | 120 |
 | terminal, nothing after | 50 discharge (finished), 60 x | 50, 60 | 60, the scenario's own | – |
+| finished, nothing left | 50 discharge (finished) | 50 | **50, the scenario's own** (order 3) | – |
+| finished, an event after H queued | 50 discharge (finished), 120 y | 50 | **100, horizon** (order 2: the horizon wins) | 120 |
+| finished exactly at H | 100 discharge (finished) | 100 | **100, horizon** (order 2: events at H processed) | – |
+| terminal, same minute after it | 50 discharge (finished), 50 same (p6), 60 x | 50 discharge, 50 same, 60 | 60, the scenario's own (order 1: not stopped at once) | – |
 | decider before H | 90 ask (d1), 95 x | 90 | 90; d1 pending | 95 |
 | decider due at H | 90 ask d1; d1's action creates effect at 100; also 100 ask_at_h (p1, d2), 100 after (p6) | 90; then ask_at_h, effect, after | 100, horizon; nobody pending | – |
 | action's effect after H | as above, effect at 101 | 90 | 100, horizon | 101 |

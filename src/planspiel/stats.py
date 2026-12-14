@@ -467,7 +467,8 @@ def eligibility(tested: Dict, miss: Dict) -> Dict:
     conditions (F10, 0.5.4): the paired estimate is over the subjects both agents share, a narrower question
     than the intended population - it stays a descriptive result, with no validated interval, and the estimand
     is not changed. The reasons are machine-readable (code and count). Outcome missingness among matched
-    subjects keeps the existing rules."""
+    subjects keeps the existing rules. It never increases what may be reported: a comparison already known
+    inadequate (the estimate only, never an interval) stays inadequate and only gains the reasons."""
     reasons = []
     if miss["execution"]["worlds"]:
         reasons.append({"code": "execution_missingness", "worlds": miss["execution"]["worlds"]})
@@ -479,6 +480,11 @@ def eligibility(tested: Dict, miss: Dict) -> Dict:
                      f"under both agents" if r["code"] == "execution_missingness" else
                      f"population mismatch: {r['subjects']} subject{'s' if r['subjects'] != 1 else ''} under one "
                      f"agent only" for r in reasons)
+    if tested["state"] == "inadequate":
+        # never more than before (GA-2): known inadequate reports the estimate only - it stays that way and
+        # gains the reasons; becoming "outside" would allow an exploratory interval 0.5.3 never showed
+        return {**tested, "reason": f"{tested['reason']}; also {text}", "reasons": reasons,
+                "before_eligibility": "inadequate"}
     return {**tested, "state": "outside", "reason": f"outside tested conditions - {text}; the estimate is over the "
             "subjects both agents share, descriptive only", "reasons": reasons, "before_eligibility": tested["state"]}
 

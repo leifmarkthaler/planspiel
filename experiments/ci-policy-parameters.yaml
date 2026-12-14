@@ -1,0 +1,14 @@
+# F5 (0.5.4): a varied parameter that a declared policy reads. The policy d_cut keeps the model's default
+# threshold (0.3: it never treats) while the worlds take 0.5 - which the experiment must acknowledge in
+# fixed_policy_parameters; the acknowledgement is recorded with the run. CI's live job runs it and
+# tests/live/check_policy_parameters.py reads the run's checks.json and experiment.yaml.
+name: ci-policy-parameters
+scenario: model:models/declared-threshold.json
+seeds: [0, 1]
+worlds:
+  patients: [3]
+parameters:
+  threshold: [0.5]
+fixed_policy_parameters: [threshold]
+agents: [d_cut, d_treat_none]
+max_moments: 6

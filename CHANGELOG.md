@@ -26,10 +26,26 @@
   **Earlier results:** worlds recorded by Planspiel 0.5.3 and earlier (no `horizon_contract` in their engine
   identity) are labelled "legacy horizon semantics" in Studio, in reports and in dataset exports. They are
   still read and their identities are unchanged, but they are not replayed under contract 2. **If you have
-  results from 0.5.3 or earlier, assess whether the defect affected them:** a world is affected only when
-  events fell after its horizon or more than one fell at it. Time outcomes of subjects still present at the
-  end were measured to the last handled event, not to H. The archived validation results are labelled
-  historical (`docs/validation/README.md`).
+  results from 0.5.3 or earlier, assess whether the defect affected them.** Check each of these:
+  - **An event after H was handled:** the first event later than H changed the state, and the clock ended
+    past H.
+  - **Several events at exactly H:** only the first was processed; the rest stayed in the queue.
+  - **Repeating declarative operations at exactly H** (`every(...)` updates, measurements, events): contract
+    1 never scheduled them, so they are missing from an old world *and* from its queue. Unlike the other two
+    defects, they cannot be seen by looking for queued events at H.
+  - **The final observation time:** a world that ended by the horizon has its clock at H under contract 2.
+    Under contract 1 it was the time of the last handled event, possibly past H. Time outcomes cut off at
+    the end (for example time in system for subjects still present) were measured to that clock.
+  - **Decisions due at or after H:** within a step, contract 1 already ended the world and asked nobody.
+    But a world's start (`first_moment()`, and `spondylodiscitis`'s own copy of it) did not check the
+    horizon. A world whose first decider became due at or after H was asked, and that decision was applied
+    past H. Under contract 2 nobody decides at H.
+  - **Worlds without decisions** (`first_moment()` runs them whole): the horizon was not checked at all, so
+    such a world ran through every event in its queue, however far past H.
+
+  The other ends are unchanged and apply to both contracts. A world that runs out of events before H ends at
+  its last event, so subjects still present are censored there, not at H. The order of ends is in
+  `docs/api.md`. The archived validation results are labelled historical (`docs/validation/README.md`).
 - **F10: unmatched subjects - classifications can change.** A paired comparison now reports, each in its
   own unit:
   - *outcome missingness*: missing outcomes among subjects both agents have;

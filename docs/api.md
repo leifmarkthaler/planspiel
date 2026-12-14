@@ -71,6 +71,22 @@ planspiel.core.draw(state, stream, at=None)
 planspiel.core.gauss(state, stream, mu=0.0, sigma=1.0, at=None)
 ```
 
+**The horizon** (`horizon_min`, contract 2 since 0.5.4; `docs/validation/0.5.4-remediation/horizon-oracle.md`):
+- **Observation window [0, H]:** every event at a minute up to and including H is processed, in queue order
+  (time, priority, order of scheduling), including events created at H.
+- **After H:** no event is handled; such events stay in the queue.
+- **Decision window [0, H):** nobody is asked to decide at H.
+
+**The order of ends**, after each moment's events (all events at one minute, up to the next decision):
+1. A terminal event (a scenario's handler noting that the world is over) does **not** stop processing at
+   once. The remaining events of that moment, and of later moments up to the next decision or H, still run.
+2. The horizon is checked first. If events at H were processed, or events after H remain in the queue, the
+   world ends at the horizon, with clock H, even when the scenario's `finished()` would also say it is over.
+3. Otherwise the scenario's `finished()` is asked. If it says so, the world ends with its own reason, at the
+   clock of the last event.
+4. Otherwise, if the queue is empty and nobody decides, the world ends with "no more events", also at the
+   last event's clock. Subjects still present are then censored there, not at H.
+
 `keyed` gives the uniform number that belongs to `(seed, stream, key)` - the same in every branch and
 policy, whatever the order of asking; use it for anything that should stay aligned across
 counterfactual worlds ([random-streams.md](random-streams.md)). `draw` is a counter per stream - its

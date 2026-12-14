@@ -179,6 +179,15 @@ def new_state(seed: int, scenario: Dict, horizon_min: int, **extra) -> Dict:
 #     at H take effect;
 #   - a world that ends by the horizon has its clock at H - final outcomes are evaluated at H;
 #   - the other ends are unchanged: the scenario's finished(), "no more events" before H.
+# The order of ends (after a moment's events; unchanged from contract 1 except that the horizon is now
+# checked here, never inside the loop):
+#   1. a terminal event does not stop processing at once - the moment's remaining events (and later ones,
+#      up to the next decision or H) still run;
+#   2. the horizon first: events at H processed, or events after H still queued -> end "horizon", clock H
+#      (even when finished() would also say so);
+#   3. then the scenario's finished() -> its own end, at the clock of the last event;
+#   4. then an empty queue with nobody deciding -> "no more events", at the last event (a subject still
+#      present is censored there, not at H).
 # Before 0.5.4 (contract 1) the horizon was checked after an event: the first event after H was handled
 # (and set the clock past H), and the events at H after the first were dropped. Records carry the
 # contract (engine identity "horizon_contract"); without it they were made under contract 1.

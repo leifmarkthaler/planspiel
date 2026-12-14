@@ -141,3 +141,26 @@ def test_binary_bounds_count_the_unmatched_subject_and_agree_with_the_classifica
     assert abs(c["difference"] - 0.25) < 1e-12                      # 1 of 4 subjects per seed
     assert c["bounds"]["missing_values"] == 1                       # the bounds include the unmatched subject
     assert c["missingness"]["population_mismatch"] == {"subjects": 1}
+
+
+def test_eligibility_never_increases_what_may_be_reported(monkeypatch):
+    """GA-2: a comparison the tested conditions call inadequate (the estimate only, never an interval) stays
+    inadequate when execution missingness or a population mismatch is added - it gains the reasons, and an
+    exploratory interval, asked for, still does not appear (as "outside" would allow)."""
+    real = stats.tested_state
+
+    def inadequate(*a, **k):
+        return {**real(*a, **k), "state": "inadequate", "reason": "tested at 30 seeds and found inadequate"}
+    monkeypatch.setattr(stats, "tested_state", inadequate)
+    a, b = continuous()
+    a[0]["p5"] = 9.0
+    c = stats.paired(rows(a, b), engine("grade"), "A", "B", "y", exploratory_intervals=True)
+    assert c["tested"]["state"] == "inadequate" and c["ci"] is None and not c.get("exploratory")
+    assert c["tested"]["reasons"] == [{"code": "population_mismatch", "subjects": 1}]
+    assert "found inadequate" in c["tested"]["reason"] and "population mismatch" in c["tested"]["reason"]
+    # and "outside" stays what it was: an exploratory interval only when asked for
+    monkeypatch.setattr(stats, "tested_state", real)
+    c = stats.paired(rows(a, b), engine("grade"), "A", "B", "y", exploratory_intervals=True)
+    assert c["tested"]["state"] == "outside" and c["ci"] is not None and c["exploratory"] is True
+    c = stats.paired(rows(a, b), engine("grade"), "A", "B", "y")
+    assert c["ci"] is None

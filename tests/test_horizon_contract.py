@@ -201,3 +201,28 @@ def test_a_same_time_cascade_beyond_the_limit_is_an_error_never_a_world(monkeypa
     with pytest.raises(Exception) as caught:
         core.first_moment(world((50, "again", {})), Cascade())
     assert "cascade" in str(caught.value)
+
+
+# ---------------------------------------------------------------- the order of ends (GA-5)
+
+
+def test_finished_with_nothing_left_ends_on_its_own_terms_at_its_own_time():
+    s = core.first_moment(world((50, "discharge", {"end": True})), Probe())
+    assert s["trace"] == [(50, "discharge")] and (s["clock"], s["end"]) == (50, "all done")
+
+
+def test_finished_with_an_event_after_h_queued_ends_at_the_horizon():
+    s = core.first_moment(world((50, "discharge", {"end": True}), (120, "y", {})), Probe())
+    assert s["trace"] == [(50, "discharge")]
+    assert (s["clock"], s["end"]) == (100, "horizon") and queue_times(s) == [120]
+
+
+def test_finished_exactly_at_h_ends_at_the_horizon():
+    s = core.first_moment(world((100, "discharge", {"end": True})), Probe())
+    assert s["trace"] == [(100, "discharge")] and (s["clock"], s["end"]) == (100, "horizon")
+
+
+def test_a_terminal_event_does_not_stop_the_moment_at_once():
+    s = core.first_moment(world((50, "discharge", {"end": True}), (50, "same", {"priority": 6}), (60, "x", {})),
+                          Probe())
+    assert s["trace"] == [(50, "discharge"), (50, "same"), (60, "x")] and (s["clock"], s["end"]) == (60, "all done")
