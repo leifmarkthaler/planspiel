@@ -1,0 +1,23 @@
+{# The editor's three checks, each its own element - Validate, Check experiment and Save replace
+   theirs out of band; the browser marks a result out of date once its input changes (studio.js). #}
+{% macro model_check(state, oob=False) -%}
+{% if state is none %}{% set cls, text = "unchecked", "not validated" %}
+{% elif not state.validated %}{% set cls, text = ("unchecked", "reads as a model - not validated") if state.ok else ("invalid", "does not read as a model") %}
+{% else %}{% set cls, text = ("valid", "valid") if state.ok else ("invalid", "not valid - " ~ state.problems|length ~ " problem" ~ ("" if state.problems|length == 1 else "s")) %}{% endif %}
+<span id="check-model" class="check {{ cls }}" data-check="model" data-checked="{{ 'yes' if state and state.validated else 'no' }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+<b>Model</b> <span class="check-text">{{ text }}</span><span class="check-stale"> - changed since checked</span></span>
+{%- endmacro %}
+
+{% macro experiment_check(problems=none, oob=False) -%}
+{% if problems is none %}{% set cls, text = "unchecked", "not checked" %}
+{% elif problems %}{% set cls, text = "invalid", "not valid - " ~ problems|length ~ " problem" ~ ("" if problems|length == 1 else "s") %}
+{% else %}{% set cls, text = "valid", "valid for this model" %}{% endif %}
+<span id="check-experiment" class="check {{ cls }}" data-check="experiment" data-checked="{{ 'no' if problems is none else 'yes' }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+<b>Experiment</b> <span class="check-text">{{ text }}</span><span class="check-stale"> - changed since checked</span></span>
+{%- endmacro %}
+
+{% macro ready_check(ready, oob=False) -%}
+<span id="check-ready" class="check {{ 'valid' if ready.ready else 'invalid' }}" data-revision="{{ ready.revision }}"{% if oob %} hx-swap-oob="true"{% endif %}
+      title="{{ 'Snapshot takes revision ' ~ ready.revision ~ ' as saved' if ready.ready else (ready.model_problems or ready.experiment_problems)|join('; ') }}">
+<b>Snapshot</b> <span class="check-text">{% if ready.ready %}ready - revision {{ ready.revision }} as saved (model and experiment valid){% else %}not ready - revision {{ ready.revision }} as saved: {{ (ready.model_problems or ready.experiment_problems)[0] }}{% endif %}</span><span class="check-unsaved"> - the changes on this page are not in it: save first</span></span>
+{%- endmacro %}

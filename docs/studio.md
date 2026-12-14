@@ -30,6 +30,22 @@ no world is created. A visual edit that would make the model invalid is refused,
 workspace; a symlink in the way is refused, also one placed between the check and the write. A source
 that does not read as a model is kept as it is.
 
+The visual fields name the source text they were built from. Once the source changes, the visual view
+is marked out of date and *Apply to source* is off; a forced apply is refused by Studio, and nothing on
+the page changes - so the visual fields never overwrite source edits. *Update view from source* rebuilds
+the view from the source exactly as typed (comments and layout kept); visual edits not yet applied are
+discarded then, and Studio asks first. *Apply to source* writes the source anew from the model, so its
+comments and layout are not kept. The divider between the two panes of Split can be dragged (or moved
+with the arrow keys); its position is kept.
+
+What is not saved is shown beside the revision, each part on its own - the source, visual edits not yet
+applied, the experiment, the title; leaving the page then makes the browser ask. Only a successful *Save*
+clears it; a refused save (another tab saved first) keeps everything on the page. Three checks stand
+apart: **Model** (*Validate*), **Experiment** (*Check experiment*, against the model as the source reads
+now) and **Snapshot** - whether the revision *as saved* passes exactly the checks *Snapshot* makes. A
+check whose input changed since is marked out of date; *Snapshot* is off while anything is not saved,
+since it freezes the saved revision, not the page.
+
 Studio runs nothing new itself (decision 0030): a preview or an experiment of a draft is a Gleitzeit run.
 
 ## Running a draft (snapshot, approval, start)
@@ -95,6 +111,14 @@ YAML in colours, and the draft's source (Python) and experiment (YAML) are code 
 numbers. These are CodeMirror 5.65.2 and the JSON tree of Gleitzeit's UI, both shipped with the
 package (CodeMirror's MIT licence beside it) - nothing is loaded from elsewhere. Without JavaScript the
 same content shows as plain text.
+
+In a world's step, panels with nothing in them (no invalid actions, no events, no resource operations)
+are named in one line instead of taking space. The *verified* badge over the observations opens what it
+covers: which decisions were replayed, the observation hashes they were checked against (recorded with
+the previous decision; for the first, the start state bound to `runs.jsonl`), the resulting-state hashes
+- and what it does not: it is a replay in Studio, not a run in Gleitzeit; actions, events and resources
+are shown as read from the verified records; the hidden truth is derived, with no recorded hash. The
+hidden truth lists its subjects closed, with a filter by name or value.
 
 ## What a world page guarantees
 

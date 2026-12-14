@@ -523,19 +523,60 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
         from .execution import template
         return template(d["model"]) if d.get("model") else "name: my-experiment\nseeds: {start: 0, stop: 10}\n"
 
+    def readiness(d: Dict) -> Dict:
+        """Can the draft *as saved* be snapshot - exactly the checks Snapshot makes, for that revision."""
+        from planspiel.model import Model, ModelError
+        from .execution import check_experiment as check
+        model_problems, experiment_problems, raw = [], [], None
+        spec = d.get("model")
+        if spec is None:
+            model_problems.append("the saved source does not read as a model")
+        else:
+            try:
+                model_problems += Model.from_spec(spec).problems()
+            except ModelError as exc:
+                model_problems.append(str(exc))
+        if d.get("experiment") is None:
+            experiment_problems.append("no experiment saved yet - Save stores the one in the Experiment view")
+        elif not model_problems:
+            raw, experiment_problems = check(d["experiment"], spec)
+        return {"revision": d["revision"], "model_problems": model_problems, "experiment_problems": experiment_problems,
+                "raw": raw, "ready": not model_problems and not experiment_problems}
+
+    def norm(text) -> str:
+        return (text or "").replace("\r\n", "\n").replace("\r", "\n").lstrip("\n")
+
+    def unsaved(d: Dict, source: str, experiment: Optional[str], title: str) -> List[str]:
+        """What the editor holds that the saved revision does not (the browser tracks changes after that)."""
+        out = []
+        if norm(source) != norm(d["source"]):
+            out.append("source")
+        saved_experiment = d.get("experiment") if d.get("experiment") is not None else experiment_template(d)
+        if experiment is not None and norm(experiment) != norm(saved_experiment):
+            out.append("experiment")
+        if title != d["title"]:
+            out.append("title")
+        return out
+
+    def editor(request: Request, name: str, d: Dict, view: str, source: str, experiment: Optional[str],
+               title: str, state: Dict, **more) -> HTMLResponse:
+        return page(request, name, d={**d, "source": source, "experiment": experiment, "title": title},
+                    view=view if view in ("source", "visual", "split", "experiment") else "split",
+                    state=state, experiment_template=experiment_template(d), visual_of=authoring.text_digest(source),
+                    unsaved=unsaved(d, source, experiment, title), ready=readiness(d), **more)
+
     @app.get("/drafts/{draft_id}", response_class=HTMLResponse)
     def draft(request: Request, draft_id: str, view: str = "split"):
         d = draft_or_404(draft_id)
-        return page(request, "draft.html", d=d,
-                    view=view if view in ("source", "visual", "split", "experiment") else "split",
-                    state=authoring.state(d["source"]), experiment_template=experiment_template(d), nav="drafts")
+        return editor(request, "draft.html", d, view, d["source"], d.get("experiment"), d["title"],
+                      authoring.state(d["source"]), nav="drafts")
 
     @app.post("/drafts/{draft_id}/validate", response_class=HTMLResponse)
     async def validate(request: Request, draft_id: str):
         """Static only: the model's constructors and checks - no world is created (decision 0030)."""
         draft_or_404(draft_id)
         f = form_of(await request.form())
-        return page(request, "_draft_state.html", state=authoring.state(f.get("source", ""), validated=True))
+        return page(request, "_validated.html", state=authoring.state(f.get("source", ""), validated=True))
 
     @app.post("/drafts/{draft_id}/edit", response_class=HTMLResponse)
     async def visual_edit(request: Request, draft_id: str):
@@ -543,10 +584,19 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
         source regenerated from it (unsaved until Save)."""
         d = draft_or_404(draft_id)
         f = form_of(await request.form())
-        source, problems = authoring.apply_edits(f.get("source", ""), f)
-        return page(request, "_draft_editor.html", d={**d, "source": source, "experiment": f.get("experiment", d.get("experiment"))},
-                    view=f.get("view", "split"), state=authoring.state(source, extra=problems),
-                    experiment_template=experiment_template(d))
+        source = f.get("source", "")
+        edits = any(k.startswith("e:") for k in f)
+        if edits and f.get("visual_of") != authoring.text_digest(source):
+            # the fields were built from another source text: applying them would silently undo the
+            # source edits made since - refused; the page (source and visual edits) stays as it is
+            r = page(request, "_visual_refused.html")
+            r.headers["HX-Retarget"], r.headers["HX-Reswap"] = "#state", "innerHTML"
+            return r
+        # Update view from source (no visual fields): the source exactly as typed - comments and layout kept
+        source, problems = authoring.apply_edits(source, f) if edits else (source, [])
+        return editor(request, "_draft_editor.html", d, f.get("view", "split"), source,
+                      f.get("experiment", d.get("experiment")), (f.get("title") or d["title"])[:200],
+                      authoring.state(source, extra=problems))
 
     @app.post("/drafts/{draft_id}/save", response_class=HTMLResponse)
     async def save(request: Request, draft_id: str):
@@ -565,7 +615,8 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
                                model=model.spec() if model else None, experiment=experiment_text)
         except Conflict as exc:
             return page(request, "_draft_saved.html", conflict=str(exc), revision=based_on)
-        return page(request, "_draft_saved.html", conflict=None, revision=revision, valid=model is not None)
+        return page(request, "_draft_saved.html", conflict=None, revision=revision, valid=model is not None,
+                    ready=readiness(ws.read(draft_id)))
 
     # ------------------------------------------------------------ execution (decision 0030; design note 8)
 
@@ -581,31 +632,20 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
         f = form_of(await request.form())
         model, _ = authoring.read(f.get("source", ""))
         raw, problems = execution.check_experiment(f.get("experiment", ""), model.spec() if model else None)
-        return page(request, "_experiment_state.html", raw=raw, problems=problems)
+        return page(request, "_experiment_checked.html", raw=raw, problems=problems)
 
     @app.post("/drafts/{draft_id}/snapshot")
     async def snapshot(request: Request, draft_id: str):
         """Freeze the draft as saved (not the editor's unsaved text) - its model and experiment."""
-        from planspiel.model import Model, ModelError
         d = draft_or_404(draft_id)
         f = form_of(await request.form())
         if str(d["revision"]) != f.get("revision"):
             return page(request, "_snapshot_refused.html", problems=[
                 f"the draft is at revision {d['revision']}, the editor at {f.get('revision')} - reload it"])
-        problems = []
-        spec = d.get("model")
-        if spec is None:
-            problems.append("the saved source does not read as a model")
-        else:
-            try:
-                problems += Model.from_spec(spec).problems()
-            except ModelError as exc:
-                problems.append(str(exc))
-        raw, more = execution.check_experiment(d.get("experiment") or "", spec if not problems else None)
-        problems += more if not problems else []
-        if problems:
-            return page(request, "_snapshot_refused.html", problems=problems)
-        h, _new = ws.freeze(execution.freeze(spec, raw, d))
+        r = readiness(d)                      # the same checks the editor shows as "ready"
+        if not r["ready"]:
+            return page(request, "_snapshot_refused.html", problems=r["model_problems"] or r["experiment_problems"])
+        h, _new = ws.freeze(execution.freeze(d["model"], r["raw"], d))
         from fastapi.responses import Response
         return Response(status_code=200, headers={"HX-Redirect": f"/snapshots/{h}"})
 

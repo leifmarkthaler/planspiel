@@ -82,6 +82,19 @@ Planspiel Studio - authoring and access (decisions 0029, 0030):
   text in colours, one switch for the page, kept; the experiment as run in colours; the draft's source
   and experiment are code editors (CodeMirror 5.65.2 with its Python, YAML and JSON modes, shipped with
   the package with its MIT licence - nothing from a CDN); without JavaScript, plain text as before.
+- **Editing safely**: the visual fields name the source text they were built from - after a source edit
+  the visual view is out of date, *Apply* is off, and a forced apply is refused without changing anything
+  (it used to write the visual values over the source edits); *Update view from source* keeps the source
+  exactly as typed, asks before discarding visual edits not applied, and no longer sends the visual fields
+  (it used to apply them too). Apply keeps the title and experiment typed on the page (they reverted to the
+  saved ones). What is not saved is shown part by part (source, visual edits, experiment, title), the
+  browser asks before leaving, and only a successful save clears it. Model, experiment and snapshot
+  readiness are three checks; readiness is the saved revision's, by the checks *Snapshot* makes; a check
+  whose input changed is marked out of date; *Snapshot* is off while anything is unsaved. The Split
+  divider can be dragged.
+- **World pages**: empty step panels in one line; the *verified* badge says what it covers - the
+  observation hashes and resulting-state hashes checked, which decisions were replayed - and what not;
+  the hidden truth's subjects closed, with a filter.
 - Studio runs nothing new itself: previews and experiments go through Gleitzeit; a recorded world is
   replayed locally only to inspect it, every step and its observations checked against their hashes,
   the hidden truth marked as derived by replay.

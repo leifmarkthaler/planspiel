@@ -52,15 +52,39 @@
 {% for r in w.records %}
 <section class="step" id="step-{{ r.decision }}" data-step="{{ r.decision }}"{% if not loop.first %} hidden{% endif %}>
   <h3>Decision {{ r.decision }} <span class="muted small">at {{ r.clock }} · decided by {{ r.decided|join(", ") or "-" }}</span></h3>
+  {% set empty = [] %}
   <div class="inspect-grid">
     <div><h4>Proposed</h4><pre data-json>{{ r.proposed_actions|tojson(indent=1) }}</pre></div>
     <div><h4>Applied</h4><pre data-json>{{ r.applied_actions|tojson(indent=1) }}</pre></div>
-    <div><h4>Invalid</h4>{% if r.invalid_actions or r.invalid_inputs %}<pre data-json class="bad">{{ {"actions": r.invalid_actions, "inputs": r.invalid_inputs}|tojson(indent=1) }}</pre>{% else %}<p class="muted">none</p>{% endif %}</div>
-    {% if played and played.played %}<div class="observed"><h4>Observed <span class="tag">what the deciders saw</span> <span class="badge state-verified">verified</span></h4><pre data-json>{{ played.observations[loop.index0]|tojson(indent=1) }}</pre><p class="muted small">{% if loop.first %}from the start state (bound to runs.jsonl's start hash){% else %}replayed - equal to the hashes recorded with decision {{ played.verified_by[loop.index0] }}{% endif %}</p></div>{% endif %}
-    <div><h4>Events processed</h4>{% if r.processed_events %}<pre data-json>{{ r.processed_events|tojson(indent=1) }}</pre>{% else %}<p class="muted">none</p>{% endif %}</div>
-    <div><h4>Resources</h4>{% if r.allocations or r.resource_ops %}<pre data-json>{{ {"allocations": r.allocations, "operations": r.resource_ops}|tojson(indent=1) }}</pre>{% else %}<p class="muted">none</p>{% endif %}</div>
+    {% if r.invalid_actions or r.invalid_inputs %}<div><h4>Invalid</h4><pre data-json class="bad">{{ {"actions": r.invalid_actions, "inputs": r.invalid_inputs}|tojson(indent=1) }}</pre></div>{% elif empty.append("invalid") %}{% endif %}
+    {% if played and played.played %}<div class="observed"><h4>Observed <span class="tag">what the deciders saw</span></h4>
+      {% set i = loop.index0 %}
+      <details class="scope"><summary><span class="badge state-verified">verified</span> <span class="scope-hint">what exactly?</span></summary>
+      <div class="scope-body">
+      {% if loop.first %}
+      <p><b>Verified:</b> these observations were computed by Studio from the world's start state, with this installation's engine
+      code (the engine identity the records name). The start state is bound to the start hash the experiment recorded in
+      <code>runs.jsonl</code>{% if got.unbound %} - <b>not here</b>: this world's line lacks {{ got.unbound|join(" and ") }} (see Sources){% else %}, checked with the world's Gleitzeit runs (Sources){% endif %}.
+      No observation hashes are recorded for the start state itself.</p>
+      {% else %}{% set prev = w.records[i - 1] %}
+      <p><b>Verified:</b> Studio replayed the recorded actions of decisions {{ w.records[0].decision }}-{{ prev.decision }} with this
+      installation's engine code (the engine identity the records name). The observations it computed are equal, subject by subject,
+      to the observation hashes recorded with decision {{ prev.decision }}:</p>
+      <ul class="plain hashes">{% for k, h in (prev.observation_hashes or {}).items() %}<li><code>{{ k }}</code> <code title="{{ h }}">{{ h[:19] }}…</code></li>{% endfor %}</ul>
+      <p>Every replayed step's resulting state also equals its recorded <code>resulting_state_hash</code> - any difference and nothing of
+      the replay is shown. The records come from this world's Gleitzeit runs, verified against their seals (Sources).</p>
+      {% endif %}
+      <p><b>Not covered:</b> the replay runs in Studio, not in Gleitzeit - a replay of recorded actions, not a new run. The proposed and
+      applied actions, events and resources are shown as read from the verified records; they are not compared field by field here.
+      The hidden truth is derived by the replay; no hash of it is recorded.</p>
+      </div></details>
+      <pre data-json>{{ played.observations[i]|tojson(indent=1) }}</pre>
+      <p class="muted small">{% if loop.first %}from the start state (bound to runs.jsonl's start hash){% else %}replayed - equal to the hashes recorded with decision {{ played.verified_by[i] }}{% endif %}</p></div>{% endif %}
+    {% if r.processed_events %}<div><h4>Events processed</h4><pre data-json>{{ r.processed_events|tojson(indent=1) }}</pre></div>{% elif empty.append("events processed") %}{% endif %}
+    {% if r.allocations or r.resource_ops %}<div><h4>Resources</h4><pre data-json>{{ {"allocations": r.allocations, "operations": r.resource_ops}|tojson(indent=1) }}</pre></div>{% elif empty.append("resources") %}{% endif %}
     {% if r.inputs %}<div><h4>Inputs</h4><pre data-json>{{ r.inputs|tojson(indent=1) }}</pre></div>{% endif %}
   </div>
+  {% if empty %}<p class="empty-panels muted small">None this step: {{ empty|join(" · ") }}</p>{% endif %}
   <details><summary>Hashes and engine</summary><pre data-json class="wrap">{{ {"previous_state_hash": r.previous_state_hash, "resulting_state_hash": r.resulting_state_hash, "action_hash": r.action_hash, "observation_hashes": r.observation_hashes, "engine": r.engine, "scenario_version": r.scenario_version}|tojson(indent=1) }}</pre></details>
 </section>
 {% endfor %}
@@ -75,8 +99,14 @@ studioStep({{ w.records[0].decision if w.records else 0 }});
 
 {% if played and played.played %}
 <h2>Hidden truth at the end <span class="tag">never shown to an agent</span> <span class="tag">derived by replay, not recorded</span></h2>
-<details class="truth-box"{% if (played.truth|tojson)|length < 2000 %} open{% endif %}><summary>{{ played.truth|length }} subjects</summary>
-<pre data-json class="code truth">{{ played.truth|tojson(indent=1) }}</pre></details>
+<details class="scope"><summary><span class="badge state-not-checked">not verified</span> <span class="scope-hint">why?</span></summary>
+<div class="scope-body"><p>The hidden truth is computed by Studio's replay of the verified records, to their end - the engine's view
+of each subject, which no agent saw. No hash of it is recorded, so there is nothing to check it against: it is as trustworthy as the
+replay that produced it (every step of which was checked against its recorded hashes) and this installation's engine code.</p></div></details>
+<details class="truth-box" open><summary>{{ played.truth|length }} subjects - each closed; open one, or filter</summary>
+<div class="tree-filter" data-tree-filter><input type="search" placeholder="Filter subjects by name or value" aria-label="filter subjects">
+<span class="filter-count muted small"></span></div>
+<pre data-json data-json-open="root" class="code truth">{{ played.truth|tojson(indent=1) }}</pre></details>
 {% endif %}
 {% endif %}
 </div>

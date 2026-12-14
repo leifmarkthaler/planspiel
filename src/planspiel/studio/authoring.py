@@ -115,6 +115,16 @@ def state(source: str, validated: bool = False, extra: Optional[List[str]] = Non
     return out
 
 
+def text_digest(text: str) -> str:
+    """The editor's text as a browser holds it - newlines as \\n, one leading newline dropped (HTML drops
+    it after <textarea>) - hashed: the visual view names the source its fields were built from."""
+    import hashlib
+    t = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    if t.startswith("\n"):
+        t = t[1:]
+    return "sha256:" + hashlib.sha256(t.encode()).hexdigest()
+
+
 def apply_edits(source: str, form: Dict[str, str]) -> Tuple[str, List[str]]:
     """The visual edits (form fields 'e:<key>') applied to the model the source describes; the new
     source - or the old one and why not."""

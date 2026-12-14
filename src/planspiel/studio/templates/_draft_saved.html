@@ -1,3 +1,5 @@
-{% if conflict %}<span class="note caution">Not saved - {{ conflict }}. Reload the draft to see the saved version.</span>
-{% else %}<span class="note favours">Saved - revision {{ revision }}{% if not valid %} (the source does not read as a model yet){% endif %}</span>
-<input type="hidden" name="revision" id="revision" value="{{ revision }}" hx-swap-oob="true">{% endif %}
+{% if conflict %}<span class="note caution" data-save="failed">Not saved - {{ conflict }}. Reload the draft to see the saved version; your changes are still on this page.</span>
+{% else %}<span class="note favours" data-save="ok">Saved - revision {{ revision }}{% if not valid %} (the source does not read as a model yet){% endif %}</span>
+<input type="hidden" name="revision" id="revision" value="{{ revision }}" hx-swap-oob="true">
+<span id="revision-label" class="muted small" hx-swap-oob="true">revision {{ revision }}</span>
+{% from "_checks.html" import ready_check %}{{ ready_check(ready, oob=True) }}{% endif %}

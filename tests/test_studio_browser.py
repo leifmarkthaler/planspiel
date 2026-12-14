@@ -309,3 +309,181 @@ def test_the_draft_source_and_experiment_are_code_editors(page):
     page.wait_for_selector(".source-pane .CodeMirror")
     page.get_by_role("button", name="Check experiment").click()
     page.wait_for_selector("#state .state-box")
+
+
+# ---------------------------------------------------------------- the editor: sync, unsaved, checks, snapshot
+
+def _new_draft(page, view="split"):
+    page.goto(page.base + "/drafts")
+    page.get_by_role("button", name="Create").click()
+    page.wait_for_url("**/drafts/*")
+    url = page.url.split("?")[0]
+    page.goto(f"{url}?view={view}")
+    page.wait_for_selector("#editor .CodeMirror" if view != "visual" else "#editor .visual")
+    return url
+
+
+def _type_source(page, text, pane=".source-pane"):
+    page.evaluate(f"document.querySelector('{pane} .CodeMirror').CodeMirror.execCommand('goDocEnd')")
+    page.locator(f"{pane} .CodeMirror textarea").focus()
+    page.keyboard.type(text)
+
+
+def test_conflicting_source_and_visual_edits_never_overwrite_each_other(page):
+    """A visual edit not applied, then a source edit: the visual view is out of date and Apply is off;
+    forced anyway, the server refuses and both edits stay. Updating the view asks before it discards the
+    visual edit, and keeps the source exactly as typed."""
+    _new_draft(page)
+    field = page.locator("input[name='e:param:p_risk']")
+    field.fill("0.6")
+    assert "visual edits not applied" in page.text_content("#dirty")
+    _type_source(page, "\n# my note")
+    assert page.locator(".visual-pane.stale .stale-note").is_visible()
+    apply = page.get_by_role("button", name="Apply to source")
+    assert apply.is_disabled()
+    page.evaluate("document.querySelector('[data-apply]').disabled = false")   # forced: the server decides
+    apply.click()
+    page.wait_for_selector("#state [data-visual-refused]")
+    assert "# my note" in page.input_value("textarea[name=source]") and field.input_value() == "0.6"
+    asked = []
+    page.once("dialog", lambda d: (asked.append(d.message), d.dismiss()))
+    page.get_by_role("button", name="Update view from source").click()
+    page.wait_for_timeout(300)
+    assert asked and "Discard the visual edits" in asked[0]
+    assert field.input_value() == "0.6" and "# my note" in page.input_value("textarea[name=source]")   # dismissed: nothing
+    page.once("dialog", lambda d: d.accept())
+    page.get_by_role("button", name="Update view from source").click()
+    page.wait_for_function("document.querySelector(\"input[name='e:param:p_risk']\").value === '0.3'")
+    assert "# my note" in page.input_value("textarea[name=source]")               # the source as typed
+    assert not page.locator(".visual-pane .stale-note").is_visible() and not apply.is_disabled()
+
+
+def _login(browser, base):
+    pg = browser.new_page(viewport={"width": 1280, "height": 900})
+    pg.goto(base + "/")
+    pg.fill("input[name=token]", TOKEN)
+    pg.click("button[type=submit]")
+    pg.wait_for_selector(".workspace-tabs, table.table, .empty")
+    return pg
+
+
+def test_a_failed_save_keeps_every_unsaved_change(page, browser):
+    url = _new_draft(page)
+    other = _login(browser, page.base)
+    try:
+        other.goto(url + "?view=split")
+        other.wait_for_selector("#editor .CodeMirror")
+        page.fill("input[name=title]", "Saved first")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("text=Saved - revision 2")
+        other.fill("input[name=title]", "Saved second")
+        _type_source(other, "\n# second tab")
+        other.get_by_role("button", name="Save").click()
+        other.wait_for_selector("[data-save=failed]")
+        dirty = other.text_content("#dirty")
+        assert "source" in dirty and "title" in dirty                       # nothing cleared
+        assert other.text_content("#revision-label").strip() == "revision 1"
+        assert other.input_value("input[name=title]") == "Saved second"
+        assert "# second tab" in other.input_value("textarea[name=source]")
+        assert other.locator("#snapshot-btn").is_disabled()
+    finally:
+        other.close()
+
+
+def test_a_check_is_marked_out_of_date_when_its_input_changes(page):
+    url = _new_draft(page)
+    page.get_by_role("button", name="Validate").click()
+    page.wait_for_selector("#check-model.valid")
+    page.get_by_role("button", name="Check experiment").click()
+    page.wait_for_selector("#check-experiment.valid")
+    assert page.locator("#check-model.stale").count() == 0
+    page.get_by_role("button", name="Validate").click()
+    page.wait_for_selector("#state [data-check=model] .state-box.valid")
+    _type_source(page, "\n# changed")
+    assert page.locator("#check-model.stale").count() == 1 and page.locator("#check-experiment.stale").count() == 1
+    assert "changed since checked" in page.text_content("#check-model")
+    assert page.locator("#state [data-check=model].stale").count() == 1
+    page.get_by_role("button", name="Validate").click()                          # checked again: current
+    page.wait_for_selector("#check-model.valid:not(.stale)")
+    page.get_by_role("button", name="Save").click()                              # (no unsaved state left)
+    page.wait_for_selector("text=Saved - revision 2")
+    page.goto(url + "?view=experiment")
+    page.wait_for_selector(".source-pane .CodeMirror")
+    page.get_by_role("button", name="Check experiment").click()
+    page.wait_for_selector("#check-experiment.valid")
+    _type_source(page, "\n# also changed")
+    assert page.locator("#check-experiment.stale").count() == 1 and page.locator("#check-model.stale").count() == 0
+
+
+def test_leaving_with_unsaved_changes_asks_and_a_save_clears_them(page):
+    url = _new_draft(page)
+    assert page.text_content("#dirty") == "All changes saved"
+    page.fill("input[name=title]", "Changed")
+    assert page.text_content("#dirty") == "Not saved: title"
+    dialogs = []
+    page.on("dialog", lambda d: (dialogs.append(d.type), d.dismiss()))
+    page.get_by_role("link", name="Visual", exact=True).click()
+    page.wait_for_timeout(500)
+    assert dialogs == ["beforeunload"] and "view=split" in page.url               # stayed
+    page.get_by_role("button", name="Save").click()
+    page.wait_for_selector("text=Saved - revision 2")
+    assert page.text_content("#dirty") == "All changes saved"
+    page.get_by_role("link", name="Visual", exact=True).click()
+    page.wait_for_url("**view=visual")
+    assert dialogs == ["beforeunload"]                                            # no second question
+    assert page.input_value("input[name=title]") == "Changed"
+
+
+def test_a_snapshot_is_of_the_saved_revision_and_only_when_nothing_is_unsaved(page):
+    _new_draft(page)
+    assert "not ready - revision 1 as saved" in page.text_content("#check-ready")
+    page.get_by_role("button", name="Save").click()                              # stores the experiment shown
+    page.wait_for_selector("text=Saved - revision 2")
+    assert "ready - revision 2 as saved" in page.text_content("#check-ready")
+    page.fill("input[name=title]", "Changed again")
+    assert page.locator("#snapshot-btn").is_disabled()
+    assert "save first" in page.text_content("#check-ready")
+    page.get_by_role("button", name="Save").click()
+    page.wait_for_selector("text=Saved - revision 3")
+    assert "ready - revision 3 as saved" in page.text_content("#check-ready")
+    page.get_by_role("button", name="Snapshot to run…").click()
+    page.wait_for_url("**/snapshots/sha256:*")
+    assert "revision 3" in page.text_content("main")
+
+
+def test_the_split_divider_resizes_and_is_kept(page):
+    url = _new_draft(page)
+    visual = page.locator(".visual-pane")
+    before = visual.bounding_box()["width"]
+    h = page.locator(".split-handle").bounding_box()
+    page.mouse.move(h["x"] + h["width"] / 2, h["y"] + 40)
+    page.mouse.down()
+    page.mouse.move(h["x"] - 250, h["y"] + 40, steps=5)
+    page.mouse.up()
+    after = visual.bounding_box()["width"]
+    assert after > before + 150
+    page.goto(url + "?view=split")
+    page.wait_for_selector(".visual-pane")
+    assert abs(page.locator(".visual-pane").bounding_box()["width"] - after) < 20
+
+
+def test_verified_says_what_it_covers_and_the_truth_is_closed_and_filterable(page):
+    _open_world(page)
+    page.wait_for_selector("svg.timeline")
+    page.locator(".step-btn[data-step='3']").click()
+    step = page.locator(".inspector section.step:not([hidden])")
+    step.locator("details.scope summary").click()
+    scope = step.locator(".scope-body").text_content()
+    assert "observation hashes recorded with decision 2" in scope and "sha256:" in scope and "Not covered" in scope
+    assert "None this step:" in step.text_content() or step.locator("h4").count() >= 5
+    first = page.locator(".step-btn").first.get_attribute("data-step")
+    page.locator(f".step-btn[data-step='{first}']").click()
+    page.locator(".inspector section.step:not([hidden]) details.scope summary").click()
+    assert "start state" in page.locator(".inspector section.step:not([hidden]) .scope-body").text_content()
+    truth = page.locator(".truth-box")
+    subjects = truth.locator(".sj-tree > .jt-node > .jt-children > .jt-node")
+    n = subjects.count()
+    assert n > 1 and truth.locator(".sj-tree > .jt-node > .jt-children > .jt-node.jt-open").count() == 0   # closed
+    truth.locator("input[type=search]").fill("p03")
+    assert truth.locator(".filter-count").text_content() == f"1 of {n}"
+    assert truth.locator(".sj-tree > .jt-node > .jt-children > .jt-node:not([hidden])").count() == 1

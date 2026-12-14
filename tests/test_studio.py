@@ -862,8 +862,13 @@ def test_the_inspector_holds_every_steps_full_record_and_keeps_truth_apart(clien
     buttons = re.findall(r'class="step-btn[^"]*" data-step="(\d+)"', page)
     assert sections and sections == buttons and len(sections) == page.count('class="mark decisions')
     assert page.count(" hidden>") == len(sections) - 1                 # one step open at a time
-    for word in ("Proposed", "Applied", "Invalid", "Events processed", "Resources", "Hashes and engine"):
-        assert page.count(f">{word}") >= len(sections) or word == "Hashes and engine"
+    steps = re.findall(r'<section class="step".*?</section>', page, re.S)
+    assert len(steps) == len(sections)
+    for step in steps:                     # every panel, or - when empty - named in the step's one "none" line
+        for word in ("Proposed", "Applied", "Invalid", "Events processed", "Resources"):
+            none = re.search(r'None this step: ([^<]*)</p>', step)
+            assert f">{word}<" in step or (none and word.lower() in none.group(1)), (word, step[:200])
+        assert "Hashes and engine" in step
     # observations inside the inspector; hidden truth only after it, in its own box
     assert page.index("what the deciders saw") < page.index("Hidden truth at the end")
     inspector = page[page.index('<div class="inspector">'):page.index("Hidden truth at the end")]

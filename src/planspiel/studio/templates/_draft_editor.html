@@ -1,10 +1,12 @@
-<div id="editor">
+{% from "_checks.html" import model_check, experiment_check, ready_check %}
+<div id="editor" data-unsaved="{{ unsaved|join(' ') }}">
 <form id="draft-form" onsubmit="return false">
   <div class="draft-head">
     <input type="text" name="title" value="{{ d.title }}" aria-label="title" class="title-input">
     <input type="hidden" name="revision" id="revision" value="{{ d.revision }}">
     <input type="hidden" name="view" value="{{ view }}">
-    <span class="muted small">revision {{ d.revision }}</span>
+    <span id="revision-label" class="muted small">revision {{ d.revision }}</span>
+    <span id="dirty" class="dirty" aria-live="polite" data-labels='{"source": "source", "visual": "visual edits not applied", "experiment": "experiment", "title": "title"}'></span>
   </div>
   <nav class="tabs view-tabs">
     {% for v in ["visual", "source", "split", "experiment"] %}<a href="/drafts/{{ d.id }}?view={{ v }}" class="{% if v == view %}active{% endif %}">{{ v|capitalize }}</a>{% endfor %}
@@ -23,8 +25,13 @@
       <textarea name="source" data-editor="python" spellcheck="false" aria-label="source">{{ d.source }}</textarea>
     </div>
     {% elif view != "experiment" %}<input type="hidden" name="source" value="{{ d.source }}">{% endif %}
+    {% if view == "split" %}<div class="split-handle" role="separator" aria-orientation="vertical" aria-label="resize the panes"
+         tabindex="0" title="Drag to resize (arrow keys too)"></div>{% endif %}
     {% if view in ("visual", "split") %}
     <div class="pane visual-pane">
+      <input type="hidden" name="visual_of" value="{{ visual_of }}">
+      <div class="stale-note" hidden><b>Out of date</b> - the source has changed since this view was built. <i>Apply to source</i> is off
+      until you <i>Update view from source</i> (visual edits not yet applied are discarded then - Studio asks first).</div>
       {% if state.ok or state.rows %}
       {% set ns = namespace(section="") %}
       <table class="table compact visual">
@@ -34,23 +41,29 @@
         <td><input type="text" name="e:{{ r.key }}" value="{{ r.value }}" aria-label="{{ r.name }} {{ r.field }}"></td></tr>
       {% endfor %}
       </table>
-      <p class="muted small">Values and expressions edit here; elements are added or removed in the source view.</p>
+      <p class="muted small">Values and expressions edit here; elements are added or removed in the source view.
+      <i>Apply to source</i> writes the source anew from the model - comments and layout of the source are not kept.</p>
       {% else %}
       <div class="state-box unavailable">The source does not read as a model - the visual view needs a readable source. The text is kept.</div>
       {% endif %}
     </div>
     {% endif %}
   </div>
+  <div class="checks" aria-live="polite">
+    {{ model_check(state if state.validated else (none if state.ok else state)) }}
+    {{ experiment_check() }}
+    {{ ready_check(ready) }}
+  </div>
   <div class="draft-actions">
-    {% if view in ("visual", "split") %}<button class="retry" hx-post="/drafts/{{ d.id }}/edit" hx-include="#draft-form" hx-target="#editor" hx-swap="outerHTML">Apply to source</button>{% endif %}
-    {% if view == "split" %}<button class="retry" hx-post="/drafts/{{ d.id }}/edit" hx-include="#draft-form [name=source], #draft-form [name=title], #draft-form [name=revision], #draft-form [name=view]" hx-target="#editor" hx-swap="outerHTML">Update view from source</button>{% endif %}
-    {% if view == "experiment" %}<button class="retry" hx-post="/drafts/{{ d.id }}/experiment/check" hx-include="#draft-form" hx-target="#state" hx-swap="innerHTML">Check experiment</button>
-    {% else %}<button class="retry" hx-post="/drafts/{{ d.id }}/validate" hx-include="#draft-form" hx-target="#state" hx-swap="innerHTML">Validate</button>{% endif %}
+    {% if view in ("visual", "split") %}<button class="retry" data-apply hx-post="/drafts/{{ d.id }}/edit" hx-include="#draft-form" hx-target="#editor" hx-swap="outerHTML">Apply to source</button>{% endif %}
+    {% if view == "split" %}<button class="retry" data-guard-visual hx-post="/drafts/{{ d.id }}/edit" hx-include="#draft-form" hx-params="source,title,revision,view,experiment" hx-target="#editor" hx-swap="outerHTML">Update view from source</button>{% endif %}
+    <button class="retry" hx-post="/drafts/{{ d.id }}/validate" hx-include="#draft-form" hx-target="#state" hx-swap="innerHTML">Validate</button>
+    <button class="retry" hx-post="/drafts/{{ d.id }}/experiment/check" hx-include="#draft-form" hx-target="#state" hx-swap="innerHTML">Check experiment</button>
     <button class="retry primary" hx-post="/drafts/{{ d.id }}/save" hx-include="#draft-form" hx-target="#saved" hx-swap="innerHTML">Save</button>
-    <button class="retry" hx-post="/drafts/{{ d.id }}/snapshot" hx-include="#draft-form [name=revision]" hx-target="#state" hx-swap="innerHTML"
+    <button class="retry" id="snapshot-btn" hx-post="/drafts/{{ d.id }}/snapshot" hx-include="#draft-form [name=revision]" hx-target="#state" hx-swap="innerHTML"
             title="Freeze the draft as saved - model and experiment - to preview or run it in Gleitzeit">Snapshot to run…</button>
     <span id="saved"></span>
   </div>
 </form>
-<div id="state">{% include "_draft_state.html" %}</div>
+<div id="state"><div data-check="model">{% include "_draft_state.html" %}</div></div>
 </div>

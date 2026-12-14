@@ -70,13 +70,15 @@ def test_validate_is_static_and_names_problems_with_their_line(studio, monkeypat
 def test_a_visual_edit_rewrites_the_source(studio):
     c, _ = studio
     draft = _new(c)
-    from planspiel.studio.authoring import BLANK
+    from planspiel.studio.authoring import BLANK, text_digest
+    of = text_digest(BLANK)                       # the visual fields name the source they were built from
     r = c.post(f"/drafts/{draft}/edit", data={"source": BLANK, "view": "split", "e:param:p_risk": "0.75",
-                                             "e:node:end:at": "120"}).text
+                                             "e:node:end:at": "120", "visual_of": of}).text
     import html
     assert "p_risk&#39;: 0.75" in r or html.escape("'p_risk': 0.75") in r
     assert "at=&#39;120&#39;" in r or html.escape("at='120'") in r
-    refused = c.post(f"/drafts/{draft}/edit", data={"source": BLANK, "e:node:at_risk:expr": "bernoulli(missing)"}).text
+    refused = c.post(f"/drafts/{draft}/edit", data={"source": BLANK, "e:node:at_risk:expr": "bernoulli(missing)",
+                                                    "visual_of": of}).text
     assert "edit refused" in refused and "missing" in refused
     unreadable = c.post(f"/drafts/{draft}/edit", data={"source": "x = 1"}).text
     assert "does not read as a model" in unreadable
@@ -115,3 +117,75 @@ def test_the_footer_shows_the_running_codes_version(studio):
     import planspiel
     c, _ = studio
     assert f"Planspiel {planspiel.__version__} ·" in c.get("/drafts").text
+
+
+def test_a_visual_edit_built_from_another_source_is_refused_and_nothing_is_lost(studio):
+    """The source changed after the visual view was built: applying its fields would silently undo
+    those source edits - refused, into the state box only (the page keeps both edits)."""
+    c, _ = studio
+    draft = _new(c)
+    from planspiel.studio.authoring import BLANK, text_digest
+    page = c.get(f"/drafts/{draft}?view=split").text
+    assert f'name="visual_of" value="{text_digest(BLANK)}"' in page
+    edited = BLANK.replace("0.3", "0.5")                                     # a source edit since
+    for of in (text_digest(BLANK), None):                                   # stale, or not named at all
+        data = {"source": edited, "view": "split", "e:param:p_risk": "0.3"}
+        if of:
+            data["visual_of"] = of
+        r = c.post(f"/drafts/{draft}/edit", data=data)
+        assert r.status_code == 200 and r.headers["HX-Retarget"] == "#state" and r.headers["HX-Reswap"] == "innerHTML"
+        assert "Not applied" in r.text and "editor" not in r.text           # the editor is not replaced
+    # rebuilding the view from the source (no visual fields) is always allowed
+    r = c.post(f"/drafts/{draft}/edit", data={"source": edited, "view": "split"})
+    import html, re
+    assert "HX-Retarget" not in r.headers
+    source = html.unescape(re.search(r'<textarea name="source"[^>]*>(.*?)</textarea>', r.text, re.S).group(1))
+    assert source == edited                                  # exactly as typed - comments and layout kept
+    assert f'name="visual_of" value="{text_digest(edited)}"' in r.text                     # fields of that text
+    commented = "# my note\n" + edited
+    r = c.post(f"/drafts/{draft}/edit", data={"source": commented, "view": "split"}).text
+    assert "# my note" in r
+
+
+def test_text_digest_matches_what_a_browser_sends():
+    from planspiel.studio.authoring import text_digest
+    assert text_digest("a\nb\n") == text_digest("a\r\nb\r\n") == text_digest("\na\nb\n")
+    assert text_digest("a\nb") != text_digest("a\nb\n")
+
+
+def test_apply_keeps_the_title_and_experiment_on_the_page_and_says_what_is_unsaved(studio):
+    c, _ = studio
+    draft = _new(c)
+    from planspiel.studio.authoring import BLANK, text_digest
+    r = c.post(f"/drafts/{draft}/edit", data={"source": BLANK, "view": "split", "title": "Typed, not saved",
+                                             "experiment": "name: mine\n", "e:param:p_risk": "0.6",
+                                             "visual_of": text_digest(BLANK)}).text
+    assert 'value="Typed, not saved"' in r and "name: mine" in r
+    assert 'data-unsaved="source experiment title"' in r
+    clean = c.get(f"/drafts/{draft}").text
+    assert 'data-unsaved=""' in clean
+
+
+def test_the_three_checks_and_readiness_of_the_saved_revision(studio):
+    """Model, experiment and snapshot readiness are separate; readiness is the saved revision's, by the
+    very checks Snapshot makes; Validate / Check experiment / Save replace their own item."""
+    c, _ = studio
+    draft = _new(c)
+    from planspiel.studio.authoring import BLANK
+    page = c.get(f"/drafts/{draft}").text
+    assert 'id="check-model"' in page and 'id="check-experiment"' in page and 'id="check-ready"' in page
+    assert "not ready - revision 1 as saved: no experiment saved yet" in page
+    v = c.post(f"/drafts/{draft}/validate", data={"source": BLANK}).text
+    assert 'id="check-model" class="check valid"' in v and 'hx-swap-oob="true"' in v
+    bad = c.post(f"/drafts/{draft}/experiment/check", data={"source": BLANK, "experiment": "name: x\nagents: [nobody]\n"}).text
+    assert 'id="check-experiment" class="check invalid"' in bad
+    import re
+    template = re.search(r'<input type="hidden" name="experiment" value="([^"]*)"', page).group(1)
+    import html
+    saved = c.post(f"/drafts/{draft}/save", data={"source": BLANK, "title": "t", "revision": "1",
+                                                  "experiment": html.unescape(template)}).text
+    assert 'data-save="ok"' in saved and "ready - revision 2 as saved" in saved and 'id="check-ready" class="check valid"' in saved
+    snap = c.post(f"/drafts/{draft}/snapshot", data={"revision": "2"})
+    assert snap.headers.get("HX-Redirect", "").startswith("/snapshots/sha256:")
+    failed = c.post(f"/drafts/{draft}/save", data={"source": BLANK, "title": "t", "revision": "1"}).text
+    assert 'data-save="failed"' in failed and "check-ready" not in failed     # a refused save changes nothing

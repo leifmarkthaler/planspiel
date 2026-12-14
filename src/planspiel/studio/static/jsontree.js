@@ -9,6 +9,7 @@
 //
 //   jsonTree(element, value, {open: 1});      // open: the levels open at the start
 //   (and below: objects open all their entries, lists their first - one whole example)
+//   jsonTree(element, value, {open: 1, example: false});   // Studio: only the levels in `open`
 
 (function () {
     const STEP = 200;                 // entries shown at a time
@@ -180,7 +181,8 @@
         box.classList.toggle('jt-open', open);
     }
 
-    window.jsonTree = function (element, value, {open = 1} = {}) {
+    // example: false - only the levels in `open` are opened (e.g. one row per subject, all closed)
+    window.jsonTree = function (element, value, {open = 1, example = true} = {}) {
         const state = {openDepth: open};
         element.innerHTML = '';
         element.classList.add('jt');
@@ -189,6 +191,7 @@
         // one whole example at first glance: an object opens all its entries, a list
         // only its first (the others show their preview) - depth first, so the first
         // entry is complete before anything else; at most FIRST_ROWS lines
+        if (!example) return root;
         const rows = element.getElementsByClassName('jt-row');            // live
         (function first(box) {
             if (!box._jt || box.querySelector(':scope > .jt-row > .jt-leaf')) return;
