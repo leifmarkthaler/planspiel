@@ -1,0 +1,1127 @@
+{
+ "experiment": "ci-dataset",
+ "engine": {
+  "version": "0.5.4",
+  "source_digest": "sha256:79aac3f959197a7d6655caea8153836b1e90817ff97fc6f1ef5ebfee2f7d2eef",
+  "fingerprint_schema": 2,
+  "horizon_contract": 2,
+  "simulation_digest": "sha256:0d31d11fb6acfe31b8d8b12d82a1909b2adf305f22bb5271ce1786618e58eb1a",
+  "analysis_digest": "sha256:c3538124f9ceb7d974a6574439062fff80f2d8c740a5c590e9ee84ad681ab633",
+  "application_digest": "sha256:c3cacf97f8a78ef7fff021caaf7270663a6a335ed1e883027811f20d84c05f67",
+  "environment": {
+   "python": "3.11.18",
+   "platform": "Linux aarch64",
+   "dependencies": {
+    "gleitzeit": "0.5.8",
+    "pydantic": "2.14.4",
+    "PyYAML": "6.0.4"
+   },
+   "gleitzeit_source_digest": "sha256:86f98651d2fdd10adeb625d1cd4e7dfa08733ca4d45f3037fed3cff76d1ff622"
+  },
+  "commit": null,
+  "dirty": false,
+  "diff_hash": null,
+  "python": "3.11.18",
+  "platform": "Linux aarch64",
+  "gleitzeit": {
+   "version": "0.5.8",
+   "commit": null,
+   "dirty": null,
+   "source_digest": "sha256:86f98651d2fdd10adeb625d1cd4e7dfa08733ca4d45f3037fed3cff76d1ff622"
+  }
+ },
+ "scenario_identity": {
+  "module": "planspiel.scenarios.causal_reference",
+  "packaged": true
+ },
+ "scenario": {
+  "module": "planspiel.scenarios.causal_reference",
+  "name": "analytical causal reference (MATHEMATICAL TEST - artificial parameters)",
+  "version": "0.1.0-reference"
+ },
+ "metadata": {},
+ "outcomes": [
+  {
+   "agent": "treat_none",
+   "metric": "adverse",
+   "kind": "flag",
+   "unit": null,
+   "better": "lower",
+   "safety": true,
+   "patients": 30,
+   "seeds": 3,
+   "n": 30,
+   "true": 12,
+   "rate": 0.4,
+   "ci95_seeds": [
+    0.1,
+    0.6
+   ],
+   "wilson95": [
+    0.2459,
+    0.5768
+   ]
+  },
+  {
+   "agent": "treat_none",
+   "metric": "high_risk",
+   "kind": "truth",
+   "unit": null,
+   "better": null,
+   "safety": false,
+   "patients": 30,
+   "seeds": 3,
+   "n": 30,
+   "true": 8,
+   "rate": 0.2667,
+   "ci95_seeds": [
+    0.2,
+    0.3
+   ],
+   "wilson95": [
+    0.1418,
+    0.4445
+   ]
+  },
+  {
+   "agent": "treat_none",
+   "metric": "treated",
+   "kind": "flag",
+   "unit": null,
+   "better": null,
+   "safety": false,
+   "patients": 30,
+   "seeds": 3,
+   "n": 30,
+   "true": 0,
+   "rate": 0.0,
+   "ci95_seeds": [
+    0.0,
+    0.0
+   ],
+   "wilson95": [
+    0.0,
+    0.1135
+   ]
+  },
+  {
+   "agent": "treat_all",
+   "metric": "adverse",
+   "kind": "flag",
+   "unit": null,
+   "better": "lower",
+   "safety": true,
+   "patients": 30,
+   "seeds": 3,
+   "n": 30,
+   "true": 9,
+   "rate": 0.3,
+   "ci95_seeds": [
+    0.0,
+    0.5
+   ],
+   "wilson95": [
+    0.1666,
+    0.4788
+   ]
+  },
+  {
+   "agent": "treat_all",
+   "metric": "high_risk",
+   "kind": "truth",
+   "unit": null,
+   "better": null,
+   "safety": false,
+   "patients": 30,
+   "seeds": 3,
+   "n": 30,
+   "true": 8,
+   "rate": 0.2667,
+   "ci95_seeds": [
+    0.2,
+    0.3
+   ],
+   "wilson95": [
+    0.1418,
+    0.4445
+   ]
+  },
+  {
+   "agent": "treat_all",
+   "metric": "treated",
+   "kind": "flag",
+   "unit": null,
+   "better": null,
+   "safety": false,
+   "patients": 30,
+   "seeds": 3,
+   "n": 30,
+   "true": 30,
+   "rate": 1.0,
+   "ci95_seeds": [
+    1.0,
+    1.0
+   ],
+   "wilson95": [
+    0.8865,
+    1.0
+   ]
+  }
+ ],
+ "worlds": 6,
+ "complete_worlds": 6,
+ "analysis": null,
+ "comparisons": {
+  "reference": "treat_none",
+  "alpha": 0.05,
+  "estimand": "patient_weighted",
+  "multiplicity": {
+   "family": [
+    "treat_all"
+   ],
+   "method": "none (one contrast)",
+   "alpha_per_contrast": 0.05
+  },
+  "primary": [],
+  "exploratory": [
+   {
+    "metric": "adverse",
+    "kind": "flag",
+    "unit": null,
+    "better": "lower",
+    "safety": true,
+    "agent": "treat_all",
+    "reference": "treat_none",
+    "estimand": "patient_weighted",
+    "patients": 30,
+    "n": 30,
+    "incomplete_worlds": 0,
+    "denominators": {
+     "worlds": {
+      "treat_all": {
+       "attempted": 3,
+       "complete": 3
+      },
+      "treat_none": {
+       "attempted": 3,
+       "complete": 3
+      }
+     },
+     "matched_worlds": 3,
+     "lost_worlds": 0,
+     "unmatched_subjects": 0
+    },
+    "only_agent": 0,
+    "only_reference": 0,
+    "neither": 0,
+    "missingness": {
+     "outcome": {
+      "subjects": 0
+     },
+     "execution": {
+      "worlds": 0
+     },
+     "population_mismatch": {
+      "subjects": 0
+     }
+    },
+    "inference": {
+     "method": "percentile bootstrap over seeds",
+     "reps": 2000,
+     "rng_seed": 0,
+     "alpha": 0.05,
+     "quantile": "linear interpolation between order statistics (Hyndman-Fan type 7)"
+    },
+    "tested": {
+     "state": "outside",
+     "reason": "fewer seeds than ever tested (10)",
+     "evidence": [
+      {
+       "source": "ademp1",
+       "tested_from": 30,
+       "settings": 18
+      }
+     ],
+     "method": "percentile",
+     "outcome": "binary",
+     "conditions": {
+      "comparison": "agents",
+      "outcome": "binary",
+      "rare": false,
+      "clusters": "equal",
+      "estimand": "patient_weighted",
+      "method": "percentile"
+     },
+     "reasons": []
+    },
+    "rarity": {
+     "state": "none",
+     "observed_rare": false,
+     "declared_rare": false,
+     "seeds": 3,
+     "estimand": "patient_weighted",
+     "arms": {
+      "treat_all": {
+       "events": 9,
+       "denominator": 30,
+       "rate": 0.3
+      },
+      "treat_none": {
+       "events": 12,
+       "denominator": 30,
+       "rate": 0.4
+      }
+     },
+     "reasons": [],
+     "thresholds": {
+      "below": 0.05,
+      "above": 0.95,
+      "seeds_below": 100
+     }
+    },
+    "difference": -0.1,
+    "ci": null,
+    "interval_computed": [
+     -0.2,
+     0.0
+    ],
+    "favours": null,
+    "direction": "treat_all",
+    "seeds": 3,
+    "few_seeds": true,
+    "degenerate": false,
+    "zero_width": false,
+    "agent_mean": 0.3,
+    "reference_mean": 0.4
+   },
+   {
+    "metric": "treated",
+    "kind": "flag",
+    "unit": null,
+    "better": null,
+    "safety": false,
+    "agent": "treat_all",
+    "reference": "treat_none",
+    "estimand": "patient_weighted",
+    "patients": 30,
+    "n": 30,
+    "incomplete_worlds": 0,
+    "denominators": {
+     "worlds": {
+      "treat_all": {
+       "attempted": 3,
+       "complete": 3
+      },
+      "treat_none": {
+       "attempted": 3,
+       "complete": 3
+      }
+     },
+     "matched_worlds": 3,
+     "lost_worlds": 0,
+     "unmatched_subjects": 0
+    },
+    "only_agent": 0,
+    "only_reference": 0,
+    "neither": 0,
+    "missingness": {
+     "outcome": {
+      "subjects": 0
+     },
+     "execution": {
+      "worlds": 0
+     },
+     "population_mismatch": {
+      "subjects": 0
+     }
+    },
+    "inference": {
+     "method": "percentile bootstrap over seeds",
+     "reps": 2000,
+     "rng_seed": 0,
+     "alpha": 0.05,
+     "quantile": "linear interpolation between order statistics (Hyndman-Fan type 7)"
+    },
+    "tested": {
+     "state": "outside",
+     "reason": "fewer seeds than ever tested (10)",
+     "evidence": [
+      {
+       "source": "ademp1",
+       "tested_from": 30,
+       "settings": 18
+      }
+     ],
+     "method": "percentile",
+     "outcome": "binary",
+     "conditions": {
+      "comparison": "agents",
+      "outcome": "binary",
+      "rare": false,
+      "clusters": "equal",
+      "estimand": "patient_weighted",
+      "method": "percentile"
+     },
+     "reasons": []
+    },
+    "rarity": {
+     "state": "caution",
+     "observed_rare": true,
+     "declared_rare": false,
+     "seeds": 3,
+     "estimand": "patient_weighted",
+     "arms": {
+      "treat_all": {
+       "events": 30,
+       "denominator": 30,
+       "rate": 1.0
+      },
+      "treat_none": {
+       "events": 0,
+       "denominator": 30,
+       "rate": 0.0
+      }
+     },
+     "reasons": [
+      "observed event rate 100.0% in arm treat_all (30 of 30)",
+      "observed event rate 0.0% in arm treat_none (0 of 30)"
+     ],
+     "thresholds": {
+      "below": 0.05,
+      "above": 0.95,
+      "seeds_below": 100
+     }
+    },
+    "interval_caution": "rarity was not prespecified and an arm's observed event rate is extreme with few seeds - coverage may be inadequate in this regime; the prespecified interval method is unchanged",
+    "difference": 1.0,
+    "ci": null,
+    "interval_computed": [
+     1.0,
+     1.0
+    ],
+    "favours": null,
+    "direction": null,
+    "seeds": 3,
+    "few_seeds": true,
+    "degenerate": true,
+    "zero_width": true,
+    "agent_mean": 1.0,
+    "reference_mean": 0.0
+   }
+  ],
+  "primary_by_world": [],
+  "operating_conditions": [
+   "3 seeds - no comparison was found adequate below 30 seeds in the tests"
+  ]
+ },
+ "conditions": null,
+ "coupling": "established: the scenario's closed-form oracle passed for every complete world (E7) - the same seed is the same population under every condition",
+ "gleitzeit_runs": 54,
+ "wall_total_s": 64.3,
+ "checks": [
+  {
+   "check": "runs completed (world ended, every Gleitzeit run succeeded)",
+   "status": "passed",
+   "n": 18,
+   "passed": 18,
+   "wilson95": [
+    0.8241,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E1 exact playback",
+   "status": "passed",
+   "n": 18,
+   "passed": 18,
+   "wilson95": [
+    0.8241,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E2 replay branch = fresh full run (same final state; deterministic agents)",
+   "status": "passed",
+   "n": 6,
+   "passed": 6,
+   "wilson95": [
+    0.6097,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E2 same policy converges (branch = original; deterministic agents)",
+   "status": "passed",
+   "n": 3,
+   "passed": 3,
+   "wilson95": [
+    0.4385,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E2 the branch shares decisions 1..k with the original",
+   "status": "passed",
+   "n": 6,
+   "passed": 6,
+   "wilson95": [
+    0.6097,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E2 Gleitzeit reused exactly the original's decisions 1..k",
+   "status": "passed",
+   "n": 6,
+   "passed": 6,
+   "wilson95": [
+    0.6097,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E3 original untouched by its branches",
+   "status": "passed",
+   "n": 3,
+   "passed": 3,
+   "wilson95": [
+    0.4385,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E5 scenario invariants",
+   "status": "passed",
+   "n": 18,
+   "passed": 18,
+   "wilson95": [
+    0.8241,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E7 scenario oracle (every complete world against its closed form)",
+   "status": "passed",
+   "n": 18,
+   "passed": 18,
+   "wilson95": [
+    0.8241,
+    1.0
+   ],
+   "failures": []
+  },
+  {
+   "check": "E6 every run verified by Gleitzeit (history and evidence against its seals)",
+   "status": "passed",
+   "n": 54,
+   "passed": 54,
+   "wilson95": [
+    0.9336,
+    1.0
+   ],
+   "failures": []
+  }
+ ],
+ "contention_events": 0,
+ "efficiency": [
+  {
+   "depth": 0.3,
+   "n": 6,
+   "after_decision": [
+    3
+   ],
+   "incomplete": 0,
+   "branch_over_full": {
+    "moments": 0.65,
+    "agent_calls": 0.65,
+    "wall_s": 0.8647
+   },
+   "full_rerun": {
+    "wall_s": 26.2968,
+    "moments": 10.0,
+    "agent_calls": 10.0,
+    "recorded_bytes": 37898.3333
+   },
+   "replay_branch": {
+    "wall_s": 22.7545,
+    "moments": 6.5,
+    "agent_calls": 6.5,
+    "recorded_bytes": 37898.3333
+   },
+   "playback": {
+    "wall_s": 0.0028,
+    "moments": 10.0,
+    "agent_calls": 0
+   }
+  }
+ ],
+ "model_agreement": null,
+ "environments": [
+  "sha256:4db311344355761b767f08457aa28837271728d57a16fa5bb92217b737f532f9"
+ ],
+ "interventions": [],
+ "runs": [
+  "workflow-02946b22-d41a-4340-82bb-35b008bebfb9",
+  "workflow-02bfce68-7200-4761-92ac-2f93f9ea51cb",
+  "workflow-02fb8bd9-e48d-49a1-91e6-c1b6e5693009",
+  "workflow-04e7a14e-e767-433b-9b4d-8536948d77d8",
+  "workflow-08854380-566a-473c-8e08-81fdb5c136cc",
+  "workflow-0d4f32cc-b678-4caa-b5c3-27d3adfdeb12",
+  "workflow-0df2436d-97de-4483-85cd-7d4ed0a4d3b9",
+  "workflow-185a01d8-8bcd-4e06-bdb9-88ac32de6c24",
+  "workflow-1c8b4bbc-b121-461f-87e8-85a3218c0287",
+  "workflow-2296493b-1c58-4f4c-a212-a14c9cc9f3ed",
+  "workflow-2733b087-d7b2-42e2-a22f-af03b5803c5f",
+  "workflow-2c9380e8-56c8-4f8f-98f1-8da9db8f1e57",
+  "workflow-32868e0c-336f-40a6-a540-d0ed8f6c071a",
+  "workflow-344a13cc-eb86-4449-a139-91db142a5db9",
+  "workflow-36e63e5e-c62d-40dd-8eab-eb4bd9c6fff3",
+  "workflow-43861ce5-6020-442e-b72f-d3b8b622bfa0",
+  "workflow-56658a62-d81c-407a-b10f-eeb3d0ffe5e0",
+  "workflow-57f86f3d-01f2-493e-9d3d-c40ac6cf812e",
+  "workflow-586bde47-a5a0-4f69-9d0c-e258b74e3632",
+  "workflow-5c8c186a-52bb-4177-90a4-fbad774796f8",
+  "workflow-5dbcdad5-eff5-411d-8aa7-fb86bd5c16b8",
+  "workflow-67eec554-1500-4128-a304-900eb78cb9a3",
+  "workflow-69164c99-bc7b-4499-b1b8-4a19e99f7c3b",
+  "workflow-69bbb177-aa2f-407e-8423-70ea90f3377c",
+  "workflow-6c1d5869-c3b6-4bc6-9653-db46c8190696",
+  "workflow-710abadf-d732-42b1-98b7-b9dbf41abb04",
+  "workflow-7220de96-0456-427b-a190-c99151b5c802",
+  "workflow-7aab7bc8-6d27-4d68-82fd-c2faaacf4828",
+  "workflow-7c684745-62a3-4369-a7f3-94246ae68964",
+  "workflow-7fc74d95-3057-48fb-8c30-177c3d6561f8",
+  "workflow-8b9779ea-54e5-4d7c-a4be-2f3d0f12f32c",
+  "workflow-9521551f-1403-4f0b-9934-5490c6d07c65",
+  "workflow-9771c57a-bc02-4571-951b-0c754acc29db",
+  "workflow-9fa508f5-31cd-443d-8a99-02553b9f3e84",
+  "workflow-a7d6390b-37c1-4395-aded-fd8095311bcc",
+  "workflow-a9dcd3fc-00eb-4bec-980d-b55d57e7e44b",
+  "workflow-ab93ab2a-2ed7-4dc0-a1dd-2a4dea56e0c7",
+  "workflow-b0ff8320-6bed-424b-bad3-10a0af8e3b5b",
+  "workflow-b2140b7e-1adf-41a4-9220-3e0c7679cacd",
+  "workflow-b6a9b8f9-93eb-4622-94cb-f80b409277a8",
+  "workflow-ba2d28be-998b-4738-81f8-7024e1ed1c54",
+  "workflow-c479fdbc-f6cb-468f-b101-5d08196015a3",
+  "workflow-c63edd84-9956-440d-9dd3-4a2148edd8da",
+  "workflow-c89ae271-3a8c-4bbb-abff-0b4c3351dd21",
+  "workflow-ca33273c-7752-4084-ac99-d1c1859c8592",
+  "workflow-d3143678-8a3e-4f7c-a91d-e4ae7118b77f",
+  "workflow-d34d6ac7-a785-4ab1-9f10-82823ec71960",
+  "workflow-db27e740-0d30-4ab0-b923-754bfc1ec0dd",
+  "workflow-dc4b01ba-63f7-4112-b2ab-dcef71758ba4",
+  "workflow-e0624cf0-834b-4adb-b8a0-01e91e5f7b88",
+  "workflow-e11c6367-095e-43a3-b29c-b68128216d04",
+  "workflow-e45b55d6-dd77-465a-9d51-f1ad42dda38e",
+  "workflow-e9097dd2-801d-4119-aae3-c71d52028d7b",
+  "workflow-eb310de2-876c-475f-8958-e0afd9e14a1e"
+ ],
+ "unverified_runs": [],
+ "verification": {
+  "counts": {
+   "runs": 54,
+   "verified": 54,
+   "graph_not_verified": 0,
+   "evidence_verified": 54,
+   "evidence_mismatch": 0,
+   "evidence_pending": 0,
+   "evidence_unavailable": 0
+  },
+  "runs": {
+   "workflow-02946b22-d41a-4340-82bb-35b008bebfb9": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-02bfce68-7200-4761-92ac-2f93f9ea51cb": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-02fb8bd9-e48d-49a1-91e6-c1b6e5693009": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-04e7a14e-e767-433b-9b4d-8536948d77d8": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-08854380-566a-473c-8e08-81fdb5c136cc": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-0d4f32cc-b678-4caa-b5c3-27d3adfdeb12": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-0df2436d-97de-4483-85cd-7d4ed0a4d3b9": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-185a01d8-8bcd-4e06-bdb9-88ac32de6c24": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-1c8b4bbc-b121-461f-87e8-85a3218c0287": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-2296493b-1c58-4f4c-a212-a14c9cc9f3ed": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-2733b087-d7b2-42e2-a22f-af03b5803c5f": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-2c9380e8-56c8-4f8f-98f1-8da9db8f1e57": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-32868e0c-336f-40a6-a540-d0ed8f6c071a": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "verified",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-344a13cc-eb86-4449-a139-91db142a5db9": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-36e63e5e-c62d-40dd-8eab-eb4bd9c6fff3": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-43861ce5-6020-442e-b72f-d3b8b622bfa0": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-56658a62-d81c-407a-b10f-eeb3d0ffe5e0": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-57f86f3d-01f2-493e-9d3d-c40ac6cf812e": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-586bde47-a5a0-4f69-9d0c-e258b74e3632": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-5c8c186a-52bb-4177-90a4-fbad774796f8": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "verified",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-5dbcdad5-eff5-411d-8aa7-fb86bd5c16b8": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-67eec554-1500-4128-a304-900eb78cb9a3": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-69164c99-bc7b-4499-b1b8-4a19e99f7c3b": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-69bbb177-aa2f-407e-8423-70ea90f3377c": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-6c1d5869-c3b6-4bc6-9653-db46c8190696": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-710abadf-d732-42b1-98b7-b9dbf41abb04": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-7220de96-0456-427b-a190-c99151b5c802": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-7aab7bc8-6d27-4d68-82fd-c2faaacf4828": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-7c684745-62a3-4369-a7f3-94246ae68964": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-7fc74d95-3057-48fb-8c30-177c3d6561f8": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-8b9779ea-54e5-4d7c-a4be-2f3d0f12f32c": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-9521551f-1403-4f0b-9934-5490c6d07c65": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-9771c57a-bc02-4571-951b-0c754acc29db": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-9fa508f5-31cd-443d-8a99-02553b9f3e84": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-a7d6390b-37c1-4395-aded-fd8095311bcc": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-a9dcd3fc-00eb-4bec-980d-b55d57e7e44b": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-ab93ab2a-2ed7-4dc0-a1dd-2a4dea56e0c7": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-b0ff8320-6bed-424b-bad3-10a0af8e3b5b": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-b2140b7e-1adf-41a4-9220-3e0c7679cacd": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-b6a9b8f9-93eb-4622-94cb-f80b409277a8": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-ba2d28be-998b-4738-81f8-7024e1ed1c54": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-c479fdbc-f6cb-468f-b101-5d08196015a3": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "verified",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-c63edd84-9956-440d-9dd3-4a2148edd8da": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-c89ae271-3a8c-4bbb-abff-0b4c3351dd21": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-ca33273c-7752-4084-ac99-d1c1859c8592": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-d3143678-8a3e-4f7c-a91d-e4ae7118b77f": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-d34d6ac7-a785-4ab1-9f10-82823ec71960": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-db27e740-0d30-4ab0-b923-754bfc1ec0dd": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-dc4b01ba-63f7-4112-b2ab-dcef71758ba4": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-e0624cf0-834b-4adb-b8a0-01e91e5f7b88": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-e11c6367-095e-43a3-b29c-b68128216d04": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-e45b55d6-dd77-465a-9d51-f1ad42dda38e": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-e9097dd2-801d-4119-aae3-c71d52028d7b": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   },
+   "workflow-eb310de2-876c-475f-8958-e0afd9e14a1e": {
+    "graph": true,
+    "status": "verified",
+    "seals": 1,
+    "state": "anchored",
+    "chain_verified": true,
+    "anchored": true,
+    "depth": "shallow"
+   }
+  }
+ }
+}

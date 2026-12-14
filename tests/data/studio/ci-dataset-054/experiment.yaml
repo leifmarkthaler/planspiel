@@ -1,0 +1,47 @@
+name: ci-dataset
+scenario: causal_reference
+seeds:
+- 0
+- 1
+- 2
+worlds:
+  patients:
+  - 10
+agents:
+- treat_none
+- treat_all
+branching:
+  of_agents:
+  - treat_none
+  depths:
+  - 0.3
+  alternatives:
+  - treat_all
+concurrency: 8
+max_moments: 4
+_engine:
+  version: 0.5.4
+  source_digest: sha256:79aac3f959197a7d6655caea8153836b1e90817ff97fc6f1ef5ebfee2f7d2eef
+  fingerprint_schema: 2
+  horizon_contract: 2
+  simulation_digest: sha256:0d31d11fb6acfe31b8d8b12d82a1909b2adf305f22bb5271ce1786618e58eb1a
+  analysis_digest: sha256:c3538124f9ceb7d974a6574439062fff80f2d8c740a5c590e9ee84ad681ab633
+  application_digest: sha256:c3cacf97f8a78ef7fff021caaf7270663a6a335ed1e883027811f20d84c05f67
+  environment:
+    python: 3.11.18
+    platform: Linux aarch64
+    dependencies:
+      gleitzeit: 0.5.8
+      pydantic: 2.14.4
+      PyYAML: 6.0.4
+    gleitzeit_source_digest: sha256:86f98651d2fdd10adeb625d1cd4e7dfa08733ca4d45f3037fed3cff76d1ff622
+  commit: null
+  dirty: false
+  diff_hash: null
+  python: 3.11.18
+  platform: Linux aarch64
+  gleitzeit:
+    version: 0.5.8
+    commit: null
+    dirty: null
+    source_digest: sha256:86f98651d2fdd10adeb625d1cd4e7dfa08733ca4d45f3037fed3cff76d1ff622

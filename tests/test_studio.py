@@ -1,7 +1,8 @@
 """Planspiel Studio, stage 1 (decision 0027): a read-only viewer - offline.
 
 The fixtures are outputs of real experiment runs (experiments/ci-dataset.yaml through
-Gleitzeit): ci-dataset-052 by Planspiel 0.5.2 (the studio branch's wheel, Gleitzeit 0.5.8),
+Gleitzeit): ci-dataset-054 by the 0.5.4 candidate (horizon contract 2, Gleitzeit 0.5.8; ci-dataset-052 by
+Planspiel 0.5.2 stays as the compatibility case),
 ci-dataset by an early 0.5.x - an older format. Worlds are given to the app by a loader made
 here with the kernel (core.run), so no Gleitzeit is needed."""
 import ast
@@ -47,7 +48,9 @@ class TestClient(RawClient):
         self.csrf = found.group(1) if found else ""
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "data", "studio", "ci-dataset-052")      # ci-dataset run by Planspiel 0.5.2
+FIXTURE = os.path.join(HERE, "data", "studio", "ci-dataset-054")      # ci-dataset run by the 0.5.4 candidate
+# (horizon contract 2, Gleitzeit 0.5.8 - docs/validation/0.5.4-remediation/fixtures.md); the 0.5.2 run stays
+# as the compatibility case (tests/test_legacy_fixture.py)
 OLDER = os.path.join(HERE, "data", "studio", "ci-dataset")             # the same, run by an early 0.5.x
 SRC = os.path.join(os.path.dirname(HERE), "src", "planspiel")
 
@@ -587,7 +590,11 @@ def test_the_educational_report_is_rendered_from_the_saved_summary(root, client)
         conditions = json.load(f)["comparisons"]["operating_conditions"]
     assert conditions and all(c in saved and c in rendered for c in conditions)   # the saved classification text
     assert "few seeds" in saved and "few seeds" in rendered
-    assert "Rendered from the saved result by Planspiel" in rendered            # the renderer says it is later
+    from planspiel.identity import engine_identity
+    with open(os.path.join(FIXTURE, "checks.json")) as f:
+        calculated_by = json.load(f)["engine"]["source_digest"]
+    later = engine_identity()["source_digest"] != calculated_by                  # rendered by other code?
+    assert ("Rendered from the saved result by Planspiel" in rendered) == later   # then it says so
     assert "How to interpret" in rendered
     assert _tree_digest(root) == before
 
@@ -1027,6 +1034,14 @@ def test_a_page_past_the_last_shows_the_last_page(root):
 
 # ---------------------------------------------------------------- 0.5.3: the identity split in Studio
 
+def _legacy_engine():
+    """The engine identity Planspiel 0.5.2 recorded (the compatibility fixture): before the analysis
+    fingerprint, horizon contract 1."""
+    import json
+    with open(os.path.join(HERE, "data", "studio", "ci-dataset-052", "checks.json")) as f:
+        return json.load(f)["engine"]
+
+
 def test_the_overview_says_whose_simulation_and_analysis_code_the_experiment_is(root):
     import json
     from planspiel.identity import engine_identity
@@ -1039,7 +1054,7 @@ def test_the_overview_says_whose_simulation_and_analysis_code_the_experiment_is(
              "not a reproduction of the original analysis"),
             ({**here, "simulation_digest": "sha256:" + "b" * 64, "source_digest": "sha256:x"},
              "observations and truth not replayed", "Analysis code</span><span class=\"badge passed\">"),
-            (s["engine"], "observations and truth not replayed", "recorded before the analysis fingerprint")):
+            (_legacy_engine(), "observations and truth not replayed", "recorded before the analysis fingerprint")):
         with open(path, "w") as f:
             json.dump({**s, "engine": engine}, f)
         c = TestClient(create_app([root]), base_url="http://127.0.0.1")

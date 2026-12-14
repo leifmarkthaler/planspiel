@@ -1,0 +1,49 @@
+# 0.5.4 remediation: evidence
+
+**Scope:** 0.5.4 is a stabilisation release (release register, "Planspiel 0.5.4 remediation plan"). The
+frozen comparison point is `5df5f00`. This folder holds the evidence per finding, Group A first.
+
+## Group A: scientific correctness
+
+| Finding | Commit | What | Oracle / evidence |
+|---|---|---|---|
+| F9 | `e40bff3` | horizon contract 2 in the kernel: one event loop for `first_moment`, `step`, continuations, replay and branches | [horizon-oracle.md](horizon-oracle.md): hand-derived probe cases, an analytical reference scenario (hand table and closed forms), a censored time outcome |
+| F9 | `eaf1062` | reference hashes regenerated | [reference-hashes.md](reference-hashes.md): 245 of 740 worlds changed, each explained |
+| F9 | `ec9380d` | legacy labelling; historical validation labelled historical | `tests/test_legacy_fixture.py` (the original 0.5.2 fixture as the compatibility case); `../README.md`, "Status of this evidence" |
+| F10 | `7f2400c` | outcome missingness, execution missingness, population mismatch; the last two put a comparison outside tested conditions | [f10-oracle.md](f10-oracle.md): 30 paired seeds, hand-derived estimates, an independent recomputation |
+| F5 | `4159cff` | `fixed_policy_parameters`: an explicit acknowledgement, recorded, not a bypass | `tests/test_policy_parameters.py`: the threshold case (0.3 vs 0.5) |
+| F8 | `c274a38` | the numeric invariant for every number read or produced | `tests/test_numeric_invariant.py`: the reproduction first, then the invariant |
+| Fixtures | (next) | Studio fixtures regenerated with the corrected engine and Gleitzeit 0.5.8 | [fixtures.md](fixtures.md) |
+
+**Negative controls (X3):** [negative-controls.md](negative-controls.md) has every regression test on
+`5df5f00` and on the candidate.
+
+## Rerunning the negative controls
+
+```sh
+git worktree add --detach /tmp/base-5df5f00 5df5f00
+cp -r tests /tmp/base-5df5f00/nc_all            # the candidate's tests against the old source
+cd /tmp/base-5df5f00/nc_all
+PYTHONPATH=/tmp/base-5df5f00/src python -c "import planspiel; print(planspiel.__file__)"   # must be the worktree
+PYTHONPATH=/tmp/base-5df5f00/src python -m pytest -p no:cacheprovider --junitxml=old.xml \
+  test_horizon_contract.py test_horizon_reference.py test_unmatched_subjects.py test_policy_parameters.py \
+  test_numeric_invariant.py \
+  test_model_references.py::test_an_ar1_trajectory_equals_its_hand_recursion_exactly \
+  test_model_semantics.py::test_conditions_rising_edge_once_and_refractory \
+  test_model_semantics.py::test_an_intervention_replaces_an_equation_in_its_window \
+  test_scenarios.py::test_spondylodiscitis_hashes_did_not_move test_reference_hashes.py
+```
+
+For the candidate, run the same list from `tests/` without `PYTHONPATH`.
+
+## Fingerprints
+
+| Fingerprint | Changes | Because |
+|---|---|---|
+| `simulation_digest` | yes | `core.py` (F9), `model/compile.py` (F9: periodic operations at H; F8: parameters), `model/expr.py` and `model/__init__.py` (F8), `scenarios/spondylodiscitis.py` (F9) |
+| `analysis_digest` | yes | `stats.py` (F10), `analysis.py` (the report names the horizon contract) |
+| `application_digest` | yes | the runner (`experiment.py`, F5) and Studio (legacy labels) |
+| engine identity | new field `horizon_contract: 2` | records without it were made under contract 1 |
+
+Existing archives keep their recorded identities. They are read and labelled; they are not replayed
+under contract 2 (X2).
