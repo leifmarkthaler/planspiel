@@ -27,6 +27,7 @@ or at the horizon (72 h).
 """
 
 import copy
+import sys
 from typing import Dict, List, Optional, Tuple
 
 from .. import core, resources
@@ -149,17 +150,9 @@ def initial_state(seed: int, scenario: Optional[Dict] = None, patients: Optional
         }
         core.schedule(state, at, "arrival", priority=0, patient=pid)
     # the first arrivals are processed now: the world starts with everyone who
-    # decides at its first moment (patients arriving together decide together)
-    while state["queue"]:
-        at, event = core.pop(state)
-        state["clock"] = at
-        who = handle(state, event)
-        if who and who not in state["pending"]:
-            state["pending"].append(who)
-        if state["pending"] and not (state["queue"] and state["queue"][0][0] == at):
-            break
-    state["pending"].sort()
-    return state
+    # decides at its first moment (patients arriving together decide together) - the kernel's
+    # first_moment, so the horizon contract holds here too (0.5.4: this was a copy of its loop)
+    return core.first_moment(state, sys.modules[__name__])
 
 
 def prompt(observation: Dict) -> str:

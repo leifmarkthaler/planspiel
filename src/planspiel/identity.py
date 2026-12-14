@@ -166,6 +166,17 @@ def engine_identity() -> Dict:
     return copy.deepcopy(_engine_identity())
 
 
+# The kernel's horizon contract (core.run_events): 2 since 0.5.4 - inclusive observation window [0, H],
+# exclusive decision window [0, H). An identity without the field was recorded under contract 1 (0.5.3
+# and earlier: the horizon checked after an event). Kept here - core imports identity, not the reverse.
+HORIZON_CONTRACT = 2
+
+
+def horizon_contract(identity: Optional[Dict]) -> int:
+    """The horizon contract a record was made under - 1 when it does not say (0.5.3 and earlier)."""
+    return int((identity or {}).get("horizon_contract") or 1)
+
+
 @functools.lru_cache(maxsize=1)
 def _engine_identity() -> Dict:
     commit = (_git("rev-parse", "HEAD") or "").strip() or None
@@ -196,6 +207,7 @@ def _engine_identity() -> Dict:
                                                    # release) the reports link its tag v<version>
         "source_digest": source_digest(ROOT),      # schema 1, unchanged (legacy records compare by it)
         "fingerprint_schema": FINGERPRINT_SCHEMA,
+        "horizon_contract": HORIZON_CONTRACT,
         **fingerprints(ROOT),
         "environment": {"python": platform.python_version(), "platform": f"{platform.system()} {platform.machine()}",
                         "dependencies": deps, "gleitzeit_source_digest": gz.get("source_digest")},
@@ -264,6 +276,8 @@ def same_engine(a: Dict, b: Dict) -> bool:
     the same uncommitted changes. Two identities with neither a digest nor a
     commit are never the same engine - nothing says so."""
     a, b = a or {}, b or {}
+    if horizon_contract(a) != horizon_contract(b):
+        return False                       # other horizon semantics: another experiment, whatever the digests
     if a.get("simulation_digest") and b.get("simulation_digest"):
         return a["simulation_digest"] == b["simulation_digest"]
     if a.get("source_digest") and b.get("source_digest"):

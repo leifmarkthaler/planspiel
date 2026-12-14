@@ -209,7 +209,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         at = p["start"] + t["origin"] + g * t["every"]
         if t["until"] is not None and at >= p["start"] + t["until"]:
             return
-        if at < state["scenario"]["horizon_min"]:
+        if at <= state["scenario"]["horizon_min"]:     # the observation window is [0, H] (horizon contract 2)
             core.schedule(state, at, "op", PRIORITIES["update"] if nodes[k]["kind"] == "state" else
                           PRIORITIES[{"measure": "collect", "event": "occur", "action": "decide"}[nodes[k]["kind"]]],
                           op="periodic", subject=p["id"], node=k, g=g)

@@ -109,8 +109,9 @@ def test_conditions_rising_edge_once_and_refractory():
         h = m.initial_state(1)["patients"]["p01"]["hidden"]          # no decider: the whole world runs
         return h["n"], h["last"]
     assert fired("once") == (1, 0)
-    assert fired("rising") == (5, 480)                                  # 0, 120, 240, 360, 480
-    assert fired("rising", 150) == (3, 480)                             # 0, 240, 480
+    # the observation window includes H = 600 (horizon contract 2, 0.5.4): x is 1 again at 600
+    assert fired("rising") == (6, 600)                                  # 0, 120, 240, 360, 480, 600
+    assert fired("rising", 150) == (3, 480)                             # 0, 240, 480 (600: 120 after 480)
 
 
 # ---------------------------------------------------------------- 11: previous, elapsed
@@ -240,7 +241,8 @@ def test_an_intervention_replaces_an_equation_in_its_window():
     assert m.WORLD["intervention"]["default"] == "none"
     plain, _ = core.run(m.initial_state(1), {}, m)
     clamped, _ = core.run(m.initial_state(1, intervention="clamp"), {}, m)
-    assert plain["patients"]["p01"]["hidden"]["x"] == 11 and clamped["patients"]["p01"]["hidden"]["x"] == 0
+    # updates at 0, 100, ..., 1000 - eleven, the one at H included (horizon contract 2): 1 + 11 = 12
+    assert plain["patients"]["p01"]["hidden"]["x"] == 12 and clamped["patients"]["p01"]["hidden"]["x"] == 0
     with pytest.raises(ValueError, match="intervention"):
         m.initial_state(1, intervention="nope")
 

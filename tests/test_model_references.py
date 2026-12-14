@@ -97,7 +97,8 @@ def test_an_ar1_trajectory_equals_its_hand_recursion_exactly():
         s = m.initial_state(seed)                             # no decider: the whole world
         for pid, p in s["patients"].items():
             x = box_muller(U(seed, "x", [pid, "x", "init", 0], 0), U(seed, "x", [pid, "x", "init", 1], 0))
-            for g in range(10):                               # updates at 0, 60, ..., 540 (< 600)
+            for g in range(11):                               # updates at 0, 60, ..., 600: the observation
+                                                              # window includes H (horizon contract 2, 0.5.4)
                 x = 0.5 * x + box_muller(U(seed, "x", [pid, "x", g, 0], 60 * g), U(seed, "x", [pid, "x", g, 1], 60 * g))
             assert math.isclose(p["hidden"]["x"], x, rel_tol=0, abs_tol=1e-12)
 

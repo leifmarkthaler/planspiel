@@ -37,7 +37,7 @@ import heapq
 import json
 from typing import Any, Dict, List, Optional, Tuple
 
-from .identity import engine_identity, same_engine
+from .identity import HORIZON_CONTRACT as _HORIZON_CONTRACT, engine_identity, same_engine
 
 SCHEMA_VERSION = 1
 # The engine's version is its git commit (+ a hash of uncommitted changes) -
@@ -167,17 +167,69 @@ def new_state(seed: int, scenario: Dict, horizon_min: int, **extra) -> Dict:
             "done": False, "end": None, "patients": {}, "resources": {}, **extra}
 
 
+# ---------------------------------------------------------------- the horizon contract
+#
+# Version 2 of the horizon contract (0.5.4), the same in first_moment, step, continuations, replay and
+# branches - they all run events through run_events():
+#   - the observation window is [0, H]: every event at exactly H is processed, in queue order (time,
+#     priority, order of scheduling), including events created at H;
+#   - nothing after H changes the state: an event later than H is never popped - it stays in the queue;
+#   - the decision window is [0, H): nobody is asked to decide at H - deciders who become due at H are
+#     dropped and the world ends at H ("horizon"); actions committed before H whose effects are events
+#     at H take effect;
+#   - a world that ends by the horizon has its clock at H - final outcomes are evaluated at H;
+#   - the other ends are unchanged: the scenario's finished(), "no more events" before H.
+# Before 0.5.4 (contract 1) the horizon was checked after an event: the first event after H was handled
+# (and set the clock past H), and the events at H after the first were dropped. Records carry the
+# contract (engine identity "horizon_contract"); without it they were made under contract 1.
+
+HORIZON_CONTRACT = _HORIZON_CONTRACT   # (identity.HORIZON_CONTRACT - recorded in every engine identity)
+CASCADE_LIMIT = 1_000_000          # events at one virtual minute, at most - beyond: an error, never a world
+
+
+class CascadeError(RuntimeError):
+    """More than CASCADE_LIMIT events at one virtual minute: an execution failure - the world is neither
+    completed nor truncated."""
+
+
+def run_events(s: Dict, engine, processed: Optional[List[Dict]] = None, observer=None) -> None:
+    """Process the queue up to the next decision moment before the horizon, or to the horizon (see the
+    contract above). Changes `s`: clock, queue, pending, done/end."""
+    horizon = s["horizon"]
+    same_at, same = None, 0
+    while s["queue"] and not s.get("done"):
+        if s["queue"][0][0] > horizon:
+            break                                      # after the horizon: never handled
+        at, event = pop(s)
+        if at < s["clock"]:
+            raise AssertionError("the clock would run backwards")      # invariant
+        same = same + 1 if at == same_at else 1
+        same_at = at
+        if same > CASCADE_LIMIT:
+            raise CascadeError(f"more than {CASCADE_LIMIT} events at minute {at} - a same-time cascade")
+        s["clock"] = at
+        decides = engine.handle(s, event)
+        if processed is not None:
+            processed.append({"at": at, **event})
+        if observer is not None:
+            observer("after_event", {"event": copy.deepcopy({"at": at, **event})}, copy.deepcopy(s))
+        if decides and decides not in s["pending"]:
+            s["pending"].append(decides)
+        if at < horizon and s["pending"] and not (s["queue"] and s["queue"][0][0] == at):
+            return                     # everyone who decides at this moment (before H) is collected
+    if s.get("done"):
+        return
+    if s["clock"] >= horizon or (s["queue"] and s["queue"][0][0] > horizon):
+        s["clock"] = horizon                            # the end of the observation window
+        s["pending"] = []                               # no decision at H
+        s["done"], s["end"] = True, s.get("end") or "horizon"
+
+
 def first_moment(state: Dict, engine) -> Dict:
     """Run the events up to the first decision moment (e.g. the first arrivals)
-    - the end of a scenario's initial_state. Changes and returns `state`."""
-    while state["queue"]:
-        at, event = pop(state)
-        state["clock"] = at
-        who = engine.handle(state, event)
-        if who and who not in state["pending"]:
-            state["pending"].append(who)
-        if state["pending"] and not (state["queue"] and state["queue"][0][0] == at):
-            break
+    - the end of a scenario's initial_state. Changes and returns `state`.
+    The horizon contract applies (run_events)."""
+    run_events(state, engine)
     state["pending"].sort()
     if not state["pending"] and not state.get("done"):     # nobody decides: the world ran to its end here
         ended = engine.finished(state)
@@ -261,21 +313,7 @@ def step(state: Dict, actions: Dict[str, Dict], engine,
         observer("after_action", {"decision": s["decisions"], "actions": copy.deepcopy(applied)}, copy.deepcopy(s))
     s["pending"] = []
     processed: List[Dict] = []
-    while s["queue"] and not s.get("done"):
-        at, event = pop(s)
-        if at < s["clock"]:
-            raise AssertionError("the clock would run backwards")      # invariant
-        s["clock"] = at
-        decides = engine.handle(s, event)
-        processed.append({"at": at, **event})
-        if observer is not None:
-            observer("after_event", {"event": copy.deepcopy({"at": at, **event})}, copy.deepcopy(s))
-        if decides and decides not in s["pending"]:
-            s["pending"].append(decides)
-        if s["clock"] >= s["horizon"]:
-            s["done"], s["end"] = True, s.get("end") or "horizon"
-        if s["pending"] and not (s["queue"] and s["queue"][0][0] == at):
-            break                          # everyone who decides at this moment is collected
+    run_events(s, engine, processed, observer)          # the horizon contract
     ended = engine.finished(s)
     if ended and not s.get("done"):                 # a string: the scenario's own end reason
         s["done"], s["end"] = True, ended if isinstance(ended, str) else "all patients discharged"
