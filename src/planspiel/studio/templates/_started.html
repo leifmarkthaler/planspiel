@@ -1,2 +1,4 @@
-<div class="state-box valid"><b>Started</b> - the {{ r.kind }} of snapshot <code>{{ r.snapshot[7:19] }}</code> runs in Gleitzeit
-(<code>{{ r.gleitzeit }}</code>; runner process {{ r.pid }}). Follow it on <a href="/runs">Runs</a>.</div>
+<div class="state-box valid"><b>Started</b> - the {{ r.kind }} of snapshot <code>{{ r.snapshot[7:19] }}</code>, execution
+<code>{{ r.execution_id[:12] }}</code>: its supervisor (process {{ r.pid }}) starts the runner, which submits to Gleitzeit
+(<code>{{ r.gleitzeit }}</code>){% if r.kind == "preview" %} - and stops it at the preview's time limit, then confirms what happened
+to its Gleitzeit runs{% endif %}. Follow it on <a href="/runs">Runs</a>.</div>

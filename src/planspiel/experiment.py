@@ -507,24 +507,58 @@ def world_id(cfg: Dict, agent: str, axes: Dict) -> str:
 # ---------------------------------------------------------------- running through Gleitzeit
 
 class Runner:
-    def __init__(self, exp: Experiment, snapshot: Optional[str] = None):
-        from .branch import encounter_from, replay
+    def __init__(self, exp: Experiment, snapshot: Optional[str] = None, submissions: Optional[str] = None):
+        from .branch import encounter_from
         from .workflow import encounter
-        self.exp, self.encounter, self.encounter_from, self.replay = exp, encounter, encounter_from, replay
+        self.exp, self.encounter, self.encounter_from, self.replay = exp, encounter, encounter_from, self._replay
         self.engine = exp.engine()
         self.gate = asyncio.Semaphore(exp.concurrency)
         self.rows: List[Dict] = []
         self.snapshot = snapshot           # a Studio snapshot's hash: an input of every world's first run
+        self.submissions = submissions     # a file: every submission noted when sent and when it has its id
+        self._seq = 0
+
+    def _note(self, entry: Dict) -> None:
+        """One line of the submission record (F6/F7): written and flushed to disk at once, so that whoever
+        must cancel this experiment's runs knows them - also when the runner is stopped."""
+        if not self.submissions:
+            return
+        with open(self.submissions, "a") as f:
+            f.write(json.dumps({**entry, "at": time.time()}) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+
+    def _recorded(self, kind: str):
+        """(before, submitted): note a submission before it is sent, and its id once Gleitzeit gives it - a
+        'submitting' without its id is a submission whose outcome is not known."""
+        self._seq += 1
+        seq = self._seq
+        self._note({"event": "submitting", "seq": seq, "kind": kind})
+        return seq, lambda wid: self._note({"event": "submitted", "seq": seq, "workflow_id": wid})
 
     async def _submit(self, fn, *args):
         kwargs = {"snapshot": self.snapshot} if self.snapshot and fn is self.encounter else {}
         async with self.gate:
             t0 = time.perf_counter()
             from . import branch
-            # the configured Gleitzeit (GLEITZEIT_API_URL) explicitly: Gleitzeit 0.5.8's builder ignores it
-            # and goes to localhost:8000 (F12) - runs and their verification must reach the same server
-            run = await fn.run_async(*args, timeout=3600, api_url=branch.API, **kwargs)
+            # the configured Gleitzeit (GLEITZEIT_API_URL) explicitly - Gleitzeit 0.5.8's builder ignores it
+            # and goes to localhost:8000 (F12) - and the run's id recorded as soon as it exists (F6)
+            seq, submitted = self._recorded(getattr(fn, "name", None) or getattr(fn, "__name__", "workflow"))
+            try:
+                run = await branch.submit_and_collect(fn.to_dict(*args, **kwargs), timeout=3600, submitted=submitted)
+            except Exception as exc:
+                self._note({"event": "failed", "seq": seq, "error": f"{type(exc).__name__}: {exc}"[:500]})
+                raise
             return run, time.perf_counter() - t0
+
+    async def _replay(self, of, definition):
+        from . import branch
+        seq, submitted = self._recorded("replay")
+        try:
+            return await branch.replay(of, definition, submitted=submitted)
+        except Exception as exc:
+            self._note({"event": "failed", "seq": seq, "error": f"{type(exc).__name__}: {exc}"[:500]})
+            raise
 
     @staticmethod
     def _steps(run) -> List[Dict]:
@@ -1028,11 +1062,12 @@ def recorded_variation(exp: "Experiment") -> Dict:
             **({"fixed_policy_parameters": exp.fixed_policy_parameters} if exp.fixed_policy_parameters else {})}
 
 
-async def run_experiment(exp: Experiment, out: str, snapshot: Optional[str] = None) -> Dict:
+async def run_experiment(exp: Experiment, out: str, snapshot: Optional[str] = None,
+                         submissions: Optional[str] = None) -> Dict:
     """snapshot: the hash of the Studio snapshot (model + experiment + identities) this experiment was
     approved for - an input of every world's first Gleitzeit run, and in the summary."""
     from .branch import history, task_results, verification_counts, verify_runs
-    runner = Runner(exp, snapshot)
+    runner = Runner(exp, snapshot, submissions)
     engine = runner.engine
     t_start = time.perf_counter()
     configs = exp.world_configs()
@@ -1154,6 +1189,9 @@ def main(argv: Optional[List[str]] = None) -> None:
     parser.add_argument("--snapshot", default=None,
                         help="the hash of the Studio snapshot this experiment was approved for (Studio passes "
                              "it): an input of every world's first run, in experiment.yaml and the summary")
+    parser.add_argument("--submissions", default=None,
+                        help="a file every Gleitzeit submission is noted in - before it is sent, and with its "
+                             "run id once Gleitzeit gives it (Studio passes it, to cancel a preview's runs)")
     parser.add_argument("--frozen-identity", default=None,
                         help="a JSON file with the code identity a Studio snapshot froze (Studio passes it): "
                              "checked before anything is submitted - on a difference nothing runs (exit 3)")
@@ -1186,7 +1224,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     with open(os.path.join(out, "experiment.yaml"), "w") as f:
         yaml.safe_dump({**raw, "_engine": engine_identity(), **({"_snapshot": args.snapshot} if args.snapshot else {})},
                        f, sort_keys=False)
-    summary = asyncio.run(run_experiment(exp, out, args.snapshot))
+    summary = asyncio.run(run_experiment(exp, out, args.snapshot, args.submissions))
     if args.educational:
         with open(os.path.join(out, "summary-educational.md"), "w") as f:
             f.write(markdown(summary, educational=True))

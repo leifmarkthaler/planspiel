@@ -36,6 +36,22 @@
 
   On a difference a new snapshot is needed, and the reason is shown. Snapshots taken before 0.5.4 lack the
   horizon contract and need a new snapshot. They stay readable.
+- **F7 and F6: an execution's lifecycle, and its time limit, outside Studio.** Before:
+  - the approval was used up before the start was prepared;
+  - "running" was recorded before the launch;
+  - two starts in the same second collided (time-stamped folders);
+  - a preview's time limit lived in a thread inside Studio, so it ended with Studio, and it only killed the
+    local runner. Gleitzeit runs it had submitted went on, while Studio said "stopped".
+
+  Now each Start has its own execution id and folder, and is checked and prepared before the approval is
+  used up. A detached supervisor (`planspiel.studio.supervise`) starts the runner, writes the status
+  (`launching`, `running`, then `completed`, `failed` or `timed_out`, with a heartbeat), records launch
+  errors, and enforces the time limit itself. The runner notes every Gleitzeit submission before it is sent
+  and again with its run id (`--submissions`). At the limit the supervisor stops the runner and confirms
+  each submitted run ended, cancelling it if needed. Anything it cannot confirm is reported unresolved, and
+  a submission without a run id is reported with an unknown outcome. Studio shows a supervisor that stopped
+  reporting as `unknown`. An approval still starts at most once, and an uncertain outcome is reported, never
+  retried.
 
 - **F9: the horizon contract 2 - results can change.** Until 0.5.3 the kernel checked the horizon *after* an
   event:

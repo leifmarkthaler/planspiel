@@ -199,6 +199,7 @@ arithmetic, comparisons, `a if c else b`; `min max abs exp log sqrt floor ceil r
 | `max_moments` | 90 | decision moments per Gleitzeit run (a longer world continues in further runs) |
 | `gleitzeit_max_moments` | 90 | what one run holds with the server's limits |
 | `max_runs` | 20 | runs per world (an original and its continuations) |
+| `preview` | `false` | since 0.5.4 (F1): a preview - set by Studio. At most 2 seeds and 30 decision moments per world, exactly one Gleitzeit run per world (`max_runs` 1, never continued), no branching or interventions - refused otherwise. A world that does not end in its run is recorded as `truncated` (not completed); the summary counts truncated worlds and draws no inferential comparison |
 | `options` | none | a model agent's sampling settings |
 | `evidence_timeout_s` | 150 | how long check E6 waits for runs to be sealed |
 

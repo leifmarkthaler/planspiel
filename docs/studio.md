@@ -94,11 +94,36 @@ with the session's CSRF token - never a link or a GET):
    snapshot cannot be approved or run here; take a new snapshot. The page says which part differs and
    why, for example "the runner or Studio code differs (for example after a Planspiel update)". An approval names exactly
    one snapshot by hash, its kind and that plan.
-3. **Start** - uses the approval up atomically (a reload or a double click finds it gone), checks that the
-   snapshot still has its hash and that the plan is still the one approved (the same Gleitzeit, the same
-   code), then starts `python -m planspiel.experiment ... --snapshot <hash>` as a separate process. Every
-   world's first Gleitzeit run carries the snapshot's hash as an input; `experiment.yaml` and `checks.json`
-   name it. **Runs** lists what was started, its status and its results.
+3. **Start** goes through these steps in order:
+   1. It checks the snapshot's hash, its frozen identity, and that the plan is still the one approved.
+   2. It prepares the start: its own **execution id** (a uuid, never a time stamp), its folder in the
+      workspace (`executions/<id>/`), the runner's inputs and its results folder.
+   3. Only then does it use the approval up, atomically: a reload or a double click finds it gone.
+   4. It starts the execution's **supervisor** (`python -m planspiel.studio.supervise`) in its own session.
+
+   A failure before step 3 is recorded and leaves the approval usable. A failure after it is recorded too,
+   and nothing is retried silently: a new approval is needed.
+
+   The supervisor runs apart from Studio and outlives it. It starts the runner (`python -m
+   planspiel.experiment ... --snapshot <hash> --frozen-identity ... --submissions ...`), writes the
+   execution's status, and enforces the preview's time limit itself:
+   - **The status** goes through `launching`, `running`, then `completed`, `failed` or `timed_out`. It is
+     written atomically to `status.json`, with a heartbeat. A failed launch or a runner that ends at once is
+     recorded with its reason.
+   - **Every Gleitzeit submission** of the runner is noted before it is sent, and again with its run id
+     once Gleitzeit gives it (`submissions.jsonl`).
+   - **At the time limit** (10 minutes for a preview) the supervisor stops the local runner. Then it asks
+     Gleitzeit about every run the runner submitted, cancels each that is still going, and asks again until
+     each is **confirmed ended**. A run it cannot confirm is reported **unresolved**. A submission without a
+     run id is reported with an **unknown outcome**: an absent run id does not prove that nothing was
+     submitted. The preview is reported as fully stopped only when nothing is unresolved or unknown.
+     Stopping the local runner is never presented as stopping the remote runs. A confirmed cancellation
+     means Gleitzeit stopped the run; a model call already under way inside it may still have completed.
+
+   **Runs** shows each execution's status as its supervisor wrote it. A supervisor that stopped reporting
+   (Studio's machine restarted, or it was killed) is shown as **unknown**, never as running or stopped,
+   and a restarted Studio reads the status again. Every world's first Gleitzeit run carries the snapshot's
+   hash as an input, and `experiment.yaml` and `checks.json` name it.
 
 Studio passes the Gleitzeit address explicitly (`GLEITZEIT_API_URL`); the token is never in a snapshot,
 an approval, a run record or the runner's arguments - the runner's Gleitzeit client authenticates as the

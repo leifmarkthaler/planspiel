@@ -629,7 +629,7 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
     from . import execution
     from .workspace import WorkspaceError
     run_into = os.path.realpath(results_dir or roots[0]) if (results_dir or roots) else None
-    start_runner = launcher or execution.launch
+    start_supervisor = launcher or execution.launch_supervisor
 
     @app.post("/drafts/{draft_id}/experiment/check", response_class=HTMLResponse)
     async def check_experiment(request: Request, draft_id: str):
@@ -704,65 +704,104 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
 
     @app.post("/approvals/{approval_id}/start", response_class=HTMLResponse)
     async def start(request: Request, approval_id: str):
-        """Start what was approved: the approval is used up first (atomically - a second click or a
-        reload finds it gone); the snapshot must still have its hash, and the plan must be the one
-        approved (the same experiment, the same Gleitzeit)."""
+        """Start what was approved (F7): checked first - the snapshot's hash, its frozen identity (F3), the plan
+        approved - then prepared (its own execution id and folder, the runner's inputs, its results folder);
+        only then is the approval used up (atomically: a second click or a reload finds it gone), and the
+        supervisor started. Every step's failure is recorded and shown, never retried: a failure before the
+        approval is used leaves it usable; after it, a new approval is needed."""
         from planspiel import core
+        import json as _json
+        import uuid
+        import yaml as _yaml
+        from . import lifecycle
         try:
             pending = ws.approval(approval_id)
             snap = ws.snapshot(pending["snapshot"])
         except WorkspaceError as exc:
             return page(request, "_start_refused.html", problem=str(exc))
-        stale = execution.identity_problems(snap)         # F3: before anything is used up or started
+        if pending.get("used"):
+            return page(request, "_start_refused.html", problem="this approval is used up - approve again to start")
+        stale = execution.identity_problems(snap)         # F3: before anything is prepared or used up
         if stale:
             return page(request, "_start_refused.html", problem="a new snapshot is needed - the code that would run "
                         "it is not the code it froze: " + "; ".join(stale))
-        try:
-            a = ws.consume(approval_id)
-        except WorkspaceError as exc:
-            return page(request, "_start_refused.html", problem=str(exc))
-        plan = execution.plan(snap, a["kind"])
-        if core.digest(plan) != a["plan_digest"]:
+        plan = execution.plan(snap, pending["kind"])
+        if core.digest(plan) != pending["plan_digest"]:
             return page(request, "_start_refused.html",
                         problem="what would run is no longer what was approved (the Gleitzeit address or the "
                                 "code changed) - approve again")
-        import json as _json
-        import yaml as _yaml
-        stamp = time.strftime("%Y%m%dT%H%M%S")
+        execution_id = uuid.uuid4().hex                   # one per Start - never a time stamp
         name = plan["experiment"]["name"]
-        out = os.path.join(run_into, f"{name}-{a['snapshot'][7:19]}-{stamp}")
-        inputs = ws.launch_inputs(approval_id, {
-            "model.json": _json.dumps(snap["model"]),
-            "experiment.yaml": _yaml.safe_dump({**plan["experiment"], "scenario": "model:model.json"},
-                                               sort_keys=False),
-            "identity.json": _json.dumps(execution.frozen_for_the_runner(snap))})
-        os.makedirs(out)
-        record = {"id": approval_id, "snapshot": a["snapshot"], "kind": a["kind"], "experiment": name,
-                  "out": out, "gleitzeit": plan["gleitzeit"], "started": time.strftime("%Y-%m-%d %H:%M:%S"),
-                  "status": "running", "draft": snap["draft"]}
-        ws.record_run(approval_id, record)
-        pid = start_runner(execution.command(os.path.join(inputs, "experiment.yaml"), out, a["snapshot"],
-                                             os.path.join(inputs, "identity.json")),
-                           execution.environment(), os.path.join(out, "studio-run.log"),
-                           execution.PREVIEW_TIMEOUT_S if a["kind"] == "preview" else None,
-                           lambda outcome: ws.record_run(approval_id, outcome))
-        ws.record_run(approval_id, {"pid": pid})
+        record = {"execution_id": execution_id, "approval": approval_id, "snapshot": pending["snapshot"],
+                  "kind": pending["kind"], "experiment": name, "gleitzeit": plan["gleitzeit"],
+                  "draft": snap["draft"], "launched_at": time.time(), "started": time.strftime("%Y-%m-%d %H:%M:%S")}
+        try:
+            folder = ws.new_execution(execution_id, {})
+            lifecycle.write(folder, **record, state="preparing")
+        except Exception as exc:                          # noqa: BLE001 - nothing to record it in
+            return page(request, "_start_refused.html",
+                        problem=f"not started - no execution folder ({type(exc).__name__}: {exc}); the approval is "
+                                "still unused")
+        try:                                              # preparation - the approval is still unused
+            ws.add_to_execution(execution_id, {
+                "model.json": _json.dumps(snap["model"]),
+                "experiment.yaml": _yaml.safe_dump({**plan["experiment"], "scenario": "model:model.json"},
+                                                   sort_keys=False),
+                "identity.json": _json.dumps(execution.frozen_for_the_runner(snap))})
+            out = os.path.join(run_into, f"{name}-{pending['snapshot'][7:19]}-{execution_id[:12]}")
+            os.makedirs(out)
+            record["out"] = out
+            lifecycle.write(folder, out=out)
+            with open(os.path.join(folder, "launch.json"), "w") as f:
+                _json.dump({"execution_id": execution_id, "out": out, "gleitzeit": plan["gleitzeit"],
+                            "timeout_s": execution.PREVIEW_TIMEOUT_S if pending["kind"] == "preview" else None,
+                            "cmd": execution.command(os.path.join(folder, "experiment.yaml"), out, pending["snapshot"],
+                                                     os.path.join(folder, "identity.json"),
+                                                     os.path.join(folder, "submissions.jsonl"))}, f)
+        except Exception as exc:                          # noqa: BLE001 - recorded, shown; the approval unused
+            lifecycle.write(folder, state="not_started", ended=time.time(),
+                            detail=f"preparing failed: {type(exc).__name__}: {exc}"[:500])
+            return page(request, "_start_refused.html",
+                        problem=f"not started - preparing failed ({type(exc).__name__}: {exc}); the approval is "
+                                "still unused")
+        try:
+            ws.consume(approval_id)
+        except WorkspaceError as exc:
+            lifecycle.write(folder, state="not_started", ended=time.time(), detail=str(exc))
+            return page(request, "_start_refused.html", problem=str(exc))
+        lifecycle.write(folder, state="launching")
+        try:
+            pid = start_supervisor(folder)
+        except Exception as exc:                          # noqa: BLE001 - recorded; never retried
+            lifecycle.write(folder, state="failed", ended=time.time(),
+                            detail=f"the supervisor could not be started: {type(exc).__name__}: {exc}"[:500])
+            return page(request, "_start_refused.html",
+                        problem=f"not started - the supervisor could not be started ({type(exc).__name__}: {exc}); "
+                                "the approval is used up and is not retried - approve again to start anew")
+        lifecycle.write(folder, supervisor_spawned={"pid": pid})
         return page(request, "_started.html", r={**record, "pid": pid})
 
     def run_view(r: Dict) -> Dict:
-        if r.get("status") == "running" and r.get("pid"):
-            try:
-                os.kill(r["pid"], 0)
-            except ProcessLookupError:
-                r = {**r, "status": "ended - outcome not seen by this Studio (restarted?); see the results"}
-            except PermissionError:
-                pass
-        key = results._key(os.path.realpath(r["out"])) if os.path.isfile(os.path.join(r["out"], "checks.json")) else None
+        """An execution as Runs shows it (lifecycle.view: a supervisor that stopped reporting -> unknown)."""
+        from . import lifecycle
+        r = lifecycle.view(r)
+        out = r.get("out")
+        key = results._key(os.path.realpath(out)) if out and os.path.isfile(os.path.join(out, "checks.json")) else None
         return {**r, "key": key}
+
+    def legacy_view(r: Dict) -> Dict:
+        """A run recorded before 0.5.4's executions: shown as recorded, with what is not known said."""
+        status = r.get("status")
+        if status == "running":
+            status = "unknown - recorded by an earlier Studio, which could not follow it after it exited"
+        out = r.get("out")
+        key = results._key(os.path.realpath(out)) if out and os.path.isfile(os.path.join(out, "checks.json")) else None
+        return {**r, "state": "legacy", "detail": status, "key": key}
 
     @app.get("/runs", response_class=HTMLResponse)
     def runs(request: Request):
-        return page(request, "runs.html", rows=[run_view(r) for r in ws.runs()], nav="runs")
+        return page(request, "runs.html", rows=[run_view(r) for r in ws.executions()],
+                    legacy=[legacy_view(r) for r in ws.runs()], nav="runs")
 
     @app.get("/scenarios", response_class=HTMLResponse)
     def scenario_list(request: Request):

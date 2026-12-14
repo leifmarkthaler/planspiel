@@ -2,17 +2,27 @@
 {% block title %}Runs - Planspiel Studio{% endblock %}
 {% block content %}
 <h1>Runs</h1>
-<p class="muted">What was started from Studio - each from one approved snapshot, in Gleitzeit. A finished run's results appear under
-Experiments.</p>
-<div class="scroll"><table class="table">
+<p class="muted">What was started from Studio - each Start its own execution, from one approved snapshot, in Gleitzeit. Its
+status comes from its supervisor, which runs apart from Studio: a supervisor that stops reporting is shown as <i>unknown</i>,
+never as running or stopped. A finished run's results appear under Experiments.</p>
+<div class="scroll"><table class="table" id="runs-table">
 <tr><th>Started</th><th>Kind</th><th>Experiment</th><th>Snapshot</th><th>Draft</th><th>Status</th><th>Results</th></tr>
 {% for r in rows %}
-<tr><td class="muted">{{ r.started }}</td><td>{{ r.kind }}</td><td>{{ r.experiment }}</td>
-<td><a href="/snapshots/{{ r.snapshot }}"><code>{{ r.snapshot[7:19] }}</code></a></td>
+<tr data-execution="{{ r.execution_id }}"><td class="muted">{{ r.started }}<br><code class="small">{{ r.execution_id[:12] }}</code></td><td>{{ r.kind }}</td><td>{{ r.experiment }}</td>
+<td>{% if r.snapshot %}<a href="/snapshots/{{ r.snapshot }}"><code>{{ r.snapshot[7:19] }}</code></a>{% endif %}</td>
 <td>{% if r.draft %}<a href="/drafts/{{ r.draft.id }}">{{ r.draft.title }}</a> (rev. {{ r.draft.revision }}){% endif %}</td>
-<td>{{ r.status }}{% if r.ended %} <span class="muted small">{{ r.ended }}</span>{% endif %}</td>
+<td><span class="badge state-{{ r.state|replace('_', '-') }}">{{ (r.state or "?")|replace('_', ' ') }}</span>
+  {% if r.detail %}<div class="small">{{ r.detail }}</div>{% endif %}
+  {% if r.remote and not r.remote.fully_stopped %}<div class="small bad">Not confirmed stopped in Gleitzeit - check there before starting again.</div>{% endif %}</td>
 <td>{% if r.key %}<a href="/experiments/{{ r.key }}">open</a>{% else %}<span class="muted small">not yet</span>{% endif %}</td></tr>
 {% else %}<tr><td colspan="7" class="muted">Nothing started yet.</td></tr>{% endfor %}
 </table></div>
-{% if rows %}<p class="muted small"><button class="retry" hx-get="/runs" hx-select="table" hx-target="table" hx-swap="outerHTML">Refresh</button></p>{% endif %}
+{% if legacy %}<h2>Recorded by an earlier Studio</h2>
+<div class="scroll"><table class="table">
+<tr><th>Started</th><th>Kind</th><th>Experiment</th><th>Snapshot</th><th>Status</th><th>Results</th></tr>
+{% for r in legacy %}<tr><td class="muted">{{ r.started }}</td><td>{{ r.kind }}</td><td>{{ r.experiment }}</td>
+<td>{% if r.snapshot %}<code>{{ r.snapshot[7:19] }}</code>{% endif %}</td><td>{{ r.detail }}</td>
+<td>{% if r.key %}<a href="/experiments/{{ r.key }}">open</a>{% endif %}</td></tr>{% endfor %}
+</table></div>{% endif %}
+{% if rows %}<p class="muted small"><button class="retry" hx-get="/runs" hx-select="#runs-table" hx-target="#runs-table" hx-swap="outerHTML">Refresh</button></p>{% endif %}
 {% endblock %}

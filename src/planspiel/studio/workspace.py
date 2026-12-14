@@ -32,7 +32,7 @@ from typing import Callable, Dict, Iterator, List, Optional, Tuple
 _DIR = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | os.O_NOFOLLOW
 _ID_CHARS = set("0123456789abcdef")
 FILES = ("model.json", "source.py", "meta.json", "experiment.yaml")
-AREAS = ("drafts", "snapshots", "approvals", "used", "runs", "launch")
+AREAS = ("drafts", "snapshots", "approvals", "used", "runs", "launch", "executions")
 
 
 class WorkspaceError(ValueError):
@@ -256,17 +256,33 @@ class Workspace:
         with self._dir("used") as d:
             return json.loads(self._read(d, name))
 
-    def launch_inputs(self, approval_id: str, files: Dict[str, str]) -> str:
-        """A new folder for one start's input files (written like everything else here); its path."""
-        name = _valid_approval(approval_id)
-        with self._dir("launch") as d:
+    def new_execution(self, execution_id: str, files: Dict[str, str]) -> str:
+        """A new folder for one Start (F7: its own id - uuid4 - never a time stamp): its input files, and
+        later its launch.json, status.json and submissions.jsonl. Its path. An id that exists is an error."""
+        name = _valid_approval(execution_id)
+        with self._dir("executions") as d:
             os.mkdir(name, 0o700, dir_fd=d)
-        with self._dir("launch", name) as d:
+        with self._dir("executions", name) as d:
             for file, text in files.items():
                 self._write(d, file, text)
-        return os.path.join(self.root, "launch", name)
+        return os.path.join(self.root, "executions", name)
+
+    def add_to_execution(self, execution_id: str, files: Dict[str, str]) -> None:
+        name = _valid_approval(execution_id)
+        with self._dir("executions", name) as d:
+            for file, text in files.items():
+                self._write(d, file, text)
+
+    def executions(self) -> List[Dict]:
+        """Every execution's status (lifecycle.py), newest first."""
+        from . import lifecycle
+        with self._dir("executions") as d:
+            names = [n for n in os.listdir(d) if len(n) == 32 and set(n) <= _ID_CHARS]
+        out = [{**lifecycle.read(os.path.join(self.root, "executions", n)), "execution_id": n} for n in names]
+        return sorted(out, key=lambda r: r.get("launched_at") or 0, reverse=True)
 
     def record_run(self, approval_id: str, record: Dict) -> None:
+        """(Runs recorded before 0.5.4's executions - read for the Runs page, no longer written.)"""
         name = f"{_valid_approval(approval_id)}.json"
         with self._dir("runs") as d:
             fcntl.flock(d, fcntl.LOCK_EX)

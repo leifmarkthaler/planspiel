@@ -24,13 +24,57 @@ class Seen:
         return self.result
 
 
-def test_the_experiment_runner_submits_to_the_configured_gleitzeit(monkeypatch):
+class FakeClient:
+    """Gleitzeit's client, recording the address it was made for and what it was asked."""
+    made, log = [], []
+
+    def __init__(self, address, **kwargs):
+        FakeClient.made.append(address)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def submit_workflow(self, definition):
+        FakeClient.log.append("submit")
+
+        class R:
+            workflow_id = "wf-42"
+        return R()
+
+    async def wait_for_workflow(self, wid, timeout=None):
+        FakeClient.log.append(("wait", wid))
+
+        class S:
+            status = "completed"
+        return S()
+
+    async def get_workflow_tasks(self, wid):
+        return []
+
+
+def test_the_experiment_runner_submits_to_the_configured_gleitzeit(monkeypatch, tmp_path):
+    """The runner submits through branch.submit_and_collect to the configured address (F12), and notes the
+    run's id in its submission record before it waits for the run (F6/F7)."""
+    import json
     monkeypatch.setattr(branch, "API", ADDRESS)
-    fn = Seen(result="run")
-    runner = experiment.Runner.__new__(experiment.Runner)
-    runner.gate, runner.snapshot, runner.encounter = asyncio.Semaphore(1), None, None
-    run, _ = asyncio.run(runner._submit(fn, 1, 2))
-    assert run == "run" and fn.calls == [ADDRESS]
+    monkeypatch.setattr(branch, "GleitzeitClient", FakeClient)
+    FakeClient.made, FakeClient.log = [], []
+
+    class Definition:
+        name = "encounter"
+
+        def to_dict(self, *args, **kwargs):
+            return {"name": "encounter", "tasks": [], "args": list(args)}
+    exp = experiment.Experiment.model_validate({"name": "a", "seeds": [1], "agents": ["mri_now"]})
+    record = tmp_path / "submissions.jsonl"
+    runner = experiment.Runner(exp, None, str(record))
+    run, _ = asyncio.run(runner._submit(Definition(), 1, 2))
+    assert run.workflow_id == "wf-42" and FakeClient.made == [ADDRESS]
+    lines = [json.loads(line) for line in record.read_text().splitlines()]
+    assert [x["event"] for x in lines] == ["submitting", "submitted"] and lines[1]["workflow_id"] == "wf-42"
 
 
 def test_a_world_run_submits_to_the_configured_gleitzeit(monkeypatch):

@@ -85,6 +85,7 @@ outside them.
 | `--educational` | also write summary-educational.md: the report plus "How to interpret this report" ([reports](#reports---standard-and-educational)) |
 | `--allow-dirty` | run with uncommitted changes - for trials, not results |
 | `--snapshot sha256:<hex>` | the Studio snapshot this experiment was approved for (Studio passes it): an input of every world's first Gleitzeit run, recorded in `experiment.yaml` (`_snapshot`) and `checks.json` (`snapshot`) |
+| `--submissions <file>` | every Gleitzeit submission is noted there as it happens - before it is sent, and with its run id once Gleitzeit gives it (Studio passes it, so that a preview's runs can be cancelled; a submission without its id is one whose outcome is not known) |
 | `--frozen-identity <file>` | the code identity a Studio snapshot froze (Studio passes it): version, horizon contract, the three fingerprints and the model's digest. Checked before anything is submitted; on a difference nothing runs and nothing is written (exit 3) |
 
 ## Datasets

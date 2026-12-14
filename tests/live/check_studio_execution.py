@@ -68,13 +68,14 @@ def main(out_dir: str) -> int:
     check("used up" in c.post(f"/approvals/{approval}/start").text, "a second start with the same approval is refused")
 
     deadline = time.time() + 900
+    final = re.compile(r"state-(completed|failed|timed-out|unknown|not-started)")
     while time.time() < deadline:
         page = c.get("/runs").text
-        if "running" not in page:
+        if final.search(page):
             break
         time.sleep(5)
     page = c.get("/runs").text
-    check("completed" in page, "the preview completed")
+    check("state-completed" in page, "the preview completed (its supervisor's final status)")
     folders = [f for f in os.listdir(out_dir) if f.startswith("ci-studio-preview-preview-")]
     check(len(folders) == 1, f"one result folder: {folders}")
     if not folders:

@@ -103,6 +103,8 @@ jobs:
         run: python tests/live/check_studio.py "$RUNNER_TEMP"
       - name: Studio's execution - a snapshot, an approved preview started from Studio, run in Gleitzeit
         run: python tests/live/check_studio_execution.py "$RUNNER_TEMP/studio-runs"
+      - name: A preview stopped by its time limit - every submitted Gleitzeit run confirmed ended or reported (F6)
+        run: python tests/live/check_supervisor_timeout.py "$RUNNER_TEMP/supervisor-runs"
       - name: Server log
         if: failure()
         run: tail -n 300 "$RUNNER_TEMP/serve.log"

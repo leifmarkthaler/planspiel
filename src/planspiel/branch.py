@@ -248,26 +248,44 @@ def records_of(results):
     return out
 
 
-async def replay(of: str, definition: Dict, timeout: int = 3600) -> gz.Run:
+async def _collect(c, wid: str, timeout: int) -> gz.Run:
+    try:
+        status = (await c.wait_for_workflow(wid, timeout=timeout)).status
+    except TimeoutError:
+        status = "timeout"
+    tasks, results = {}, {}
+    for t in await c.get_workflow_tasks(wid):
+        t = t if isinstance(t, dict) else t.__dict__
+        tasks[t["name"]] = t
+        if t.get("status") == "completed":
+            results[t["name"]] = await c.get_task_result(t["task_id"], wid)
+    return gz.Run(wid, status, tasks, results)
+
+
+async def replay(of: str, definition: Dict, timeout: int = 3600, submitted=None) -> gz.Run:
     """A Gleitzeit replay of run `of` with `definition`, waited for, as a Run
     with its tasks (each says whether it was reused: `reused_from`) and results.
-    (Gleitzeit has no Workflow.replay returning a Run yet - on its list.)"""
+    (Gleitzeit has no Workflow.replay returning a Run yet - on its list.)
+    `submitted(workflow_id)`: told the new run's id as soon as Gleitzeit gives it."""
     async with GleitzeitClient(API) as c:
         plan = await c.replay_workflow(of, workflow=definition)
-        wid = plan["workflow_id"]
-        try:
-            status = (await c.wait_for_workflow(wid, timeout=timeout)).status
-        except TimeoutError:
-            status = "timeout"
-        tasks, results = {}, {}
-        for t in await c.get_workflow_tasks(wid):
-            t = t if isinstance(t, dict) else t.__dict__
-            tasks[t["name"]] = t
-            if t.get("status") == "completed":
-                results[t["name"]] = await c.get_task_result(t["task_id"], wid)
-    run = gz.Run(wid, status, tasks, results)
+        if submitted:
+            submitted(plan["workflow_id"])
+        run = await _collect(c, plan["workflow_id"], timeout)
     run.plan = plan
     return run
+
+
+async def submit_and_collect(definition: Dict, timeout: int = 3600, submitted=None) -> gz.Run:
+    """Submit `definition` to the configured Gleitzeit (API - explicitly: Gleitzeit 0.5.8's builder would go
+    to localhost:8000, F12) and wait for it, as a Run with its tasks and results - what the builder's
+    run_async does, with `submitted(workflow_id)` told the run's id as soon as Gleitzeit gives it (so a
+    run can be cancelled before it ends - F6)."""
+    async with GleitzeitClient(API) as c:
+        wid = (await c.submit_workflow(definition)).workflow_id
+        if submitted:
+            submitted(wid)
+        return await _collect(c, wid, timeout)
 
 
 def reused_calls(run: gz.Run) -> int:

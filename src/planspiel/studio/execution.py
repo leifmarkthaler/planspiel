@@ -14,7 +14,7 @@ otherwise go to localhost:8000 - F12).
   double click finds it gone). A changed draft is a new snapshot and needs a new approval.
 - A **preview** is a real Gleitzeit run of a bounded reduction of the snapshot's experiment (its first
   PREVIEW_SEEDS seeds, at most PREVIEW_MAX_MOMENTS moments, no branching or interventions), approved
-  like a run and stopped after PREVIEW_TIMEOUT_S.
+  like a run; its supervisor stops it after PREVIEW_TIMEOUT_S and confirms what happened to its runs (F6).
 - The run carries the snapshot's hash into Gleitzeit (an input of every world's first run) and into its
   results (experiment.yaml, checks.json).
 - Gleitzeit's token never enters a snapshot, an approval, a run record, the runner's arguments or its
@@ -26,9 +26,7 @@ import os
 import subprocess
 import sys
 import tempfile
-import threading
-import time
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import yaml
 
@@ -178,10 +176,13 @@ def plan(snapshot: Dict, kind: str) -> Dict:
                 "gleitzeit": gleitzeit_address(), "gleitzeit_client": gleitzeit_client_version()}
 
 
-def command(experiment_file: str, out: str, snapshot_hash: str, frozen_file: Optional[str] = None) -> List[str]:
-    """The runner's command line - the snapshot's hash and the frozen identity's file, never the token."""
+def command(experiment_file: str, out: str, snapshot_hash: str, frozen_file: Optional[str] = None,
+            submissions_file: Optional[str] = None) -> List[str]:
+    """The runner's command line - the snapshot's hash, the frozen identity's file and the submission record,
+    never the token."""
     return [sys.executable, "-m", "planspiel.experiment", experiment_file, "--out", out,
-            *(["--frozen-identity", frozen_file] if frozen_file else []), "--snapshot", snapshot_hash]
+            *(["--frozen-identity", frozen_file] if frozen_file else []),
+            *(["--submissions", submissions_file] if submissions_file else []), "--snapshot", snapshot_hash]
 
 
 def environment() -> Dict[str, str]:
@@ -189,25 +190,14 @@ def environment() -> Dict[str, str]:
     return {**os.environ, "GLEITZEIT_API_URL": gleitzeit_address()}
 
 
-def launch(cmd: List[str], env: Dict[str, str], log_path: str, timeout_s: Optional[float],
-           done: Callable[[Dict], None]) -> int:
-    """Start the runner in its own process (its own session - Studio's exit does not stop it); a thread
-    waits for it, stops a preview after its time limit, and reports the outcome. Returns the pid."""
-    log = open(log_path, "ab")
-    proc = subprocess.Popen(cmd, env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                            start_new_session=True)
-
-    def wait():
-        status = None
-        try:
-            code = proc.wait(timeout=timeout_s)
-            status = "completed" if code == 0 else f"failed (exit {code})"
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
-            status = f"stopped after {timeout_s:.0f} s (the preview's time limit)"
-        finally:
-            log.close()
-        done({"status": status, "ended": time.strftime("%Y-%m-%d %H:%M:%S")})
-    threading.Thread(target=wait, daemon=True).start()
+def launch_supervisor(folder: str) -> int:
+    """Start the execution's supervisor (studio/supervise.py) in its own session - it outlives Studio, starts
+    the runner, keeps the status and enforces the time limit itself (F7). Studio's environment with the
+    Gleitzeit address explicit (F12); the token is never written. Returns the supervisor's pid."""
+    log = open(os.path.join(folder, "supervisor.log"), "ab")
+    try:
+        proc = subprocess.Popen([sys.executable, "-m", "planspiel.studio.supervise", folder], env=environment(),
+                                stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+    finally:
+        log.close()
     return proc.pid

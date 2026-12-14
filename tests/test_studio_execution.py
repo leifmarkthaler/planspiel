@@ -34,12 +34,16 @@ max_moments: 40
 
 
 class Launcher:
+    """Stands in for starting the supervisor: records the execution folder and its launch.json."""
     def __init__(self):
         self.calls = []
 
-    def __call__(self, cmd, env, log, timeout, done):
-        self.calls.append({"cmd": cmd, "env": env, "log": log, "timeout": timeout, "done": done})
-        return os.getpid()                   # a live process: Runs shows the run as running
+    def __call__(self, folder):
+        with open(os.path.join(folder, "launch.json")) as f:
+            launch = json.load(f)
+        self.calls.append({"folder": folder, "launch": launch, "cmd": launch["cmd"],
+                           "env": {"GLEITZEIT_API_URL": launch["gleitzeit"]}, "timeout": launch["timeout_s"]})
+        return os.getpid()
 
 
 @pytest.fixture
@@ -103,11 +107,15 @@ def test_a_run_goes_from_snapshot_through_approval_to_gleitzeit(studio):
     out = call["cmd"][call["cmd"].index("--out") + 1]
     assert os.path.dirname(out) == os.path.realpath(results) and h[7:19] in out
     runs = c.get("/runs").text
-    assert "studio-trial" in runs and "running" in runs and h[7:19] in runs
-    call["done"]({"status": "completed", "ended": "now"})
-    assert ws.runs()[0]["status"] == "completed"
-    ws.record_run(ws.runs()[0]["id"], {"status": "running", "pid": 2 ** 22 + 12345})   # a runner gone unseen
-    assert "outcome not seen by this Studio" in c.get("/runs").text
+    assert "studio-trial" in runs and "launching" in runs and h[7:19] in runs
+    from planspiel.studio import lifecycle
+    import time as _time
+    lifecycle.write(call["folder"], state="running", heartbeat=_time.time())          # the supervisor reports
+    assert "running" in c.get("/runs").text
+    lifecycle.write(call["folder"], state="completed", ended=_time.time(), detail="the runner finished")
+    assert ws.executions()[0]["state"] == "completed" and "completed" in c.get("/runs").text
+    lifecycle.write(call["folder"], state="running", heartbeat=_time.time() - 300)    # a supervisor gone unseen
+    assert "stopped reporting" in c.get("/runs").text
 
 
 def test_an_approval_starts_once(studio):
@@ -231,42 +239,44 @@ def test_the_token_stays_out_of_everything_studio_writes_and_sends(studio):
             assert TOKEN not in open(os.path.join(here, name), errors="replace").read(), name
 
 
-def test_the_launcher_runs_a_separate_process_at_the_configured_address(tmp_path, monkeypatch):
+def test_the_supervisor_is_started_apart_from_studio_at_the_configured_address(tmp_path, monkeypatch):
+    """launch_supervisor: its own session, Studio's environment with the Gleitzeit address explicit (F12)."""
     monkeypatch.setenv("GLEITZEIT_API_URL", ADDRESS)
-    outcome = []
-    log = tmp_path / "run.log"
-    execution.launch([sys.executable, "-c", "import os; print(os.environ['GLEITZEIT_API_URL'])"],
-                     execution.environment(), str(log), None, outcome.append)
-    deadline = time.time() + 30
-    while not outcome and time.time() < deadline:
-        time.sleep(0.05)
-    assert outcome[0]["status"] == "completed" and log.read_text().strip() == ADDRESS
-    stopped = []
-    execution.launch([sys.executable, "-c", "import time; time.sleep(60)"], execution.environment(),
-                     str(tmp_path / "slow.log"), 0.5, stopped.append)
-    deadline = time.time() + 30
-    while not stopped and time.time() < deadline:
-        time.sleep(0.05)
-    assert stopped[0]["status"].startswith("stopped after")
+    seen = {}
+
+    class Popen:
+        def __init__(self, cmd, **kw):
+            seen.update(cmd=cmd, **kw)
+            self.pid = 4242
+    monkeypatch.setattr(execution.subprocess, "Popen", Popen)
+    assert execution.launch_supervisor(str(tmp_path)) == 4242
+    assert seen["cmd"][1:] == ["-m", "planspiel.studio.supervise", str(tmp_path)]
+    assert seen["start_new_session"] and seen["env"]["GLEITZEIT_API_URL"] == ADDRESS
 
 
 def test_the_runner_carries_the_snapshot_into_every_worlds_first_run(monkeypatch):
     import asyncio
     from planspiel import branch, experiment
-    monkeypatch.setattr(branch, "API", ADDRESS)
     seen = []
 
+    async def collect(definition, timeout=3600, submitted=None):
+        seen.append(definition)
+        return "run"
+    monkeypatch.setattr(branch, "submit_and_collect", collect)
+
     class Fn:
-        async def run_async(self, *args, **kwargs):
-            seen.append(kwargs)
-            return "run"
+        def __init__(self, name):
+            self.name = name
+
+        def to_dict(self, *args, **kwargs):
+            return {"name": self.name, "kwargs": kwargs}
     runner = experiment.Runner.__new__(experiment.Runner)
-    runner.gate, runner.snapshot = asyncio.Semaphore(1), "sha256:" + "ab" * 32
-    runner.encounter, runner.encounter_from = Fn(), Fn()
+    runner.gate, runner.snapshot, runner.submissions, runner._seq = asyncio.Semaphore(1), "sha256:" + "ab" * 32, None, 0
+    runner.encounter, runner.encounter_from = Fn("encounter"), Fn("encounter_from")
     asyncio.run(runner._submit(runner.encounter, 1))
     asyncio.run(runner._submit(runner.encounter_from, 1))
-    assert seen[0]["snapshot"] == runner.snapshot and seen[0]["api_url"] == ADDRESS
-    assert "snapshot" not in seen[1] and seen[1]["api_url"] == ADDRESS     # a continuation: lineage names the run
+    assert seen[0]["kwargs"]["snapshot"] == runner.snapshot
+    assert "snapshot" not in seen[1]["kwargs"]                       # a continuation: lineage names the run
 
 
 def test_a_snapshot_hash_is_an_input_of_the_first_task_in_gleitzeit():
@@ -391,3 +401,74 @@ def test_a_snapshot_from_before_the_horizon_contract_needs_a_new_snapshot():
     from planspiel.identity import frozen_differences, frozen_identity
     old = {k: v for k, v in frozen_identity().items() if k != "horizon_contract"}
     assert any(p.startswith("horizon_contract") for p in frozen_differences(old))
+
+
+# ---------------------------------------------------------------- F7: Start's lifecycle in Studio
+
+def test_a_preparation_error_is_recorded_and_leaves_the_approval_unused(studio, monkeypatch):
+    c, ws, draft, launcher, _ = studio
+    approval = _approve(c, _snapshot(c, draft), "run")
+
+    def broken(snap):
+        raise OSError("disk full")
+    monkeypatch.setattr(execution, "frozen_for_the_runner", broken)
+    r = c.post(f"/approvals/{approval}/start").text
+    assert "preparing failed" in r and "still unused" in r and not launcher.calls
+    assert not ws.approval(approval)["used"]
+    [e] = ws.executions()
+    assert e["state"] == "not_started" and "disk full" in e["detail"]
+
+
+def test_a_supervisor_that_cannot_be_started_is_recorded_and_not_retried(studio, tmp_path):
+    from fastapi.testclient import TestClient as Raw  # noqa: F401
+    c, ws, draft, launcher, results = studio
+
+    def failing(folder):
+        raise OSError("fork failed")
+    app = create_app([str(results)], workspace=ws.root, launcher=failing)
+    client = TestClient(app, base_url="http://127.0.0.1")
+    client.headers.update({"origin": "http://127.0.0.1", "x-csrf-token": client.csrf})
+    approval = _approve(client, _snapshot(client, draft), "run")
+    r = client.post(f"/approvals/{approval}/start").text
+    assert "supervisor could not be started" in r and "not retried" in r
+    assert ws.approval(approval)["used"]
+    [e] = ws.executions()
+    assert e["state"] == "failed" and "fork failed" in e["detail"]
+    assert "used up" in client.post(f"/approvals/{approval}/start").text       # nothing silently retried
+
+
+def test_simultaneous_distinct_approvals_get_distinct_executions(studio):
+    c, ws, draft, launcher, _ = studio
+    h = _snapshot(c, draft)
+    approvals = [_approve(c, h, "run"), _approve(c, h, "run")]
+    got, gate = [], threading.Barrier(2)
+
+    def start(a):
+        gate.wait()
+        got.append(c.post(f"/approvals/{a}/start").text)
+    threads = [threading.Thread(target=start, args=(a,)) for a in approvals]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert all("Started" in g for g in got) and len(launcher.calls) == 2
+    folders = {call["folder"] for call in launcher.calls}
+    outs = {call["launch"]["out"] for call in launcher.calls}
+    assert len(folders) == 2 and len(outs) == 2                                  # same second, distinct ids
+    assert len({e["execution_id"] for e in ws.executions()}) == 2
+
+
+def test_a_restarted_studio_reads_the_execution_again(studio):
+    """Studio restarts mid-run: the new Studio reads the execution's status - running while the supervisor
+    reports, unknown once it stops reporting - never what the old Studio last thought."""
+    from planspiel.studio import lifecycle
+    c, ws, draft, launcher, results = studio
+    c.post(f"/approvals/{_approve(c, _snapshot(c, draft), 'run')}/start")
+    folder = launcher.calls[0]["folder"]
+    lifecycle.write(folder, state="running", heartbeat=time.time())
+    restarted = TestClient(create_app([str(results)], workspace=ws.root, launcher=launcher),
+                           base_url="http://127.0.0.1")
+    assert "running" in restarted.get("/runs").text
+    lifecycle.write(folder, heartbeat=time.time() - 120)
+    page = restarted.get("/runs").text
+    assert "unknown" in page and "stopped reporting" in page
