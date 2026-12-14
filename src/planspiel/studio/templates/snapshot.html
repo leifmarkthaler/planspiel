@@ -34,6 +34,7 @@ The full hash, which every run of it carries into Gleitzeit: <code class="small"
   </table>
   <form hx-post="/snapshots/{{ h }}/approve" hx-target="#approval-{{ kind }}" hx-swap="innerHTML">
     <input type="hidden" name="kind" value="{{ kind }}">
+    <input type="hidden" name="plan_digest" value="{{ digests[kind] }}">
     <button class="retry" type="submit">Approve this {{ kind }}…</button>
   </form>
   <div id="approval-{{ kind }}"></div>

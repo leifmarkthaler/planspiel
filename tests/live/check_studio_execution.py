@@ -60,8 +60,10 @@ def main(out_dir: str) -> int:
     c.post(f"/drafts/{draft}/save", data={"source": to_source(MODEL), "title": "CI", "revision": "1",
                                          "experiment": EXPERIMENT})
     h = c.post(f"/drafts/{draft}/snapshot", data={"revision": "2"}).headers["HX-Redirect"].rsplit("/", 1)[1]
+    shown = re.search(r'name="kind" value="preview">\s*<input type="hidden" name="plan_digest" value="([^"]+)"',
+                      c.get(f"/snapshots/{h}").text).group(1)          # the plan the page showed (R4)
     approval = re.search(r"/approvals/([0-9a-f]{32})/start",
-                         c.post(f"/snapshots/{h}/approve", data={"kind": "preview"}).text).group(1)
+                         c.post(f"/snapshots/{h}/approve", data={"kind": "preview", "plan_digest": shown}).text).group(1)
     check("Started" in c.post(f"/approvals/{approval}/start").text, f"preview of {h[:19]}... started")
     check("used up" in c.post(f"/approvals/{approval}/start").text, "a second start with the same approval is refused")
 

@@ -23,6 +23,9 @@
   workflows, logical decisions and provider requests (model calls). Where no bound can be given it says
   "unknown". With Gleitzeit 0.5.8 it states that it describes intended execution, because Gleitzeit 0.5.8
   may submit a workflow twice when a submission times out.
+- **R4: an approval binds the plan that was shown.** The approve form carries the digest of the plan the
+  snapshot's page showed. When the plan computed again at the approval is different, the approval is
+  refused. Before, an approval recorded whatever plan was computed when the button was pressed.
 
 - **F9: the horizon contract 2 - results can change.** Until 0.5.3 the kernel checked the horizon *after* an
   event:

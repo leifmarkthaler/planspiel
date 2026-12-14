@@ -65,7 +65,11 @@ def _snapshot(c, draft, revision="2"):
 
 
 def _approve(c, h, kind):
-    r = c.post(f"/snapshots/{h}/approve", data={"kind": kind})
+    """Approve what the snapshot's page shows: its form carries the shown plan's digest (R4)."""
+    page = c.get(f"/snapshots/{h}").text
+    digest = re.search(rf'name="kind" value="{kind}">\s*<input type="hidden" name="plan_digest" value="([^"]+)"',
+                       page).group(1)
+    r = c.post(f"/snapshots/{h}/approve", data={"kind": kind, "plan_digest": digest})
     assert r.status_code == 200, r.text
     return re.search(r"/approvals/([0-9a-f]{32})/start", r.text).group(1)
 
@@ -287,3 +291,22 @@ def test_nothing_in_run_experiment_rebinds_the_snapshot_parameter():
         [node.target.id] if isinstance(node, (ast.AnnAssign, ast.AugAssign, ast.For)) and isinstance(node.target, ast.Name) else
         [])]
     assert "snapshot" not in bound
+
+
+def test_an_approval_binds_the_plan_the_page_showed(studio, monkeypatch):
+    """R4: the approve form carries the digest of the plan the page showed; approval is refused when the plan
+    recomputed at the approval is another one (here: the Gleitzeit address changed in between) or when no
+    digest comes - nothing is approved, and the shown plan is what an approval records."""
+    c, ws, draft, launcher, _ = studio
+    h = _snapshot(c, draft)
+    page = c.get(f"/snapshots/{h}").text
+    shown = re.search(r'name="kind" value="run">\s*<input type="hidden" name="plan_digest" value="([^"]+)"',
+                      page).group(1)
+    monkeypatch.setenv("GLEITZEIT_API_URL", "http://127.0.0.1:9999")       # the plan changes after the page
+    r = c.post(f"/snapshots/{h}/approve", data={"kind": "run", "plan_digest": shown})
+    assert "no longer the one this page showed" in r.text and "/start" not in r.text
+    r = c.post(f"/snapshots/{h}/approve", data={"kind": "run"})
+    assert "no longer the one this page showed" in r.text
+    monkeypatch.setenv("GLEITZEIT_API_URL", ADDRESS)
+    approval = _approve(c, h, "run")
+    assert ws.approval(approval)["plan_digest"] == shown

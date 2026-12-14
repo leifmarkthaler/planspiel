@@ -670,19 +670,27 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
                 plans[kind] = execution.plan(snap, kind)
             except Exception as exc:                          # noqa: BLE001 - shown, nothing approvable
                 problems.append(f"{kind}: {exc}")
+        from planspiel import core
         return page(request, "snapshot.html", h=h, snap=snap, plans=plans, problems=problems,
-                    run_into=run_into, nav="drafts")
+                    digests={k: core.digest(p) for k, p in plans.items()}, run_into=run_into, nav="drafts")
 
     @app.post("/snapshots/{h}/approve", response_class=HTMLResponse)
     async def approve(request: Request, h: str):
-        """The approval: exactly this snapshot (by hash), this kind, this plan - its own POST."""
+        """The approval: exactly this snapshot (by hash), this kind, and the plan the page showed - its
+        digest comes with the form (R4); a plan that is no longer that one is refused, not approved."""
+        from planspiel import core
         snap = snapshot_or_404(h)
-        kind = form_of(await request.form()).get("kind")
+        f = form_of(await request.form())
+        kind = f.get("kind")
         if kind not in ("preview", "run"):
             raise HTTPException(400, "kind: preview or run")
         if run_into is None:
             raise HTTPException(409, "Studio has no results folder to run into")
         plan = execution.plan(snap, kind)
+        if f.get("plan_digest") != core.digest(plan):
+            return page(request, "_start_refused.html",
+                        problem="the plan is no longer the one this page showed (the Gleitzeit address, the code or "
+                                "the installation changed) - reload the page and approve what it shows now")
         approval_id = ws.approve(h, kind, plan)
         return page(request, "_approval.html", a=ws.approval(approval_id), h=h)
 

@@ -75,7 +75,11 @@ with the session's CSRF token - never a link or a GET):
 
    Where no bound can be given, the plan says "unknown" and why. With Gleitzeit 0.5.8 these numbers
    describe *intended* execution: its client may resend a submission that timed out, so a workflow can run
-   twice, and the numbers are not a guaranteed maximum under submission failures. An approval names exactly
+   twice, and the numbers are not a guaranteed maximum under submission failures.
+
+   The approve form carries the digest of the plan the page showed. The plan is computed again at the
+   approval, and when it is no longer that one (the Gleitzeit address, the code or the installation
+   changed), nothing is approved: reload the page and approve what it shows. An approval names exactly
    one snapshot by hash, its kind and that plan.
 3. **Start** - uses the approval up atomically (a reload or a double click finds it gone), checks that the
    snapshot still has its hash and that the plan is still the one approved (the same Gleitzeit, the same
