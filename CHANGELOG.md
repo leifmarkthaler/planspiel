@@ -80,6 +80,8 @@
   submission is now recorded as of unknown outcome. Its world reports "outcome unknown - check Gleitzeit
   before resubmitting", and the submission is never sent again. Gleitzeit 0.5.9's `OutcomeUnknownError` is
   recognised by name; 0.5.4 does not depend on 0.5.9. Before, such a world showed only the bare error.
+- **R3: the dependency floor is the tested version:** `gleitzeit>=0.5.8` (it was `>=0.5.6`, which 0.5.4 was
+  never tested with).
 
 - **F9: the horizon contract 2 - results can change.** Until 0.5.3 the kernel checked the horizon *after* an
   event:

@@ -55,3 +55,11 @@ def test_every_experiment_and_analysis_field_is_documented():
 
 def test_the_required_scenario_contract_is_named():
     assert all(f"`{name}`" in DOC for name in REQUIRED)
+
+
+def test_the_gleitzeit_floor_is_the_tested_version():
+    """R3: the dependency floor is the Gleitzeit version 0.5.4 is tested with (0.5.8) - never one below it."""
+    import os
+    import re
+    text = open(os.path.join(os.path.dirname(__file__), "..", "pyproject.toml")).read()
+    assert re.search(r'"gleitzeit>=0\.5\.8"', text)
