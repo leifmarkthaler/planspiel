@@ -69,7 +69,9 @@ def test_size_bound_and_finite_values():
         parse("exp(a)").evaluate({"a": 1e6})
     with pytest.raises(ExprError, match="ZeroDivisionError"):
         parse("a / b").evaluate({"a": 1.0, "b": 0.0})
-    with pytest.raises(ExprError, match="finite"):
-        parse("a * a").evaluate({"a": 1e200})
+    with pytest.raises(ExprError, match="exceeds the bound"):      # 0.5.4 (F8): refused when a is read,
+        parse("a * a").evaluate({"a": 1e200})                       # before a * a overflows to inf
+    with pytest.raises(ExprError, match="exceeds the bound"):
+        parse("a * a").evaluate({"a": 1e10})
     with pytest.raises(ExprError, match="unknown name"):
         parse("zz + 1").evaluate({})

@@ -59,6 +59,23 @@ def parameter_problem(declared: Dict, given: Dict) -> Optional[str]:
         same = (type(v) is type(d)) or (isinstance(d, float) and isinstance(v, int) and not isinstance(v, bool))
         if not same:
             return f"parameter {k}: {v!r} is not a {type(d).__name__} like its declared value {d!r}"
+        problem = number_problem(v)
+        if problem:
+            return f"parameter {k}: {problem}"
+    return None
+
+
+def number_problem(v) -> Optional[str]:
+    """A parameter value an expression may read: a number must be finite and within the expressions'
+    bound (F8, 0.5.4) - inf, nan or 1e20 would reach comparisons unchecked."""
+    import math
+    from .expr import MAX_VALUE
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    if isinstance(v, float) and not math.isfinite(v):
+        return f"{v!r} is not a finite number"
+    if abs(v) > MAX_VALUE:
+        return f"|{v!r}| exceeds the bound {MAX_VALUE:g}"
     return None
 
 

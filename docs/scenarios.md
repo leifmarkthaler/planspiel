@@ -428,11 +428,13 @@ b`, `min max abs exp log sqrt floor ceil round clip`, the random
 `normal lognormal uniform bernoulli exponential`, `occurred when previous
 elapsed` of a node, and `via` - the trigger that caused an operation. They are
 parsed and interpreted, never passed to `eval`, and bounded (since 0.5.4): at most
-300 syntax nodes; every number an evaluation produces - intermediate results
-included - at most 1e15 in magnitude, finite and real (a power is refused before it
-is computed when it would exceed that); arithmetic on numbers and booleans only.
-A part made only of constants is checked when the model is built; the rest when a
-world reaches it - an `ExprError`, the same on every machine.
+300 syntax nodes; every number an evaluation reads or produces - the numbers written
+in it, the parameters, every value read by name, intermediate results included - at
+most 1e15 in magnitude, finite and real (a power is refused before it is computed when
+it would exceed that); arithmetic on numbers and booleans only. The numbers written and
+a part made only of constants are checked when the model is built, the parameters when
+declared and when a world sets them, the rest when a world reaches it - an `ExprError`,
+the same on every machine (all of it since 0.5.4, F8).
 
 A `policy` needs no Python and no model: `M.policy("threshold", "clinician", {"antibiotics": "crp_lab > cutoff"})`.
 It sees exactly what its role observes - a hidden node, a random draw or a node function

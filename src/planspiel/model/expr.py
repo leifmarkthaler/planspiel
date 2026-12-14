@@ -15,9 +15,15 @@ attributes, subscripts, lambdas, comprehensions, assignments.
 
 Bounds (deterministic, the same on every machine - decision 0029):
     MAX_NODES   syntax nodes in one expression (its complexity; evaluation is linear in it)
-    MAX_VALUE   the largest magnitude of any number an evaluation produces, intermediate results
-                included (1e15: above any plausible quantity, and below 2**53, where floats stop
-                representing whole numbers exactly); a power is refused before it is computed
+    MAX_VALUE   the largest magnitude of any number an evaluation reads or produces, intermediate
+                results included (1e15: above any plausible quantity, and below 2**53, where floats stop
+                representing whole numbers exactly); a power is refused before it is computed.
+                The invariant (F8, 0.5.4): every number is finite and within MAX_VALUE - the numbers
+                written in an expression (checked when it is parsed), the model's parameters (when
+                declared and when a world sets them), and at run time every value read by name, every
+                unary, arithmetic, function and node-function result, and the final value. Before 0.5.4
+                a written number, a parameter or a value read could reach a comparison, a conditional
+                or min/max unchecked (inf, nan, 1e20).
                 when its result would exceed it
     arithmetic  on numbers and booleans only - text appears only as a model name in
                 occurred/when/previous/elapsed; a complex result (a negative base to a fractional
@@ -165,6 +171,10 @@ class Expr:
             raise ExprError(f"{source!r}: more than {MAX_NODES} syntax nodes")
         self.tree = tree
         self.text = ast.unparse(tree)
+        for node in ast.walk(tree):                  # every number written in the expression (F8, 0.5.4)
+            if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) \
+                    and not isinstance(node.value, bool):
+                bounded(node.value, repr(self.text))
         self._check_constant_parts()
 
     def _check_constant_parts(self) -> None:
@@ -206,7 +216,7 @@ class Expr:
             if isinstance(n, ast.Name):
                 if n.id not in env:
                     raise ExprError(f"{self.text!r}: unknown name {n.id!r}")
-                return env[n.id]
+                return bounded(env[n.id], self.text)        # a value read: within the bound (F8, 0.5.4)
             if isinstance(n, ast.BinOp):
                 a, b = _number(ev(n.left), self.text), _number(ev(n.right), self.text)
                 if a is None or b is None:
@@ -221,7 +231,7 @@ class Expr:
                 v = _number(v, self.text)
                 if v is None:
                     return None
-                return -v if isinstance(n.op, ast.USub) else +v
+                return bounded(-v if isinstance(n.op, ast.USub) else +v, self.text)
             if isinstance(n, ast.BoolOp):
                 if isinstance(n.op, ast.And):
                     v = True
@@ -253,7 +263,7 @@ class Expr:
                 if f in NODE_FUNCTIONS:
                     if node_fn is None:
                         raise ExprError(f"{self.text!r}: {f}() is not available here")
-                    return node_fn(f, n.args[0].value)
+                    return bounded(node_fn(f, n.args[0].value), self.text)
                 args = [ev(a) for a in n.args]
                 if f in RANDOM:
                     u = uni()

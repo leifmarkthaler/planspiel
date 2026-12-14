@@ -52,6 +52,13 @@
   keeps the default while the world varies. The acknowledgement is recorded with the run. A name that is
   not both varied and read by a declared policy is refused, so it is no general bypass. A separate schema
   for policy configuration is a later release.
+- **F8: the numeric invariant of expressions holds everywhere.** Every number a declarative expression reads
+  or produces is finite and at most 1e15 in magnitude. That covers numbers written in it (checked when the
+  model is built), parameters (when declared and when a world sets them), and at run time every value read by
+  name and every unary, function and node-function result. Before, `x < 1e999`, `min(1e20, x)` or a
+  parameter of `inf`, `nan` (silently false in every comparison) or `1e20` passed validation and reached
+  comparisons and conditionals unchecked. Such models and experiments are now refused. Valid trajectories are
+  unchanged.
 
 The declarative core (decision 0029):
 

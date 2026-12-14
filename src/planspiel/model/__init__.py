@@ -87,6 +87,11 @@ class Model:
         self.subjects = int(subjects)
         self.arrival = parse(arrival)
         self.params = dict(params or {})
+        from .compile import number_problem
+        for k, v in self.params.items():
+            problem = number_problem(v)
+            if problem:
+                raise ModelError(f"parameter {k}: {problem}")
         self.nodes: Dict[str, Dict] = {}
         self.outcomes: Dict[str, Dict] = {}
         self.interventions: Dict[str, Dict] = {}
