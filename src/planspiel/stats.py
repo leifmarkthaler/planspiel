@@ -448,6 +448,41 @@ def rarity(by_seed: Dict, estimand: str, declared: bool, agent: str, reference: 
             "thresholds": {"below": RARE_LOW, "above": RARE_HIGH, "seeds_below": RARE_SEEDS}}
 
 
+def missingness(got: Dict, den: Dict) -> Dict:
+    """The three ways a comparison's subjects can fall short of the intended population (F10, 0.5.4),
+    each counted in its own unit and never converted into another:
+    - outcome missingness: subjects present under both agents whose outcome is missing under one or both
+      (subjects);
+    - execution missingness: worlds attempted but not complete under both agents (worlds - a lost world's
+      subjects are not known, so it is never turned into a subject count);
+    - population mismatch: subjects of worlds complete under both agents that exist under one agent only
+      (subjects) - a population that depends on the agent, or a scenario defect."""
+    return {"outcome": {"subjects": sum(1 for a, b in got.values() if a is None or b is None)},
+            "execution": {"worlds": den["lost_worlds"]},
+            "population_mismatch": {"subjects": den["unmatched_subjects"]}}
+
+
+def eligibility(tested: Dict, miss: Dict) -> Dict:
+    """Execution missingness or a population mismatch puts a comparison outside the tested operating
+    conditions (F10, 0.5.4): the paired estimate is over the subjects both agents share, a narrower question
+    than the intended population - it stays a descriptive result, with no validated interval, and the estimand
+    is not changed. The reasons are machine-readable (code and count). Outcome missingness among matched
+    subjects keeps the existing rules."""
+    reasons = []
+    if miss["execution"]["worlds"]:
+        reasons.append({"code": "execution_missingness", "worlds": miss["execution"]["worlds"]})
+    if miss["population_mismatch"]["subjects"]:
+        reasons.append({"code": "population_mismatch", "subjects": miss["population_mismatch"]["subjects"]})
+    if not reasons:
+        return {**tested, "reasons": []}
+    text = "; ".join(f"execution missingness: {r['worlds']} world{'s' if r['worlds'] != 1 else ''} not complete "
+                     f"under both agents" if r["code"] == "execution_missingness" else
+                     f"population mismatch: {r['subjects']} subject{'s' if r['subjects'] != 1 else ''} under one "
+                     f"agent only" for r in reasons)
+    return {**tested, "state": "outside", "reason": f"outside tested conditions - {text}; the estimate is over the "
+            "subjects both agents share, descriptive only", "reasons": reasons, "before_eligibility": tested["state"]}
+
+
 def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, alpha: float = 0.05,
            minimal_difference: Optional[float] = None, power: float = 0.8,
            estimand: str = "patient_weighted", reps: int = BOOTSTRAP, rare: bool = False,
@@ -464,6 +499,7 @@ def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, al
            "only_agent": sum(1 for a, b in got.values() if a is not None and b is None),
            "only_reference": sum(1 for a, b in got.values() if a is None and b is not None),
            "neither": sum(1 for a, b in got.values() if a is None and b is None),
+           "missingness": missingness(got, den),
            "inference": {"method": "percentile bootstrap over seeds", "reps": reps, "rng_seed": RNG_SEED,
                          "alpha": alpha, "quantile": QUANTILE}}
     if m["kind"] == "time":
@@ -493,6 +529,7 @@ def paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, al
     missing = bool(out["only_agent"] or out["only_reference"] or out["neither"] or out["incomplete_worlds"])
     tested = tested_state(m["kind"], len(diffs), "equal" if len(sizes) == 1 else "unequal", estimand, rare,
                           comparison, missing)
+    tested = eligibility(tested, out["missingness"])
     if tested["method"] == "t":                                    # continuous / count: the cluster t primary,
         t = t_interval(diffs, estimand, alpha)                     # the percentile a sensitivity analysis
         ci = list(t[0]) if t else None

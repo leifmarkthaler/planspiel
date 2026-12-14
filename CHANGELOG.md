@@ -30,6 +30,21 @@
   events fell after its horizon or more than one fell at it. Time outcomes of subjects still present at the
   end were measured to the last handled event, not to H. The archived validation results are labelled
   historical (`docs/validation/README.md`).
+- **F10: unmatched subjects - classifications can change.** A paired comparison now reports, each in its
+  own unit:
+  - *outcome missingness*: missing outcomes among subjects both agents have;
+  - *execution missingness*: worlds not complete under both agents, counted in worlds;
+  - *population mismatch*: subjects of completed worlds present under one agent only.
+
+  Before, the classification ignored the last two for comparisons of agents. Execution missingness or a
+  population mismatch now puts a comparison **outside tested conditions**:
+  - the estimate over the shared subjects stays, as a descriptive result;
+  - no validated interval is reported and no direction is asserted;
+  - the estimand is unchanged;
+  - `tested.reasons` gives machine-readable codes and counts.
+
+  The analysis fingerprint changes. A result analysed before 0.5.4 may have been reported "within" although
+  subjects were unmatched or worlds lost; its `denominators` show whether that happened.
 
 The declarative core (decision 0029):
 
