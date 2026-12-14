@@ -1,0 +1,3 @@
+states (written, as Studio shows): [('None', 'None'), ('resolving', 'resolving'), ('running', 'running'), ('timed_out', 'timed_out')]
+first second shown unknown: None
+final: timed_out after 63 s

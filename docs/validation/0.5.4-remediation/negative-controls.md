@@ -178,3 +178,74 @@ changed no behaviour (it states the order of ends), so its tests pass on `4e2110
 | `test_finished_with_an_event_after_h_queued_ends_at_the_horizon` | pass: - | pass |
 | `test_finished_with_nothing_left_ends_on_its_own_terms_at_its_own_time` | pass: - | pass |
 | `test_eligibility_never_increases_what_may_be_reported` | fail: AssertionError: assert ('outside' == 'inadequate' | pass |
+
+
+## Group C
+
+| Finding | Test | On `5df5f00`: result and its own message | Candidate |
+|---|---|---|---|
+| F4 | `test_an_interrupted_save_leaves_the_old_or_the_new_revision_never_a_mix[1]` | pass: - | pass |
+| F4 | `test_an_interrupted_save_leaves_the_old_or_the_new_revision_never_a_mix[2]` | fail: AssertionError: {'source': 'S4', 'experiment': 'E3', 'title': 'T3', 'revision': 3} | pass |
+| F4 | `test_an_interrupted_save_leaves_the_old_or_the_new_revision_never_a_mix[3]` | fail: AssertionError: {'source': 'S4', 'experiment': 'E4', 'title': 'T3', 'revision': 3} | pass |
+| F4 | `test_every_publication_step[file:source.py]` | fail: Failed: DID NOT RAISE Interrupted | pass |
+| F4 | `test_every_publication_step[file:experiment.yaml]` | fail: Failed: DID NOT RAISE Interrupted | pass |
+| F4 | `test_every_publication_step[file:meta.json]` | fail: Failed: DID NOT RAISE Interrupted | pass |
+| F4 | `test_every_publication_step[revision-renamed]` | fail: Failed: DID NOT RAISE Interrupted | pass |
+| F4 | `test_every_publication_step[published]` | fail: Failed: DID NOT RAISE Interrupted | pass |
+| F4 | `test_a_reader_during_saves_always_sees_one_revision` | fail: AssertionError: [{'source': 'S4', 'experiment': 'E3', 'title': 'T3', 'revision': 3}, {'source': 'S4', 'experiment': 'E3', 'title': 'T3', 'revision': 3}, {'source': 'S4',  | pass |
+| F4 | `test_a_metadata_only_edit_is_a_new_revision_with_the_same_inputs` | pass: - | pass |
+| F4 | `test_invalid_source_has_no_model_and_a_stale_save_is_a_conflict` | pass: - | pass |
+| F4 | `test_a_draft_from_before_the_revision_folders_is_read_and_migrated` | fail: AssertionError: assert (False) | pass |
+| F4 | `test_the_saved_model_must_correspond_to_the_saved_source_before_freezing` | fail: AssertionError: assert ('HX-Redirect' not in Headers({'hx-redirect': '/snapshots/sha256:edda0402c31aafff6e79d21ef9f5e0f783e9efeb21cac3cabf1cbc9237966e50', 'content-length | pass |
+| R2 | `test_a_failed_submission_is_an_unknown_outcome_never_sent_again[error0]` | fail: AssertionError: error: TimeoutError: the answer did not come | pass |
+| R2 | `test_a_failed_submission_is_an_unknown_outcome_never_sent_again[error1]` | fail: AssertionError: error: ConnectionResetError: connection reset after sending | pass |
+| R2 | `test_a_failed_submission_is_an_unknown_outcome_never_sent_again[error2]` | fail: AssertionError: error: OutcomeUnknownError: sent; Gleitzeit cannot say whether it was created | pass |
+| R2 | `test_the_record_keeps_it_unknown` | fail: ImportError: cannot import name 'remote' from 'planspiel.studio' (/private/tmp/claude-501/s/170737502944/scratchpad/base-5df5f00/src/planspiel/studio/__init__.py) | pass |
+| R3 | `test_the_gleitzeit_floor_is_the_tested_version` | fail: assert None | pass |
+
+The three `pass` rows on `5df5f00` are controls: a metadata-only edit, a stale save as a conflict, and the
+first write of an interrupted save (before anything of the new revision is written). Every other row fails
+on `5df5f00` for the defect itself:
+- an interrupted save left the new source with the old metadata;
+- a reader during saves saw mixed revisions;
+- a model that does not correspond to its source was frozen;
+- a failed submission was reported as a bare error;
+- the floor was `gleitzeit>=0.5.6`.
+
+## The Group B review's items (GB-1 to GB-4) against `999bf1e`
+
+GB-1 to GB-4 corrected `999bf1e` (Group B's candidate), so their tests are run against it.
+- **The earlier F6/F7 tests** (the first eight rows) pass on `999bf1e` too, as they should.
+- **GB-4** asks for verification, not a change. Its death-after-sending test passes on `999bf1e`, which
+  confirms that the intent was durable there already. Its partial-line test fails only on the `collected`
+  key, which `999bf1e` did not record yet.
+- **GB-2's test** fails on a missing name (`RESOLVE_TOTAL_S`). Its substantive counterpart is the auditor's
+  reproduction below.
+
+| Test | On `999bf1e`: result and its own message |
+|---|---|
+| `test_at_the_limit_an_active_remote_run_is_cancelled_and_confirmed` | pass: - |
+| `test_an_already_completed_remote_run_is_confirmed_without_a_cancel` | pass: - |
+| `test_network_loss_leaves_the_runs_unresolved_never_stopped` | pass: - |
+| `test_a_submission_without_a_run_id_has_an_unknown_outcome` | pass: - |
+| `test_the_limit_holds_when_studio_is_gone` | pass: - |
+| `test_a_runner_that_ends_at_once_is_recorded_with_its_reason` | pass: - |
+| `test_a_runner_that_cannot_be_started_is_a_recorded_launch_error` | pass: - |
+| `test_a_completed_runner` | pass: - |
+| `test_after_a_restart_a_silent_supervisor_is_unknown_never_running` | fail: AssertionError: assert 'unknown' == 'interrupted' |
+| `test_a_failed_runner_with_an_open_run_and_a_submission_without_an_id` | fail: KeyError: 'remote' |
+| `test_a_failed_preview_cancels_its_open_runs` | fail: AssertionError: assert ('failed' == 'failed' |
+| `test_a_runner_that_exits_0_after_a_collection_timeout_discloses_the_run` | fail: AssertionError: assert ('completed' == 'completed' |
+| `test_a_clean_success_needs_no_question` | fail: KeyError: 'remote' |
+| `test_a_resolution_longer_than_the_stale_limit_is_never_shown_unknown` | fail: AttributeError: <module 'planspiel.studio.supervise' from '/private/tmp/claude-501/s/170737502944/scratchpad/base-999bf1e/src/planspiel/studio/supervise.py'> has no attri |
+| `test_a_death_after_sending_leaves_the_submission_unknown` | pass: - |
+| `test_a_partly_written_line_never_erases_an_obligation` | fail: KeyError: 'collected' |
+| `test_the_final_statuses_are_gleitzeits_own` | fail: AssertionError: assert ({'cancelled',...d', 'timeout'} == {'cancelled',...gs', 'failed'} |
+| `test_an_interrupted_start_says_what_the_approval_store_knows` | fail: assert 0 == 2 |
+
+The auditor's reproductions, run unchanged against the candidate:
+- [gb1-failed_runner_demo-on-candidate.txt](gb1-failed_runner_demo-on-candidate.txt): the failed runner's
+  record now accounts for its open run and its submission without an id. On `999bf1e`: `failed`, no
+  `remote`, never asked.
+- [gb2-heartbeat_gap_demo-on-candidate.txt](gb2-heartbeat_gap_demo-on-candidate.txt): during a 60 s
+  resolution Studio shows `resolving`, never `unknown`. On `999bf1e`: `unknown` from second 31 to 63.

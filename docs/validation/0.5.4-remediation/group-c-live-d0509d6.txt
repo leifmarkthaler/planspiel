@@ -1,0 +1,79 @@
+commit: d0509d6c0f83c2d0504bda41aa21804944300d23
+wheel: planspiel-0.5.4-py3-none-any.whl sha256 694de99874988a85677dc5797eca62312faccb6b95ec6880c466b953108f5f54
+image: python@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+versions: gleitzeit 0.5.8 | planspiel 0.5.4 | python 3.11.18
+Redis server v=8.0.2
+== 1. Studio: a preview from snapshot through approval and Start, run in Gleitzeit
+ok    preview of sha256:a98717002812... started
+ok    a second start with the same approval is refused
+ok    the preview completed (its supervisor's final status)
+ok    one result folder: ['ci-studio-preview-preview-a98717002812-36e7f4e66d6f']
+ok    every check passed 
+ok    checks.json names the snapshot
+ok    experiment.yaml names the snapshot
+ok    4 worlds (2 seeds x 2 agents)
+ok    every world's first run carries the snapshot in Gleitzeit (4/4)
+ok    Runs links to the results
+exit 0
+== 2. The time limit: a real execution stopped while its runs are in Gleitzeit
+{
+ "state": "timed_out",
+ "detail": "stopped after 12 s (the preview's time limit): the local runner was stopped; 8 Gleitzeit runs confirmed ended (8 cancelled now). a confirmed cancellation means Gleitzeit stopped the run; a model call already under way in it may still have completed",
+ "remote": {
+  "cancelled": [
+   "workflow-4f9fc5ea-44d8-413d-9486-07ce8e19c34d",
+   "workflow-527d5788-8538-45f6-b295-ab710ccec0ad",
+   "workflow-0971812b-3155-47f4-b5df-7e9bd516a629",
+   "workflow-c06e293e-b8e5-4d2f-a644-b5c74d29ddb8",
+   "workflow-678c3723-9c1e-40dd-909f-1fa6a2f3ddfe",
+   "workflow-0759736c-36ce-495f-b53b-7e7be447b3ec",
+   "workflow-fbd578e5-5d83-49b3-aeb7-694b17c4e76c",
+   "workflow-9b99c2ef-c9b1-4d54-a0d3-97861960d3ab"
+  ],
+  "collected": {},
+  "confirmed": {
+   "workflow-0759736c-36ce-495f-b53b-7e7be447b3ec": "cancelled",
+   "workflow-0971812b-3155-47f4-b5df-7e9bd516a629": "cancelled",
+   "workflow-4f9fc5ea-44d8-413d-9486-07ce8e19c34d": "cancelled",
+   "workflow-527d5788-8538-45f6-b295-ab710ccec0ad": "cancelled",
+   "workflow-678c3723-9c1e-40dd-909f-1fa6a2f3ddfe": "cancelled",
+   "workflow-9b99c2ef-c9b1-4d54-a0d3-97861960d3ab": "cancelled",
+   "workflow-c06e293e-b8e5-4d2f-a644-b5c74d29ddb8": "cancelled",
+   "workflow-fbd578e5-5d83-49b3-aeb7-694b17c4e76c": "cancelled"
+  },
+  "fully_stopped": true,
+  "known": [
+   "workflow-4f9fc5ea-44d8-413d-9486-07ce8e19c34d",
+   "workflow-527d5788-8538-45f6-b295-ab710ccec0ad",
+   "workflow-0971812b-3155-47f4-b5df-7e9bd516a629",
+   "workflow-c06e293e-b8e5-4d2f-a644-b5c74d29ddb8",
+   "workflow-678c3723-9c1e-40dd-909f-1fa6a2f3ddfe",
+   "workflow-0759736c-36ce-495f-b53b-7e7be447b3ec",
+   "workflow-fbd578e5-5d83-49b3-aeb7-694b17c4e76c",
+   "workflow-9b99c2ef-c9b1-4d54-a0d3-97861960d3ab"
+  ],
+  "outcome_unknown": [],
+  "still_running": {},
+  "unresolved": {}
+ }
+}
+ok    the supervisor stopped the preview at its limit (timed_out)
+ok    the runner had submitted 8 Gleitzeit runs before the limit
+ok    the supervisor accounted for every submitted run
+ok    each known run is confirmed ended or reported unresolved
+ok    workflow-0759736c-36ce-495f-b53b-7e7be447b3ec: confirmed cancelled - Gleitzeit says cancelled
+ok    workflow-0971812b-3155-47f4-b5df-7e9bd516a629: confirmed cancelled - Gleitzeit says cancelled
+ok    workflow-4f9fc5ea-44d8-413d-9486-07ce8e19c34d: confirmed cancelled - Gleitzeit says cancelled
+ok    workflow-527d5788-8538-45f6-b295-ab710ccec0ad: confirmed cancelled - Gleitzeit says cancelled
+ok    workflow-678c3723-9c1e-40dd-909f-1fa6a2f3ddfe: confirmed cancelled - Gleitzeit says cancelled
+ok    workflow-9b99c2ef-c9b1-4d54-a0d3-97861960d3ab: confirmed cancelled - Gleitzeit says cancelled
+ok    workflow-c06e293e-b8e5-4d2f-a644-b5c74d29ddb8: confirmed cancelled - Gleitzeit says cancelled
+ok    workflow-fbd578e5-5d83-49b3-aeb7-694b17c4e76c: confirmed cancelled - Gleitzeit says cancelled
+ok    'fully stopped' only when nothing is unresolved or unknown
+ok    the detail never claims a remote stop it has not confirmed
+ok    the local runner is gone
+exit 0
+== 3. fixed_policy_parameters in a real run's checks.json
+runner exit 0
+ok    4 worlds; fixed_policy_parameters recorded in checks.json and experiment.yaml; the policy acted at its default
+exit 0

@@ -26,6 +26,25 @@ frozen comparison point is `5df5f00`. This folder holds the evidence per finding
 | F3 | `95d428e` | the frozen identity enforced before approval, at Start, and in the runner | the same |
 | F7, F6 | `c93bbd9`, `0150974` | an execution per Start, supervised outside Studio; at the time limit every submitted run confirmed ended or reported | `tests/test_supervisor.py`, `tests/test_start_lifecycle.py`; live: [group-b-live.md](group-b-live.md) |
 
+## Group C: persistence and compatibility; the Group B review's items
+
+| Finding | Commit | What | Evidence |
+|---|---|---|---|
+| GB-1 to GB-4 | `357158d` | every end accounts for every submission; `resolving` under a heartbeat with a total limit; interrupted starts with the approval store checked; the record's durability | `tests/test_supervisor.py`, `tests/test_studio_execution.py`; the auditor's reproductions on the candidate: [gb1](gb1-failed_runner_demo-on-candidate.txt), [gb2](gb2-heartbeat_gap_demo-on-candidate.txt) |
+| F4 | `6d25f02` | immutable revision folders published by one atomic pointer; the model checked against the source before freezing | `tests/test_revisions.py` |
+| R2 | `a47eba2` | a failed submission is "outcome unknown", recorded, never resent; Gleitzeit 0.5.8's duplicates documented | `tests/test_outcome_unknown.py` |
+| R3 | `a00a851` | `gleitzeit>=0.5.8` | `tests/test_api_reference.py` |
+| GB-5 | `d0509d6` | `ci/live-from-wheel.sh`: the live checks from a clean wheel of an exact commit | [group-c-live-d0509d6.txt](group-c-live-d0509d6.txt) |
+
+**Live evidence (GB-5):** `ci/live-from-wheel.sh d0509d6`. It used a wheel built from a clean clone of
+`d0509d6` (sha256 `694de998...`) and Gleitzeit 0.5.8 in a throwaway container. All three checks passed:
+- Studio's preview, end to end;
+- a real execution stopped at its limit, with 8 Gleitzeit runs cancelled and confirmed by Gleitzeit;
+- `fixed_policy_parameters` in a real `checks.json`.
+
+The candidate's commits after `d0509d6` change only `docs/`, so the wheel of the candidate is the one
+tested. The integrated audit runs the same script on the exact final commit.
+
 **Negative controls (X3), Group A and B, with each test's own failure message (GA-3):**
 [negative-controls.md](negative-controls.md). F6's defect is demonstrated on `5df5f00` with its own
 launcher in [f6_f7_demo_5df5f00.py](f6_f7_demo_5df5f00.py) ([output](f6_f7_demo_5df5f00-output.txt)).
