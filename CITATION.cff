@@ -11,6 +11,9 @@ identifiers:
     value: 10.5281/zenodo.25163549
     description: "The concept DOI: every version of Planspiel (resolves to the newest)"
   - type: doi
+    value: 10.5281/zenodo.25189307
+    description: "Planspiel 0.5.4"
+  - type: doi
     value: 10.5281/zenodo.25163550
     description: "Planspiel 0.5.3"
 repository-code: "https://github.com/leifmarkthaler/planspiel"
