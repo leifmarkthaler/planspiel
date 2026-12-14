@@ -40,7 +40,10 @@ echo "== planspiel $VERSION ($MODE) in $WORK"
 
 # the release's own tests - outside the checkout, so nothing can import the checkout's src/
 mkdir -p "$WORK/check"
-git -C "$REPO" archive "v$VERSION" tests independent docs experiments README.md CHANGELOG.md | tar -x -C "$WORK/check"
+# pyproject.toml: some tests read the release's own metadata (0.5.4's dependency floor); an older tag without
+# such a test simply carries it along
+git -C "$REPO" archive "v$VERSION" tests independent docs experiments README.md CHANGELOG.md pyproject.toml \
+  | tar -x -C "$WORK/check"
 printf '[pytest]\ntestpaths = tests\n' > "$WORK/check/pytest.ini"
 
 "$PY" -m venv "$WORK/venv"
