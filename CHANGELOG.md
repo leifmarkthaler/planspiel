@@ -45,6 +45,13 @@
 
   The analysis fingerprint changes. A result analysed before 0.5.4 may have been reported "within" although
   subjects were unmatched or worlds lost; its `denominators` show whether that happened.
+- **F5: varied parameters and declared policies.** The behaviour stays, and is now documented: a declared
+  policy reads the model's *default* value of a parameter, never a world's varied value (blinded), and
+  observations never carry parameters. An experiment that varies a parameter a declared policy reads is
+  now **refused** unless it lists that parameter in `fixed_policy_parameters`, acknowledging that the policy
+  keeps the default while the world varies. The acknowledgement is recorded with the run. A name that is
+  not both varied and read by a declared policy is refused, so it is no general bypass. A separate schema
+  for policy configuration is a later release.
 
 The declarative core (decision 0029):
 

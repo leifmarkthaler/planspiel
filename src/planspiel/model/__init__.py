@@ -352,6 +352,18 @@ def policy_inputs(spec: Dict, role: str) -> set:
     return visible_names(spec, role) | set(spec["params"]) | POLICY_NAMES
 
 
+def policy_parameters(spec: Dict) -> Dict[str, List[str]]:
+    """{parameter: [the declared policies whose expressions read it]}. A declared policy reads the
+    model's *default* value of a parameter - never a world's varied value (blinded; F5, 0.5.4)."""
+    from .expr import parse
+    out: Dict[str, set] = {}
+    for pname, pol in sorted((spec.get("policies") or {}).items()):
+        for text in pol["fields"].values():
+            for name in parse(text).names & set(spec["params"]):
+                out.setdefault(name, set()).add(pname)
+    return {k: sorted(v) for k, v in sorted(out.items())}
+
+
 def policy_problems(spec: Dict) -> List[str]:
     out = []
     roles = {n["role"] for n in spec["nodes"].values() if n["kind"] == "action"}

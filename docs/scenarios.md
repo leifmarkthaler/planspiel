@@ -419,7 +419,7 @@ every scenario lives by, the checks, calibration and experiments in detail.
 | `intervention` | do(node = value) in a window - a WORLD axis `intervention` | - |
 | `hook` | procedural code at a trigger (e.g. `planspiel.resources`) | - |
 | `reveals` | declares that an observed field is meant to reveal a hidden node (the information check reports it as intended) | - |
-| `policy` | a scripted policy in the model's own language: per field of the role's available actions, an expression over what the role observes - released measurements, observed baselines and events, its own earlier fields, `now`, `since_start` - and the parameters (since 0.5.4) | name, role, fields |
+| `policy` | a scripted policy in the model's own language: per field of the role's available actions, an expression over what the role observes - released measurements, observed baselines and events, its own earlier fields, `now`, `since_start` - and the parameters (since 0.5.4) at the model's declared values: a world's varied value never reaches a policy (blinded; an experiment varying a parameter a policy reads must say so in `fixed_policy_parameters`) | name, role, fields |
 
 Triggers: `"start"`, an event's name, `"released:<measure>"`,
 `"decided:<action>"`, `every(minutes, origin, until)`. Expressions are a

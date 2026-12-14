@@ -224,6 +224,9 @@ class Experiment(BaseModel):
     worlds: Dict[str, List[Any]] = {}          # the scenario's WORLD axes -> values
     parameters: Dict[str, List[Any]] = {}      # a declarative model's parameters -> values: more world axes
                                                # (sensitivity analysis); each world's values in its scenario
+    # varied parameters that a declared policy reads: the policy keeps the model's default (blinded) while
+    # the world varies - refused unless acknowledged here, by name; recorded with the run (F5, 0.5.4)
+    fixed_policy_parameters: List[str] = []
     role: Optional[str] = None                 # the role whose agents are compared (default: the only one)
     agents: List[str] = []                     # that role's agents - the experiment's alternatives; none: a
                                                # scenario without decisions (DECIDES = False), compared by world axis
@@ -258,7 +261,10 @@ class Experiment(BaseModel):
         problems = contract(engine)
         if problems:
             raise ValueError(f"scenario {self.scenario!r} cannot run in batch experiments: {'; '.join(problems)}")
+        if self.fixed_policy_parameters and not self.parameters:
+            raise ValueError("fixed_policy_parameters: only for parameters this experiment varies (parameters:)")
         if self.parameters:
+            from .model import policy_parameters
             from .model.compile import parameter_problem
             declared = (getattr(engine, "MODEL", None) or {}).get("params")
             if declared is None:
@@ -274,6 +280,22 @@ class Experiment(BaseModel):
                     problem = parameter_problem(declared, {name: v})
                     if problem:
                         raise ValueError(f"parameters: {problem}")
+            readers = policy_parameters(engine.MODEL)
+            conflicting = sorted(set(self.parameters) & set(readers))
+            _unique("fixed_policy_parameters", self.fixed_policy_parameters)
+            for name in self.fixed_policy_parameters:
+                if name not in declared:
+                    raise ValueError(f"fixed_policy_parameters: {name!r} is not a parameter of the model")
+                if name not in conflicting:
+                    raise ValueError(f"fixed_policy_parameters: {name!r} is not both varied here and read by a "
+                                     "declared policy - list only those")
+            for name in conflicting:
+                if name not in self.fixed_policy_parameters:
+                    raise ValueError(
+                        f"parameters: {name!r} is varied, and declared polic{'ies' if len(readers[name]) > 1 else 'y'} "
+                        f"{', '.join(readers[name])} read{'' if len(readers[name]) > 1 else 's'} it - a declared policy "
+                        f"keeps the model's default ({declared[name]!r}) while the world takes the varied value. To run "
+                        f"it like that, acknowledge it: fixed_policy_parameters: [{name}] (recorded with the run)")
         for axis, values in self.worlds.items():
             if axis not in engine.WORLD:
                 raise ValueError(f"world axis {axis!r} - scenario {self.scenario!r} has {sorted(engine.WORLD)}")
@@ -892,6 +914,13 @@ def evaluate(rows: List[Dict], pairs: List[Dict], engine: ModuleType, branching:
 
 # ---------------------------------------------------------------- an experiment
 
+def recorded_variation(exp: "Experiment") -> Dict:
+    """What the summary (checks.json) records of the parameter variation: the varied parameters and the
+    acknowledgement that declared policies keep their defaults (F5) - experiment.yaml has both as given."""
+    return {**({"parameters": exp.parameters} if exp.parameters else {}),
+            **({"fixed_policy_parameters": exp.fixed_policy_parameters} if exp.fixed_policy_parameters else {})}
+
+
 async def run_experiment(exp: Experiment, out: str, snapshot: Optional[str] = None) -> Dict:
     """snapshot: the hash of the Studio snapshot (model + experiment + identities) this experiment was
     approved for - an input of every world's first Gleitzeit run, and in the summary."""
@@ -960,7 +989,7 @@ async def run_experiment(exp: Experiment, out: str, snapshot: Optional[str] = No
                **({"scenario_model": engine.MODEL} if getattr(engine, "CARRIED", False) else {}),
                "metadata": {k: getattr(exp, k) for k in ("description", "research_question", "authors", "tags")
                             if getattr(exp, k)},
-               **({"parameters": exp.parameters} if exp.parameters else {}),
+               **recorded_variation(exp),
                "outcomes": found["outcomes"],
                "worlds": len(originals),
                "complete_worlds": sum(1 for o in originals if o["ok"]),
