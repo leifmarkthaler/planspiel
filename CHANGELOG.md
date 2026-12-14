@@ -53,6 +53,20 @@
   reporting as `unknown`. An approval still starts at most once, and an uncertain outcome is reported, never
   retried.
 
+  After the Group B review (GB-1 to GB-4):
+  - **Every end accounts for every submission,** not only the time limit. Whether the runner finished,
+    failed or was stopped, its recorded submissions are resolved: confirmed ended, cancelled (previews),
+    possibly still running (full runs are not cancelled), unresolved, or of unknown outcome.
+  - **The collection timeout is recorded.** The runner records how its wait for each run ended, so a run it
+    gave up on after 3600 s is disclosed, not counted as done.
+  - **While resolving,** the status is `resolving`, with a heartbeat from its own thread, and the whole
+    resolution has a 300 s limit.
+  - **An interrupted Start** (`preparing` or `launching` with no supervisor report) is shown as such, with
+    the approval's state taken from the approval store.
+  - **The submission record's intent** is on disk before a request is sent. A death after sending leaves
+    the submission's outcome unknown, and a line cut short never erases it.
+  - **Final statuses** are Gleitzeit's own: `timeout` is not final, and `completed_with_failures` is.
+
 - **F9: the horizon contract 2 - results can change.** Until 0.5.3 the kernel checked the horizon *after* an
   event:
   - the first event after the horizon H was still handled, which could change the final state and moved the

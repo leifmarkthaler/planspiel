@@ -266,7 +266,7 @@ details.scope > summary::-webkit-details-marker { display: none; }
 
 /* an execution's lifecycle (Runs) */
 .badge.state-completed { background: #dcfce7; color: #166534; }
-.badge.state-running, .badge.state-launching, .badge.state-preparing { background: #e0f2fe; color: #075985; }
+.badge.state-running, .badge.state-launching, .badge.state-preparing, .badge.state-resolving { background: #e0f2fe; color: #075985; }
 .badge.state-failed, .badge.state-not-started { background: #fee2e2; color: #991b1b; }
-.badge.state-timed-out, .badge.state-unknown { background: #fef3c7; color: #92400e; }
+.badge.state-timed-out, .badge.state-unknown, .badge.state-interrupted { background: #fef3c7; color: #92400e; }
 .small.bad { color: #991b1b; font-weight: 600; }

@@ -149,5 +149,177 @@ def test_after_a_restart_a_silent_supervisor_is_unknown_never_running():
     got = lifecycle.view(silent, now)
     assert got["state"] == "unknown" and "may still be running" in got["detail"]
     never = {"state": "launching", "launched_at": now - 300}
-    assert lifecycle.view(never, now)["state"] == "unknown"
+    assert lifecycle.view(never, now)["state"] == "interrupted"          # never reached its supervisor (GB-3)
     assert lifecycle.view({"state": "completed", "heartbeat": now - 9999}, now)["state"] == "completed"
+
+
+# ---------------------------------------------------------------- GB-1: every end accounts for every submission
+
+COLLECTING = r'''
+import json, sys, time
+path, plan, code = sys.argv[1], json.loads(sys.argv[2]), int(sys.argv[3])
+with open(path, "a") as f:
+    for seq, wid, collected in plan:          # wid None: sent, no id came back; collected None: not collected
+        f.write(json.dumps({"event": "submitting", "seq": seq}) + "\n")
+        if wid:
+            f.write(json.dumps({"event": "submitted", "seq": seq, "workflow_id": wid}) + "\n")
+        if wid and collected:
+            f.write(json.dumps({"event": "collected", "seq": seq, "workflow_id": wid, "status": collected}) + "\n")
+sys.exit(code)
+'''
+
+
+def ending(tmp_path, plan, code, kind="run", timeout_s=None):
+    folder = tmp_path / "executions" / ("f" * 32)
+    folder.mkdir(parents=True)
+    out = tmp_path / "out"
+    out.mkdir()
+    script = tmp_path / "collecting.py"
+    script.write_text(COLLECTING)
+    (folder / "launch.json").write_text(json.dumps({
+        "execution_id": "f" * 32, "out": str(out), "gleitzeit": "http://127.0.0.1:9", "timeout_s": timeout_s,
+        "kind": kind, "cmd": [sys.executable, str(script), str(folder / "submissions.jsonl"), json.dumps(plan),
+                              str(code)]}))
+    return str(folder)
+
+
+class Asked(Remote):
+    def __init__(self, runs):
+        super().__init__(runs)
+        self.asked = []
+
+    def status(self, wid):
+        self.asked.append(wid)
+        return super().status(wid)
+
+
+def test_a_failed_runner_with_an_open_run_and_a_submission_without_an_id(tmp_path):
+    """The auditor's reproduction (failed_runner_demo.py): a full run's runner fails after submitting
+    workflow-A (not collected) and sending a second submission with no id. 999bf1e said only 'failed'."""
+    folder = ending(tmp_path, [[1, "workflow-A", None], [2, None, None]], code=1)
+    gz = Asked({"workflow-A": "running"})
+    final = supervise.run(folder, remote=gz, poll_s=0.05)
+    assert final["state"] == "failed"
+    r = final["remote"]
+    assert r["still_running"] == {"workflow-A": "running"} and r["outcome_unknown"] == [2]
+    assert not r["fully_stopped"] and gz.cancelled == []                 # a full run: reported, not cancelled
+    assert "possibly still running" in final["detail"] and "unknown outcome" in final["detail"]
+
+
+def test_a_failed_preview_cancels_its_open_runs(tmp_path):
+    folder = ending(tmp_path, [[1, "workflow-A", None]], code=1, kind="preview", timeout_s=600)
+    gz = Asked({"workflow-A": "running"})
+    final = supervise.run(folder, remote=gz, poll_s=0.05)
+    assert final["state"] == "failed" and gz.cancelled == ["workflow-A"]
+    assert final["remote"]["confirmed"] == {"workflow-A": "cancelled"} and final["remote"]["fully_stopped"]
+
+
+def test_a_runner_that_exits_0_after_a_collection_timeout_discloses_the_run(tmp_path):
+    """The runner gave up waiting for workflow-B (its 3600 s wait - 'timeout') and finished: the run may still
+    be going in Gleitzeit - the completed record says so."""
+    folder = ending(tmp_path, [[1, "workflow-A", "completed"], [2, "workflow-B", "timeout"]], code=0)
+    gz = Asked({"workflow-A": "completed", "workflow-B": "running"})
+    final = supervise.run(folder, remote=gz, poll_s=0.05)
+    assert final["state"] == "completed" and gz.asked == ["workflow-B"]   # the collected one not asked again
+    assert final["remote"]["still_running"] == {"workflow-B": "running"} and not final["remote"]["fully_stopped"]
+    assert "possibly still running" in final["detail"]
+
+
+def test_a_clean_success_needs_no_question(tmp_path):
+    folder = ending(tmp_path, [[1, "workflow-A", "completed"]], code=0)
+    gz = Asked({})
+    final = supervise.run(folder, remote=gz, poll_s=0.05)
+    assert final["state"] == "completed" and gz.asked == [] and final["remote"]["fully_stopped"]
+    assert final["detail"] == "the runner finished"
+
+
+# ---------------------------------------------------------------- GB-2: resolving under a heartbeat
+
+
+def test_a_resolution_longer_than_the_stale_limit_is_never_shown_unknown(tmp_path, monkeypatch):
+    """The auditor's reproduction (heartbeat_gap_demo.py), shrunk: runs that never end after the cancel, each
+    remote call slow; the resolution takes far longer than STALE_S. Studio's view must never say the
+    supervisor is gone, and the resolution must end at its total limit with the runs unresolved."""
+    monkeypatch.setattr(lifecycle, "HEARTBEAT_S", 0.1)
+    monkeypatch.setattr(lifecycle, "STALE_S", 0.5)
+    monkeypatch.setattr(supervise, "RESOLVE_TOTAL_S", 3.0)
+
+    class Slow(Remote):
+        def status(self, wid):
+            time.sleep(0.3)
+            return "running"
+
+        def cancel(self, wid):
+            time.sleep(0.3)
+    folder = execution(tmp_path, ids="workflow-A,workflow-B", timeout_s=0.5)
+    seen, done = [], threading.Event()
+
+    def watch():
+        while not done.is_set():
+            st = lifecycle.read(folder)
+            seen.append((st.get("state"), lifecycle.view(st).get("state")))
+            time.sleep(0.05)
+    t = threading.Thread(target=watch)
+    t.start()
+    t0 = time.time()
+    final = supervise.run(folder, remote=Slow({}), poll_s=0.05)
+    done.set()
+    t.join()
+    took = time.time() - t0
+    assert took > 3 * 0.5                                            # longer than STALE_S, several times
+    assert "unknown" not in {shown for _, shown in seen}, sorted(set(seen))
+    assert "resolving" in {written for written, _ in seen}
+    assert final["state"] == "timed_out" and set(final["remote"]["unresolved"]) == {"workflow-A", "workflow-B"}
+    assert took < 3.0 + 5                                            # bounded by the total limit
+
+
+# ---------------------------------------------------------------- GB-4: the submission record's durability
+
+
+def test_a_death_after_sending_leaves_the_submission_unknown(tmp_path):
+    """The runner dies after the request left (inside the client's submit) and before the run id is noted:
+    the submission must stay 'outcome unknown'. Run as a separate process killed hard (os._exit)."""
+    record = tmp_path / "submissions.jsonl"
+    script = tmp_path / "dies.py"
+    script.write_text(f'''
+import asyncio, os
+from planspiel import branch, experiment
+
+class DiesAfterSending:
+    def __init__(self, *a, **k): pass
+    async def __aenter__(self): return self
+    async def __aexit__(self, *e): return False
+    async def submit_workflow(self, definition):
+        os._exit(9)                      # the request is out; the process is gone before the id comes back
+
+branch.GleitzeitClient = DiesAfterSending
+class Definition:
+    name = "encounter"
+    def to_dict(self, *a, **k): return {{"name": "encounter", "tasks": []}}
+exp = experiment.Experiment.model_validate({{"name": "a", "seeds": [1], "agents": ["mri_now"]}})
+runner = experiment.Runner(exp, None, {str(record)!r})
+asyncio.run(runner._submit(Definition(), 1))
+''')
+    code = subprocess.run([sys.executable, str(script)], timeout=120).returncode
+    assert code == 9
+    lines = [json.loads(line) for line in record.read_text().splitlines()]
+    assert lines == [{**lines[0], "event": "submitting", "seq": 1}]       # the intent was on disk before sending
+    assert remote.submissions(str(record))["unknown"] == [1]
+
+
+def test_a_partly_written_line_never_erases_an_obligation(tmp_path):
+    record = tmp_path / "submissions.jsonl"
+    record.write_text(json.dumps({"event": "submitting", "seq": 1}) + "\n"
+                      + '{"event": "submitted", "seq": 1, "workfl')        # cut short by a kill
+    got = remote.submissions(str(record))
+    assert got["unknown"] == [1] and got["known"] == []
+    record.write_text(json.dumps({"event": "submitting", "seq": 1}) + "\n"
+                      + json.dumps({"event": "submitted", "seq": 1, "workflow_id": "wf-1"}) + "\n"
+                      + '{"event": "collected", "seq": 1, "workflow_id": "wf-1", "sta')
+    got = remote.submissions(str(record))
+    assert got["known"] == ["wf-1"] and got["collected"] == {}           # not collected: still outstanding
+
+
+def test_the_final_statuses_are_gleitzeits_own():
+    from gleitzeit.core.statuses import WORKFLOW_FINAL
+    assert remote.FINAL == set(WORKFLOW_FINAL) and "timeout" not in remote.FINAL

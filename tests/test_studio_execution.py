@@ -259,7 +259,7 @@ def test_the_runner_carries_the_snapshot_into_every_worlds_first_run(monkeypatch
     from planspiel import branch, experiment
     seen = []
 
-    async def collect(definition, timeout=3600, submitted=None):
+    async def collect(definition, timeout=3600, submitted=None, collected=None):
         seen.append(definition)
         return "run"
     monkeypatch.setattr(branch, "submit_and_collect", collect)
@@ -472,3 +472,28 @@ def test_a_restarted_studio_reads_the_execution_again(studio):
     lifecycle.write(folder, heartbeat=time.time() - 120)
     page = restarted.get("/runs").text
     assert "unknown" in page and "stopped reporting" in page
+
+
+# ---------------------------------------------------------------- GB-3: an interrupted Start
+
+def test_an_interrupted_start_says_what_the_approval_store_knows(studio, monkeypatch):
+    """A Start that never reached its supervisor: stuck in 'preparing' (Studio stopped while preparing) or
+    right after the approval was used up (a crash before the next lifecycle write). After the grace period
+    the Runs page shows it as interrupted - and says the approval is unused only after asking the store."""
+    from planspiel.studio import lifecycle
+    c, ws, draft, launcher, results = studio
+    h = _snapshot(c, draft)
+    unused, used = _approve(c, h, "run"), _approve(c, h, "run")
+    long_ago = time.time() - 10 * lifecycle.LAUNCH_GRACE_S
+    for approval, execution_id in ((unused, "a" * 32), (used, "b" * 32)):
+        folder = ws.new_execution(execution_id, {})
+        lifecycle.write(folder, state="preparing", approval=approval, snapshot=h, kind="run", experiment="x",
+                        launched_at=long_ago, started="earlier")
+    ws.consume(used)                                     # the crash came after this, before the next write
+    page = c.get("/runs").text
+    rows = {e["execution_id"]: e for e in ws.executions()}
+    assert set(rows) == {"a" * 32, "b" * 32}
+    assert page.count("state-interrupted") == 2
+    assert "the approval is still unused (checked in the approval store)" in page
+    assert "after its approval was used up" in page and "whether the runner ran is not known" in page
+    assert not ws.approval(unused)["used"] and ws.approval(used)["used"]

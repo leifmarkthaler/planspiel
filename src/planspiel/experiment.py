@@ -529,12 +529,16 @@ class Runner:
             os.fsync(f.fileno())
 
     def _recorded(self, kind: str):
-        """(before, submitted): note a submission before it is sent, and its id once Gleitzeit gives it - a
-        'submitting' without its id is a submission whose outcome is not known."""
+        """(seq, submitted, collected): note a submission before it is sent - durable before the request
+        leaves (GB-4) - its id once Gleitzeit gives it, and how the wait for it ended ("timeout": the runner
+        gave up after its wait; the run may still be going). A 'submitting' without its id is a submission
+        whose outcome is not known."""
         self._seq += 1
         seq = self._seq
         self._note({"event": "submitting", "seq": seq, "kind": kind})
-        return seq, lambda wid: self._note({"event": "submitted", "seq": seq, "workflow_id": wid})
+        return (seq, lambda wid: self._note({"event": "submitted", "seq": seq, "workflow_id": wid}),
+                lambda wid, status: self._note({"event": "collected", "seq": seq, "workflow_id": wid,
+                                                "status": status}))
 
     async def _submit(self, fn, *args):
         kwargs = {"snapshot": self.snapshot} if self.snapshot and fn is self.encounter else {}
@@ -543,9 +547,10 @@ class Runner:
             from . import branch
             # the configured Gleitzeit (GLEITZEIT_API_URL) explicitly - Gleitzeit 0.5.8's builder ignores it
             # and goes to localhost:8000 (F12) - and the run's id recorded as soon as it exists (F6)
-            seq, submitted = self._recorded(getattr(fn, "name", None) or getattr(fn, "__name__", "workflow"))
+            seq, submitted, collected = self._recorded(getattr(fn, "name", None) or getattr(fn, "__name__", "workflow"))
             try:
-                run = await branch.submit_and_collect(fn.to_dict(*args, **kwargs), timeout=3600, submitted=submitted)
+                run = await branch.submit_and_collect(fn.to_dict(*args, **kwargs), timeout=3600, submitted=submitted,
+                                                      collected=collected)
             except Exception as exc:
                 self._note({"event": "failed", "seq": seq, "error": f"{type(exc).__name__}: {exc}"[:500]})
                 raise
@@ -553,9 +558,9 @@ class Runner:
 
     async def _replay(self, of, definition):
         from . import branch
-        seq, submitted = self._recorded("replay")
+        seq, submitted, collected = self._recorded("replay")
         try:
-            return await branch.replay(of, definition, submitted=submitted)
+            return await branch.replay(of, definition, submitted=submitted, collected=collected)
         except Exception as exc:
             self._note({"event": "failed", "seq": seq, "error": f"{type(exc).__name__}: {exc}"[:500]})
             raise

@@ -7,14 +7,17 @@ Each Start has its own execution id (uuid4) and folder in Studio's workspace (ex
     submissions.jsonl every Gleitzeit submission of the runner, noted before it is sent and with its run id
     supervisor.log    the supervisor's own output
 
-States: launching -> running -> completed | failed | timed_out; and unknown, when Studio finds a non-final
-status whose supervisor stopped reporting (it writes a heartbeat every HEARTBEAT_S seconds while it runs).
+States: preparing -> launching -> running -> (resolving) -> completed | failed | timed_out; not_started when a
+Start failed before anything ran. Studio shows a non-final status whose supervisor stopped reporting (it writes
+a heartbeat every HEARTBEAT_S seconds while it runs - also while it resolves Gleitzeit runs) as unknown, and a
+Start that never reached its supervisor as interrupted - saying what is known about the approval only after
+asking the approval store.
 The heartbeat in the execution's own file is the trustworthy identity - not a process id, which the system
 may give to another process."""
 import json
 import os
 import time
-from typing import Dict, Optional
+from typing import Callable, Dict, Optional
 
 FINAL = ("completed", "failed", "timed_out", "not_started")
 HEARTBEAT_S = 5
@@ -46,20 +49,32 @@ def write(folder: str, **changes) -> Dict:
     return status
 
 
-def view(status: Dict, now: Optional[float] = None) -> Dict:
+def view(status: Dict, now: Optional[float] = None,
+         approval_used: Optional[Callable[[str], Optional[bool]]] = None) -> Dict:
     """The status as Studio shows it: a non-final status whose supervisor stopped reporting is `unknown` -
-    with what is known, never as running or as stopped."""
+    with what is known, never as running or as stopped. A Start that never reached its supervisor (still
+    `preparing` or `launching` after LAUNCH_GRACE_S, no heartbeat) is `interrupted`; what it says about the
+    approval comes from the approval store (`approval_used(id)`: True, False, or None when it cannot say)."""
     now = time.time() if now is None else now
     state = status.get("state")
     if state in FINAL or not state:
         return status
     beat = status.get("heartbeat")
-    if state == "launching" and beat is None:
-        if now - (status.get("launched_at") or now) > LAUNCH_GRACE_S:
-            return {**status, "state": "unknown",
-                    "detail": "the supervisor never reported after its start - whether the runner ran is not known; "
-                              "check Gleitzeit for this execution's runs before starting again"}
-        return status
+    if state in ("preparing", "launching") and beat is None:
+        if now - (status.get("launched_at") or now) <= LAUNCH_GRACE_S:
+            return status
+        used = approval_used(status["approval"]) if approval_used and status.get("approval") else None
+        if used is False:
+            detail = ("the Start was interrupted before anything ran (Studio stopped while preparing) - nothing was "
+                      "started; the approval is still unused (checked in the approval store)")
+        elif used is True:
+            detail = ("the Start was interrupted after its approval was used up, before the supervisor reported - "
+                      "whether the runner ran is not known: check Gleitzeit and the results folder for this "
+                      "execution before starting again")
+        else:
+            detail = ("the Start was interrupted - whether its approval was used and whether anything ran is not "
+                      "known: check Gleitzeit before starting again")
+        return {**status, "state": "interrupted", "detail": detail}
     if beat is not None and now - beat > STALE_S:
         return {**status, "state": "unknown",
                 "detail": f"the supervisor stopped reporting {int(now - beat)} s ago without a final status (Studio's "

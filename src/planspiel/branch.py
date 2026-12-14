@@ -262,7 +262,7 @@ async def _collect(c, wid: str, timeout: int) -> gz.Run:
     return gz.Run(wid, status, tasks, results)
 
 
-async def replay(of: str, definition: Dict, timeout: int = 3600, submitted=None) -> gz.Run:
+async def replay(of: str, definition: Dict, timeout: int = 3600, submitted=None, collected=None) -> gz.Run:
     """A Gleitzeit replay of run `of` with `definition`, waited for, as a Run
     with its tasks (each says whether it was reused: `reused_from`) and results.
     (Gleitzeit has no Workflow.replay returning a Run yet - on its list.)
@@ -272,11 +272,13 @@ async def replay(of: str, definition: Dict, timeout: int = 3600, submitted=None)
         if submitted:
             submitted(plan["workflow_id"])
         run = await _collect(c, plan["workflow_id"], timeout)
+    if collected:
+        collected(run.workflow_id, run.status)
     run.plan = plan
     return run
 
 
-async def submit_and_collect(definition: Dict, timeout: int = 3600, submitted=None) -> gz.Run:
+async def submit_and_collect(definition: Dict, timeout: int = 3600, submitted=None, collected=None) -> gz.Run:
     """Submit `definition` to the configured Gleitzeit (API - explicitly: Gleitzeit 0.5.8's builder would go
     to localhost:8000, F12) and wait for it, as a Run with its tasks and results - what the builder's
     run_async does, with `submitted(workflow_id)` told the run's id as soon as Gleitzeit gives it (so a
@@ -285,7 +287,10 @@ async def submit_and_collect(definition: Dict, timeout: int = 3600, submitted=No
         wid = (await c.submit_workflow(definition)).workflow_id
         if submitted:
             submitted(wid)
-        return await _collect(c, wid, timeout)
+        run = await _collect(c, wid, timeout)
+    if collected:                     # the waiting ended - "timeout": given up, the run may still be going
+        collected(run.workflow_id, run.status)
+    return run
 
 
 def reused_calls(run: gz.Run) -> int:

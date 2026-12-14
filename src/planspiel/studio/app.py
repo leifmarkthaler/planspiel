@@ -754,6 +754,7 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
             lifecycle.write(folder, out=out)
             with open(os.path.join(folder, "launch.json"), "w") as f:
                 _json.dump({"execution_id": execution_id, "out": out, "gleitzeit": plan["gleitzeit"],
+                            "kind": pending["kind"],
                             "timeout_s": execution.PREVIEW_TIMEOUT_S if pending["kind"] == "preview" else None,
                             "cmd": execution.command(os.path.join(folder, "experiment.yaml"), out, pending["snapshot"],
                                                      os.path.join(folder, "identity.json"),
@@ -784,7 +785,13 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
     def run_view(r: Dict) -> Dict:
         """An execution as Runs shows it (lifecycle.view: a supervisor that stopped reporting -> unknown)."""
         from . import lifecycle
-        r = lifecycle.view(r)
+
+        def approval_used(approval_id: str):
+            try:
+                return ws.approval(approval_id)["used"]
+            except WorkspaceError:
+                return None
+        r = lifecycle.view(r, approval_used=approval_used)
         out = r.get("out")
         key = results._key(os.path.realpath(out)) if out and os.path.isfile(os.path.join(out, "checks.json")) else None
         return {**r, "key": key}

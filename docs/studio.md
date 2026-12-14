@@ -107,9 +107,21 @@ with the session's CSRF token - never a link or a GET):
    The supervisor runs apart from Studio and outlives it. It starts the runner (`python -m
    planspiel.experiment ... --snapshot <hash> --frozen-identity ... --submissions ...`), writes the
    execution's status, and enforces the preview's time limit itself:
-   - **The status** goes through `launching`, `running`, then `completed`, `failed` or `timed_out`. It is
-     written atomically to `status.json`, with a heartbeat. A failed launch or a runner that ends at once is
-     recorded with its reason.
+   - **The status** goes through `preparing`, `launching`, `running` and, when Gleitzeit runs are being
+     resolved, `resolving`; then `completed`, `failed` or `timed_out`. It is written atomically to
+     `status.json`, with a heartbeat that stays current while the supervisor waits on Gleitzeit. A failed
+     launch or a runner that ends at once is recorded with its reason.
+   - **Every end accounts for every submission.** Whether the runner finished, failed or was stopped, the
+     final record accounts for every submission the runner recorded:
+     - runs collected in a final state are done;
+     - each other run is asked about in Gleitzeit (and cancelled, for a preview) and reported as confirmed
+       ended, possibly still running, or unresolved;
+     - a submission without a run id is reported with an unknown outcome.
+
+     A full run's runs are not cancelled by Studio, but a run the runner stopped waiting for is disclosed.
+     The runner waits up to 3600 s for each run, then records it as `timeout` and goes on, while the run may
+     still be going in Gleitzeit. The resolution has a total limit of 300 s; runs it did not reach are
+     reported unresolved.
    - **Every Gleitzeit submission** of the runner is noted before it is sent, and again with its run id
      once Gleitzeit gives it (`submissions.jsonl`).
    - **At the time limit** (10 minutes for a preview) the supervisor stops the local runner. Then it asks
@@ -122,7 +134,10 @@ with the session's CSRF token - never a link or a GET):
 
    **Runs** shows each execution's status as its supervisor wrote it. A supervisor that stopped reporting
    (Studio's machine restarted, or it was killed) is shown as **unknown**, never as running or stopped,
-   and a restarted Studio reads the status again. Every world's first Gleitzeit run carries the snapshot's
+   and a restarted Studio reads the status again. A Start that never reached its supervisor (Studio stopped
+   while preparing it, or right after using up its approval) is shown as **interrupted**. It says the
+   approval is still unused only after checking the approval store; otherwise it says that whether the
+   runner ran is not known. Every world's first Gleitzeit run carries the snapshot's
    hash as an input, and `experiment.yaml` and `checks.json` name it.
 
 Studio passes the Gleitzeit address explicitly (`GLEITZEIT_API_URL`); the token is never in a snapshot,

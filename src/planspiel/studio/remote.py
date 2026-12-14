@@ -15,12 +15,20 @@ import json
 import time
 from typing import Callable, Dict, List
 
-FINAL = {"completed", "completed_with_warnings", "completed_with_skips", "failed", "cancelled", "timeout"}
+# Gleitzeit 0.5.8's final workflow statuses (gleitzeit.core.statuses.WORKFLOW_FINAL) - "timeout" is not one: in
+# the runner's record it means the runner stopped waiting, while the run may still be going
+FINAL = {"completed", "completed_with_skips", "completed_with_warnings", "completed_with_failures", "failed",
+         "cancelled"}
 
 
 def submissions(path: str) -> Dict:
-    """{"known": [run ids], "unknown": [seq ...]} from the runner's submission record."""
-    ids, sent = {}, []
+    """From the runner's submission record: {"known": [run ids], "unknown": [seq ...], "collected": {run id:
+    status}}. A submission is noted before it is sent (durable: written and fsynced first), and again with
+    its run id once Gleitzeit gives it; "collected" says the runner stopped waiting for the run and with
+    which status ("timeout": it gave up after its wait - the run may still be going). A line cut short by a
+    kill is skipped: it can only be a later note, never the note that created the obligation, so an
+    obligation stays open (unknown) until its "submitted" line is read whole."""
+    ids, sent, collected = {}, [], {}
     try:
         with open(path) as f:
             for line in f:
@@ -32,9 +40,12 @@ def submissions(path: str) -> Dict:
                     sent.append(e["seq"])
                 elif e.get("event") == "submitted":
                     ids[e["seq"]] = e["workflow_id"]
+                elif e.get("event") == "collected":
+                    collected[e["workflow_id"]] = e.get("status")
     except FileNotFoundError:
         pass
-    return {"known": [ids[s] for s in sorted(ids)], "unknown": [s for s in sent if s not in ids]}
+    return {"known": [ids[s] for s in sorted(ids)], "unknown": [s for s in sent if s not in ids],
+            "collected": collected}
 
 
 class Gleitzeit:
@@ -56,10 +67,19 @@ class Gleitzeit:
 
 
 def resolve(known: List[str], remote, settle_s: float = 30.0, every_s: float = 1.0,
-            sleep: Callable[[float], None] = time.sleep) -> Dict:
-    """Every known run confirmed ended (cancelled if it was still going), or unresolved - with the reason."""
-    confirmed, cancelled, unresolved = {}, [], {}
+            sleep: Callable[[float], None] = time.sleep, cancel: bool = True, total_s: float = 300.0,
+            progress: Callable[[], None] = lambda: None) -> Dict:
+    """Every known run confirmed ended - cancelled if it was still going and `cancel` (a preview) - or, without
+    `cancel` (a full run is not cancelled), reported still running; or unresolved, with the reason. All of it
+    within `total_s`: a run not reached by then is unresolved ("not resolved within ..."). `progress()` is
+    called between remote calls (the supervisor's heartbeat)."""
+    confirmed, cancelled, unresolved, running = {}, [], {}, {}
+    end = time.monotonic() + total_s
     for wid in known:
+        progress()
+        if time.monotonic() >= end:
+            unresolved[wid] = f"not resolved within the {total_s:.0f} s allowed for the resolution"
+            continue
         try:
             st = remote.status(wid)
         except Exception as exc:                   # noqa: BLE001 - any failure: not confirmed
@@ -68,13 +88,17 @@ def resolve(known: List[str], remote, settle_s: float = 30.0, every_s: float = 1
         if st in FINAL:
             confirmed[wid] = st                    # ended already: nothing to cancel
             continue
+        if not cancel:
+            running[wid] = st                      # a full run: reported as going on, not cancelled
+            continue
         try:
             remote.cancel(wid)
         except Exception as exc:                   # noqa: BLE001
             # a 409 "already finished" race: ask again below rather than trust the error
             unresolved[wid] = f"cancel failed: {type(exc).__name__}: {exc}"[:300]
-        deadline = time.monotonic() + settle_s
+        deadline = min(time.monotonic() + settle_s, end)
         while True:
+            progress()
             try:
                 st = remote.status(wid)
             except Exception as exc:               # noqa: BLE001
@@ -87,18 +111,23 @@ def resolve(known: List[str], remote, settle_s: float = 30.0, every_s: float = 1
                     cancelled.append(wid)
                 break
             if time.monotonic() >= deadline:
-                unresolved[wid] = f"still {st} {settle_s:.0f} s after the cancel"
+                unresolved[wid] = f"still {st} {min(settle_s, total_s):.0f} s after the cancel"
                 break
             sleep(every_s)
-    return {"confirmed": confirmed, "cancelled": cancelled, "unresolved": unresolved}
+    return {"confirmed": confirmed, "cancelled": cancelled, "unresolved": unresolved, "still_running": running}
 
 
 def summary(remote_state: Dict, unknown: List) -> Dict:
-    """The honest sentence about the remote side - 'stopped' only when nothing is open."""
+    """The honest sentence about the remote side - 'stopped' (or, for a full run, 'accounted') only when
+    nothing is open."""
     confirmed, unresolved = remote_state["confirmed"], remote_state["unresolved"]
-    open_items = bool(unresolved or unknown)
+    running = remote_state.get("still_running") or {}
+    open_items = bool(unresolved or unknown or running)
     parts = [f"{len(confirmed)} Gleitzeit run{'s' if len(confirmed) != 1 else ''} confirmed ended"
              f" ({len(remote_state['cancelled'])} cancelled now)"]
+    if running:
+        parts.append(f"{len(running)} possibly still running in Gleitzeit (not cancelled - a full run's runs "
+                     "are not cancelled by Studio)")
     if unresolved:
         parts.append(f"{len(unresolved)} not confirmed ended - check Gleitzeit")
     if unknown:

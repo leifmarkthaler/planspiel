@@ -74,7 +74,8 @@ def test_the_experiment_runner_submits_to_the_configured_gleitzeit(monkeypatch, 
     run, _ = asyncio.run(runner._submit(Definition(), 1, 2))
     assert run.workflow_id == "wf-42" and FakeClient.made == [ADDRESS]
     lines = [json.loads(line) for line in record.read_text().splitlines()]
-    assert [x["event"] for x in lines] == ["submitting", "submitted"] and lines[1]["workflow_id"] == "wf-42"
+    assert [x["event"] for x in lines] == ["submitting", "submitted", "collected"] and lines[1]["workflow_id"] == "wf-42"
+    assert lines[2]["status"] == "completed"                       # how the wait for it ended
 
 
 def test_a_world_run_submits_to_the_configured_gleitzeit(monkeypatch):
