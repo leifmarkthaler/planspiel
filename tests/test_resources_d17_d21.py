@@ -173,3 +173,51 @@ def test_d18_the_choice_is_canonical_and_checked():
     assert Model.from_spec(beds("earliest").spec()).digest() == beds("earliest").digest()
     with pytest.raises(ModelError, match="choose"):
         beds("soonest")
+
+
+# ---------------------------------------------------------------- D19: capability across pools
+
+def two_providers(need):
+    """Two pools at the centre provide 'imaging': alpha (first by name) busy until 40, beta until 15."""
+    M = Model("providers", "0.1", horizon_min=600, subjects=1)
+    M.baseline("size", "3")
+    M.facility("centre", place="centre", capabilities=["imaging"])
+    M.pool("alpha", units=[{"max_size": 5}], at="centre", provides=["imaging"], occupied_until="40")
+    M.pool("beta", units=[{"max_size": 2}, {"max_size": 9}], at="centre", provides=["imaging"],
+           occupied_until="15 + 10 * unit")
+    M.requirement("scan", alternatives=[[need]], on=["start"])
+    M.outcome("access", "realized('scan', 'access')", kind="time")
+    return M
+
+
+def booked(final):
+    return [(b["resource"], b["unit"], b["start"]) for b in final["patients"]["p01"]["paths"]["scan"]["bookings"]]
+
+
+def test_d19_a_capability_need_takes_the_earliest_eligible_unit_across_every_pool():
+    # alpha's unit at 40, beta's units at 15 and 25: beta unit 0 at 15
+    m, final = world(two_providers({"capability": "imaging", "at": "centre", "minutes": "30"}))
+    assert m.outcome(final, "p01")["access"] == 15 and booked(final) == [("beta", 0, 15)]
+
+
+def test_d19_eligibility_is_per_unit_across_the_pools():
+    # size 3: beta unit 0 (max 2) is excluded; beta unit 1 (max 9) at 25 beats alpha (max 5) at 40
+    m, final = world(two_providers({"capability": "imaging", "at": "centre", "minutes": "30",
+                                    "where": "size <= max_size"}))
+    assert booked(final) == [("beta", 1, 25)]
+
+
+def test_d19_a_named_pool_is_the_only_one_considered():
+    m, final = world(two_providers({"pool": "alpha", "minutes": "30"}))
+    assert booked(final) == [("alpha", 0, 40)]
+
+
+def test_d19_in_a_combination_every_capability_need_considers_every_provider():
+    # imaging (alpha at 40 / beta at 15) together with a nurse free at 20: beta + nurse at 20 (alpha + nurse: 40)
+    M = two_providers({"capability": "imaging", "at": "centre", "minutes": "30"})
+    M.facilities["centre"]["capabilities"].append("nursing")
+    M.pool("nurse", units=1, at="centre", provides=["nursing"], occupied_until="20")
+    M.requirements["scan"]["alternatives"][0].append({"pool": "nurse", "capability": None, "at": None,
+                                                      "minutes": "30", "where": None})
+    m, final = world(Model.from_spec(M.spec()))
+    assert sorted(booked(final)) == [("beta", 0, 20), ("nurse", 0, 20)]
