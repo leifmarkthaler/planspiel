@@ -75,3 +75,70 @@ def test_d24_a_hold_names_an_event_and_is_canonical():
     assert any("nothing" in p for p in bad.problems())
     with pytest.raises(ModelError, match="minutes"):
         Model("x", "0.1", horizon_min=10).requirement("r", alternatives=[[{"pool": "p"}]])
+
+
+# ---------------------------------------------------------------- D25: sequences at one facility
+
+def sequence(or_latest=None, second_after="end", second_minutes="30"):
+    """One leg to the centre (0 minutes): CT (free, 20 min), then OR (busy until 40, 60 min) `second_minutes` after
+    CT's start or end, then ICU (busy until 150, 120 min) right after the OR's end."""
+    M = Model("sequence", "0.1", horizon_min=1000, subjects=1)
+    M.facility("centre", place="city", capabilities=["ct", "or", "icu"])
+    M.pool("ct", units=1, at="centre", provides=["ct"])
+    M.pool("or_room", units=1, at="centre", provides=["or"], occupied_until="40")
+    M.pool("icu", units=1, at="centre", provides=["icu"], occupied_until="150")
+    M.requirement("scan", alternatives=[[{"pool": "ct", "minutes": "20"}]])
+    M.requirement("operate", alternatives=[[{"pool": "or_room", "minutes": "60"}]], latest=or_latest)
+    M.requirement("intensive", alternatives=[[{"pool": "icu", "minutes": "120"}]])
+    M.pathway("care", origin="home", on=["start"], legs=[{"to": "centre", "minutes": "0", "sequence": [
+        {"requirement": "scan"},
+        {"requirement": "operate", "after": second_after, "minutes": second_minutes},
+        {"requirement": "intensive"}]}])
+    for i in (1, 2, 3):
+        M.outcome(f"step{i}", f"realized('care', 'step:1:{i}')", kind="time")
+    M.outcome("ready", "realized('care', 'ready')", kind="time")
+    M.outcome("failed", "realized('care', 'failed')", kind="flag")
+    M.outcome("leg_access", "realized('care', 'access:1')", kind="time")
+    return M
+
+
+def test_d25_a_three_step_sequence_with_a_gap():
+    # CT [0, 20); the OR is requested 30 after CT's end = 50 (free since 40): [50, 110); the ICU requested at 110,
+    # busy until 150: [150, 270). ready = the last step's access = 150
+    m, final = world(sequence())
+    assert m.outcome(final, "p01") == {"step1": 0, "step2": 50, "step3": 150, "ready": 150, "failed": False,
+                                       "leg_access": 150}
+    steps = final["patients"]["p01"]["paths"]["care"]["legs"][0]["steps"]
+    assert [(s["requirement"], s["requested"], s["access"]) for s in steps] == \
+        [("scan", 0, 0), ("operate", 50, 50), ("intensive", 110, 150)]
+
+
+def test_d25_an_offset_from_the_previous_start():
+    # the OR 15 after CT's START: requested at 15, free at 40: [40, 100); ICU requested at 100, free at 150
+    m, final = world(sequence(second_after="start", second_minutes="15"))
+    r = m.outcome(final, "p01")
+    assert (r["step1"], r["step2"], r["step3"]) == (0, 40, 150)
+
+
+def test_d25_a_step_that_is_not_available():
+    # the OR with latest 5: requested at 50, free at 40 - fine; make it busy longer: the OR occupied until 100,
+    # latest 5: at 50 not available (continue, the default): the step fails, the next step is requested at the failed
+    # step's request minute (50) and gets the ICU at 150; the pathway is failed
+    M = sequence(or_latest="5")
+    M.pools["or_room"]["occupied_until"] = "100"
+    m, final = world(Model.from_spec(M.spec()))
+    assert m.outcome(final, "p01") == {"step1": 0, "step2": None, "step3": 150, "ready": 150, "failed": True,
+                                       "leg_access": 150}
+
+
+def test_d25_a_sequence_is_canonical_and_checked():
+    M = sequence()
+    assert Model.from_spec(M.spec()).digest() == M.digest()
+    assert "sequence" not in Model("x", "0.1", horizon_min=10).pathway(
+        "p", origin="a", legs=[{"to": "f", "minutes": "1"}]).pathways["p"]["legs"][0]          # only when used
+    bad = sequence()
+    bad.pathways["care"]["legs"][0]["sequence"][1]["requirement"] = "nothing"
+    assert any("nothing" in p for p in bad.problems())
+    with pytest.raises(ModelError, match="sequence"):
+        Model("y", "0.1", horizon_min=10).pathway("p", origin="a", legs=[
+            {"to": "f", "minutes": "1", "requirement": "r", "sequence": [{"requirement": "r"}]}])
