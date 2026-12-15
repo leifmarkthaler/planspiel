@@ -275,7 +275,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         r, now = REQUIREMENTS[rname], state["clock"]
         latest = None if r["latest"] is None else \
             now + int(round(evaluate(state, p, r["latest"], f"req:{rname}", key + ["latest"], now)))
-        reasons = []
+        reasons, candidates = [], []
         for a, alt in enumerate(r["alternatives"], 1):
             requests = []
             for j, need in enumerate(alt):
@@ -292,13 +292,29 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                                  "choose": lambda u, nf, t, _a, ok=frozenset(eligible): (u not in ok, max(t, nf[u]), u)})
             if requests is None:
                 continue
+            start, why = probe(state, requests, rname)
+            if why is not None:
+                reasons.append(f"combination {a}: {why}")
+                continue
+            candidates.append((start, a, requests))
+            if r.get("choose", "first") == "first":
+                break                                       # the first combination that can be booked
+        if candidates:
+            _, a, requests = min(candidates, key=lambda c: (c[0], c[1]))     # earliest; ties: declared order
             booked, why = resources.allocate_joint(state, requests, f"requirement {rname}", together=True)
             if why is None:
                 return {"requested": now, "access": booked[0]["start"], "combination": a, "failed": False,
                         "bookings": [dict(x) for x in booked]}
-            reasons.append(f"combination {a}: {why}")
+            reasons.append(f"combination {a}: {why} (after its probe succeeded - not expected)")
         return {"requested": now, "access": None, "combination": None, "failed": True, "bookings": [],
                 "reasons": reasons}
+
+    def probe(state: Dict, requests: List[Dict], rname: str):
+        """(the common start, None) a combination would get now, or (None, reason) - on a copy of the pools,
+        nothing booked in the world (resources.allocate_joint on a trial state)."""
+        trial = {"clock": state["clock"], "resources": copy.deepcopy(state["resources"])}
+        booked, why = resources.allocate_joint(trial, requests, f"requirement {rname} (probe)", together=True)
+        return (booked[0]["start"], None) if why is None else (None, why)
 
     def place_of(where: str) -> str:
         return FACILITIES[where]["place"] if where in FACILITIES else where

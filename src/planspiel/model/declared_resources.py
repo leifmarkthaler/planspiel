@@ -141,11 +141,19 @@ def need_part(need: Dict) -> Dict:
             "minutes": _text(need["minutes"]), "where": _text(need.get("where"))}
 
 
-def requirement_part(alternatives, latest, on, when) -> Dict:
+CHOICES = ("first", "earliest")                # D18: how a requirement chooses among its alternatives
+
+
+def requirement_part(alternatives, latest, on, when, choose=None) -> Dict:
     if not alternatives or not all(isinstance(a, list) and a for a in alternatives):
         raise DeclarationError("requirement: alternatives - a list of combinations, each a list of needs")
-    return {"alternatives": [[need_part(n) for n in alt] for alt in alternatives], "latest": _text(latest),
-            "on": list(on or []), "when": _text(when)}
+    out = {"alternatives": [[need_part(n) for n in alt] for alt in alternatives], "latest": _text(latest),
+           "on": list(on or []), "when": _text(when)}
+    if choose is not None and choose not in CHOICES:
+        raise DeclarationError(f"requirement: choose - one of {CHOICES}, got {choose!r}")
+    if choose not in (None, "first"):          # the default is not written into the spec (D21)
+        out["choose"] = choose
+    return out
 
 
 def leg_part(leg: Dict) -> Dict:

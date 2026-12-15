@@ -164,12 +164,14 @@ class Model:
         return self._resource("pool", name, lambda: _res.pool_part(units, at, provides, occupied_until, blocks,
                                                                    base, returns), self.pools)
 
-    def requirement(self, name: str, alternatives, latest=None, on=(), when=None) -> "Model":
+    def requirement(self, name: str, alternatives, latest=None, on=(), when=None, choose=None) -> "Model":
         """Alternative combinations of needs ({pool} or {capability, at}; minutes; where), tried in order; the
         needs of one combination start together, no later than `latest` minutes after the request. Requested
-        when a trigger in `on` fires (and `when` holds), or by the effect request()."""
+        when a trigger in `on` fires (and `when` holds), or by the effect request(). `choose` (D18): 'first' (the
+        default - the first combination that can be booked) or 'earliest' (the one with the earliest common start;
+        ties by declared order)."""
         return self._resource("requirement", name, lambda: _res.requirement_part(
-            alternatives, latest, [_trigger(t) for t in on], when), self.requirements)
+            alternatives, latest, [_trigger(t) for t in on], when, choose), self.requirements)
 
     def pathway(self, name: str, origin: str, legs, on=(), when=None) -> "Model":
         """Legs to facilities ({to, mode | minutes, vehicle, stop, requirement}); started when a trigger in `on`
@@ -401,7 +403,8 @@ class Model:
                        base=pl.get("base"), returns=pl.get("returns"))
             for k, rq in spec["requirements"].items():
                 M.requirement(k, [[{x: v for x, v in n.items() if v is not None} for n in alt]
-                                  for alt in rq["alternatives"]], latest=rq["latest"], on=rq["on"], when=rq["when"])
+                                  for alt in rq["alternatives"]], latest=rq["latest"], on=rq["on"], when=rq["when"],
+                              choose=rq.get("choose"))
             for k, pw in spec["pathways"].items():
                 M.pathway(k, pw["origin"], [{x: v for x, v in leg.items() if v is not None} for leg in pw["legs"]],
                           on=pw["on"], when=pw["when"])
