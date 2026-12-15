@@ -497,3 +497,22 @@ def test_request_as_an_effect():
     m = compiled(Model.from_spec(M.spec()))
     final, _ = core.run(m.initial_state(1), {"surgeon": lambda o: {"go": True}}, m)
     assert m.outcome(final, "p01")["access"] == 40                 # asked at 10, the OR free at 40
+
+
+# ---------------------------------------------------------------- D11: the worked example
+
+def test_the_worked_example_is_the_json_model_the_experiment_runs():
+    """docs' worked example (tests/reference/resources_example.py) is the model experiments/ci-resources.yaml runs
+    as data (experiments/models/declared-resources.json) - regenerate the file when the example changes."""
+    sys.path.insert(0, os.path.join(HERE, "reference"))
+    try:
+        import resources_example
+    finally:
+        sys.path.pop(0)
+    M = resources_example.model()
+    assert M.problems() == []
+    with open(os.path.join(HERE, "..", "experiments", "models", "declared-resources.json")) as f:
+        assert json.load(f) == json.loads(json.dumps(M.spec()))
+    for route, ready in ((1, [73, 118, 163, 208, 253]), (2, [108, 153, 198, 243, 288])):
+        m, final = world(M, 3, route=route)
+        assert [m.outcome(final, f"p0{i}")["ready"] for i in range(1, 6)] == ready
