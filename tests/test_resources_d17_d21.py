@@ -122,3 +122,54 @@ def test_d17_an_approach_that_cannot_be_travelled_fails_the_leg():
     assert final["patients"]["p01"]["paths"]["go"]["bookings"] == []                    # and is not held
     # released at once: held for no time (the kernel keeps the zero-length booking until its next prune)
     assert all(b["until"] == b["start"] for b in final["resources"]["ambulance"]["bookings"])
+
+
+# ---------------------------------------------------------------- D18: choice among alternatives
+
+def beds(choice=None, a_until="50", b_until="10"):
+    """Ward A busy until a_until, ward B until b_until; the requirement prefers A (declared first)."""
+    M = Model("choice", "0.1", horizon_min=600, subjects=1)
+    M.facility("centre", place="centre", capabilities=["ward_a", "ward_b"])
+    M.pool("ward_a", units=1, at="centre", provides=["ward_a"], occupied_until=a_until)
+    M.pool("ward_b", units=1, at="centre", provides=["ward_b"], occupied_until=b_until)
+    M.requirement("bed", alternatives=[[{"pool": "ward_a", "minutes": "60"}], [{"pool": "ward_b", "minutes": "60"}]],
+                  on=["start"], **({"choose": choice} if choice else {}))
+    M.outcome("access", "realized('bed', 'access')", kind="time")
+    M.outcome("combination", "realized('bed', 'combination')", kind="count")
+    return M
+
+
+def test_d18_first_and_earliest_book_different_combinations():
+    # first (the default): A is available (at 50, no latest) - booked, though B would be free at 10
+    m, final = world(beds())
+    assert m.outcome(final, "p01") == {"access": 50, "combination": 1}
+    m, final = world(beds("first"))
+    assert m.outcome(final, "p01") == {"access": 50, "combination": 1}
+    # earliest: the combination with the earliest common start - B at 10
+    m, final = world(beds("earliest"))
+    assert m.outcome(final, "p01") == {"access": 10, "combination": 2}
+
+
+def test_d18_earliest_ties_go_to_the_declared_order():
+    # both free at 20: combination 1
+    m, final = world(beds("earliest", a_until="20", b_until="20"))
+    assert m.outcome(final, "p01") == {"access": 20, "combination": 1}
+
+
+def test_d18_earliest_skips_a_combination_that_cannot_be_booked_and_books_nothing_twice():
+    # latest 30: A (50) cannot; B (10) can - booked once, A untouched
+    M = beds("earliest")
+    M.requirements["bed"]["latest"] = "30"
+    m, final = world(Model.from_spec(M.spec()))
+    assert m.outcome(final, "p01") == {"access": 10, "combination": 2}
+    assert [b["resource"] for b in final["patients"]["p01"]["paths"]["bed"]["bookings"]] == ["ward_b"]
+    assert all(not b["id"].startswith("ward_a:") or b.get("until", 0) <= 50
+               for b in final["resources"]["ward_a"]["bookings"])
+
+
+def test_d18_the_choice_is_canonical_and_checked():
+    assert "choose" not in beds().spec()["requirements"]["bed"]                     # default: not in the spec
+    assert beds("earliest").spec()["requirements"]["bed"]["choose"] == "earliest"
+    assert Model.from_spec(beds("earliest").spec()).digest() == beds("earliest").digest()
+    with pytest.raises(ModelError, match="choose"):
+        beds("soonest")
