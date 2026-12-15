@@ -120,6 +120,7 @@ class Model:
         self.pathways: Dict[str, Dict] = {}
         self.demand_spec: Dict[str, Dict] = {}
         self.calendars: Dict[str, Dict] = {}
+        self.local_weather: Dict[str, Dict] = {}
 
     def _declared(self) -> set:
         return set(self.facilities) | set(self.pools) | set(self.requirements) | set(self.pathways) | \
@@ -150,11 +151,22 @@ class Model:
             raise ModelError(str(e)) from None
         return self
 
-    def weather(self, every: int = 60, wind_ms="3", visibility_km="30") -> "Model":
+    def weather(self, every: int = 60, wind_ms="3", visibility_km="30", area: Optional[str] = None,
+                places=None) -> "Model":
         """The weather of each slot of `every` minutes - drawn per world (keyed), the same for every subject and
-        pathway of the world. Without it: calm (nothing stops)."""
+        pathway of the world. Without it: calm (nothing stops). With `area` and `places` (D29): the weather of those
+        places, drawn per world and area; the region-wide weather stays the default elsewhere."""
         try:
-            self.weather_spec = _res.weather_part(every, wind_ms, visibility_km)
+            part = _res.weather_part(every, wind_ms, visibility_km)
+            if area is None:
+                if places is not None:
+                    raise _res.DeclarationError("weather: places only with an area")
+                self.weather_spec = part
+            else:
+                _res._name("weather area", area, set(self.local_weather))
+                if not places:
+                    raise _res.DeclarationError(f"weather {area}: places - the places of the area")
+                self.local_weather[area] = {**part, "places": list(places)}
         except _res.DeclarationError as e:
             raise ModelError(str(e)) from None
         return self
@@ -421,6 +433,8 @@ class Model:
             w = spec.get("weather")
             if w is not None:
                 M.weather(w["every"], w["wind_ms"], w["visibility_km"])
+            for area, lw in (spec.get("local_weather") or {}).items():
+                M.weather(lw["every"], lw["wind_ms"], lw["visibility_km"], area=area, places=lw["places"])
             for k, c in (spec.get("calendars") or {}).items():
                 M.calendar(k, c["open"], clock0=c["clock0"], weekday0=c["weekday0"])
             for k, f in spec["facilities"].items():

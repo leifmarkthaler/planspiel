@@ -107,6 +107,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
     REGION_SPEC = spec.get("region") or {}
     HELD = spec["horizon_min"] + 1_000_000          # D24: a held booking lasts until here unless its event releases it
     WEATHER = spec.get("weather")
+    AREA_OF = {pl: area for area, lw in (spec.get("local_weather") or {}).items() for pl in lw["places"]}
     fields = fields_of(spec)
     roles = sorted({n["role"] for n in nodes.values() if n["kind"] == "action"})
     by_trigger: Dict[str, List[str]] = {}
@@ -298,8 +299,15 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             out.append((t, end))
         return out
 
-    def weather_at(state: Dict, minute: int) -> Dict:
-        """The weather at a world minute: its slot's drawn values (keyed per world and slot); calm without one."""
+    def weather_at(state: Dict, minute: int, place: Optional[str] = None) -> Dict:
+        """The weather at a world minute (and place): its slot's drawn values (keyed per world and slot - per area for
+        a place in a local weather area, D29); calm without one."""
+        area = AREA_OF.get(place)
+        if area is not None:
+            lw = spec["local_weather"][area]
+            slot = int(minute) // lw["every"]
+            return {f: float(world_value(state, lw[f], "model:weather", ["weather", area, slot, f], slot * lw["every"]))
+                    for f in ("wind_ms", "visibility_km")}
         if not WEATHER:
             return geo.calm(minute)
         slot = int(minute) // WEATHER["every"]
@@ -541,7 +549,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             if fixed is not None:
                 return fixed
             r = geo.route(REGION, mode, frm, to, int(start), REGION_SPEC.get("clock0", 0),
-                          lambda minute: weather_at(state, minute), REGION_SPEC.get("night_ok", False))
+                          lambda minute: weather_at(state, minute, frm), REGION_SPEC.get("night_ok", False))
             if not r["ok"]:
                 why["reason"] = r["reason"]
             return r["minutes"] if r["ok"] else 0
@@ -566,7 +574,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         if a == b:
             return 0
         r = geo.route(REGION, mode, a, b, int(at), REGION_SPEC.get("clock0", 0),
-                      lambda minute: weather_at(state, minute), REGION_SPEC.get("night_ok", False))
+                      lambda minute: weather_at(state, minute, a), REGION_SPEC.get("night_ok", False))
         if not r["ok"]:
             why["reason"] = r["reason"]
             return 0

@@ -148,7 +148,7 @@ called in the scenario's module as `compile_into(globals(), M)`.
 | `Model.intervention(name, node, value, from_min=0, until_min=None, doc='')` | do(node = value) in a window - a WORLD axis value `intervention=name` |
 | `Model.hook(name, fn, on=())` | procedural code at a trigger, `fn(state, subject)` |
 | `Model.region(name=None, digest=None, inline=None, clock0=0, night_ok=False)` | 0.5.5: the region (`planspiel.geo`) - a file by name **and** digest, or inline - [resources](#resources-capabilities-joint-requirements-and-regions-055) |
-| `Model.weather(every=60, wind_ms='3', visibility_km='30')` | 0.5.5: the weather of each slot, drawn per world |
+| `Model.weather(every=60, wind_ms='3', visibility_km='30', area=None, places=None)` | 0.5.5: the weather of each slot, drawn per world; with `area` and `places`: local weather for those places |
 | `Model.facility(name, place, capabilities=(), calendar=None)` | 0.5.5: a facility at a place, with its structural capabilities; `calendar`: its opening times |
 | `Model.calendar(name, open, clock0=None, weekday0=0)` | 0.5.5: recurring opening windows (weekdays, minutes of the day, across midnight) for pools and facilities |
 | `Model.pool(name, units, at=None, provides=(), occupied_until=None, blocks=(), base=None, returns=None, calendar=None)` | 0.5.5: capacity, unit attributes and per-world availability; vehicles: a `base` and `returns='base'` |

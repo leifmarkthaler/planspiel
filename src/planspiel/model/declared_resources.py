@@ -303,6 +303,8 @@ def in_spec(model) -> Dict:
         out["demand"] = model.demand_spec
     if model.calendars:                        # D27
         out["calendars"] = model.calendars
+    if model.local_weather:                    # D29
+        out["local_weather"] = model.local_weather
     return out
 
 
@@ -312,6 +314,9 @@ def expressions(spec: Dict):
     if w:
         for k in ("wind_ms", "visibility_km"):
             yield f"weather.{k}", w[k], set()
+    for area, lw in (spec.get("local_weather") or {}).items():
+        for k in ("wind_ms", "visibility_km"):
+            yield f"weather {area}.{k}", lw[k], set()
     for name, p in (spec.get("pools") or {}).items():
         attrs = set().union(*[set(u) for u in p["attrs"]]) if p["attrs"] else set()
         if p["occupied_until"]:
@@ -405,6 +410,15 @@ def problems(spec: Dict, subject_names: set, triggers_ok) -> List[str]:
         if unknown:
             out.append(f"{where}: unknown names {unknown}")
     calendars = spec.get("calendars") or {}
+    seen_places: Dict[str, str] = {}
+    for area, lw in (spec.get("local_weather") or {}).items():
+        for pl in lw["places"]:
+            if places is None or pl not in places:
+                out.append(f"weather {area}: place {pl!r} is no place of the region" if places is not None else
+                           f"weather {area}: local weather needs a region")
+            elif pl in seen_places:
+                out.append(f"weather {area}: place {pl} is already in area {seen_places[pl]}")
+            seen_places[pl] = area
     for kind, items in (("facility", facilities), ("pool", pools)):
         for name, x in items.items():
             if x.get("calendar") is not None and x["calendar"] not in calendars:
