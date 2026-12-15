@@ -289,8 +289,10 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                         [{}] * len(state["resources"][pname]["next_free"])
                     eligible = {u for u in range(len(attrs)) if not need["where"] or E[need["where"]].evaluate(
                         env(state, p, dict(attrs[u], unit=u)), None, node_fn(state, p))}
-                    if eligible:
-                        options.append((pname, frozenset(eligible)))
+                    # D17/D19 correction (0414dae): the unit itself is part of the variant, so that a unit is chosen
+                    # by the start its whole booking gets (the kernel's choice looks only at when a unit is next
+                    # free, before fitting the booking around that unit's blocks)
+                    options += [(pname, u) for u in sorted(eligible)]
                 if not options:
                     reasons.append(f"combination {a}: no unit of {', '.join(need_pools(need))} meets "
                                    f"{need['where']}")
@@ -300,19 +302,28 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             if len(per_need) < len(alt):
                 continue
             best, last_why = None, None
+            solo: Dict = {}                       # each (pool, unit)'s own earliest whole-booking start
             for variant in itertools.product(*per_need):
                 requests = [{"pool": pname, "patient": p["id"], "duration": minutes[j], "latest": latest,
-                             "choose": lambda u, nf, t, _a, ok=ok: (u not in ok, max(t, nf[u]), u)}
-                            for j, (pname, ok) in enumerate(variant)]
+                             "choose": only(unit)} for j, (pname, unit) in enumerate(variant)]
                 start, why = probe(state, requests, rname)
-                if why is None and (best is None or start < best[0]):
-                    best = (start, requests)
-                elif why is not None and best is None:
+                if why is not None:
                     last_why = why
+                    continue
+                # ties at the same common start: the kernel's own rule (earliest_available) - the units free
+                # soonest, then pool names and the lowest numbers
+                for j, (pname, unit) in enumerate(variant):
+                    if (pname, unit, minutes[j]) not in solo:
+                        solo[(pname, unit, minutes[j])] = probe(state, [{"pool": pname, "patient": p["id"],
+                                                                         "duration": minutes[j],
+                                                                         "choose": only(unit)}], rname)[0]
+                rank = (start, [solo[(pn, u, minutes[j])] for j, (pn, u) in enumerate(variant)], list(variant))
+                if best is None or rank < best[0]:
+                    best = (rank, requests)
             if best is None:
                 reasons.append(f"combination {a}: {last_why}")
                 continue
-            candidates.append((best[0], a, best[1]))
+            candidates.append((best[0][0], a, best[1]))
             if r.get("choose", "first") == "first":
                 break                                       # the first combination that can be booked
         if candidates:
@@ -324,6 +335,21 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             reasons.append(f"combination {a}: {why} (after its probe succeeded - not expected)")
         return {"requested": now, "access": None, "combination": None, "failed": True, "bookings": [],
                 "reasons": reasons}
+
+    def only(unit: int):
+        """A choice (resources' `choose`) that takes exactly this unit."""
+        return lambda u, nf, now, attrs, want=unit: (u != want, u)
+
+    def best_unit(state: Dict, pname: str, pid: str, rule: str, length, measure=lambda a: a["start"]) -> int:
+        """The unit whose WHOLE booking (length(pid, unit, start)) can start first - each unit tried with
+        resources.allocate on a copy of the pools; ties: the lowest number (D17/D19 correction, 0414dae)."""
+        best = None
+        for u in range(len(state["resources"][pname]["next_free"])):
+            trial = {"clock": state["clock"], "resources": copy.deepcopy(state["resources"])}
+            a = resources.allocate(trial, pname, [pid], rule + " (probe)", length, choose=only(u))[0]
+            if best is None or measure(a) < best[0]:
+                best = (measure(a), u)
+        return best[1]
 
     def probe(state: Dict, requests: List[Dict], rname: str):
         """(the common start, None) a combination would get now, or (None, reason) - on a copy of the pools,
@@ -363,8 +389,10 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         if located:
             depart, arrive_at, extra = located_trip(state, p, k, n, L, frm, to, travel, why)
         elif L["vehicle"] is not None:
-            a = resources.allocate(state, L["vehicle"], [p["id"]], f"pathway {k} leg {n + 1}",
-                                   lambda pid, unit, start: travel(start))[0]
+            length = lambda pid, unit, start: travel(start)
+            unit = best_unit(state, L["vehicle"], p["id"], f"pathway {k} leg {n + 1}", length)
+            a = resources.allocate(state, L["vehicle"], [p["id"]], f"pathway {k} leg {n + 1}", length,
+                                   choose=only(unit))[0]
             rec["bookings"].append(dict(a))
             depart, arrive_at = a["start"], a["until"]
         else:
@@ -413,8 +441,10 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             back = route_minutes(state, L["mode"], to, base, start + a + trip, why) if returns else 0
             parts.update(approach=a, trip=trip, back=back)
             return a + trip + back
-        choose = lambda u, nf, now, attrs: (max(now, nf[u]) + approach(u, max(now, nf[u])), u)
-        a = resources.allocate(state, pname, [p["id"]], f"pathway {k} leg {n + 1}", length, choose=choose)[0]
+        # the unit at the pick-up first, its whole booking (approach, trip, return) fitted around its blocks
+        unit = best_unit(state, pname, p["id"], f"pathway {k} leg {n + 1}", length,
+                         measure=lambda a: a["start"] + parts["approach"])
+        a = resources.allocate(state, pname, [p["id"]], f"pathway {k} leg {n + 1}", length, choose=only(unit))[0]
         unit, before = a["unit"], pool["units"][a["unit"]]["location"]
         if why.get("reason"):                    # no route: the unit is not held and does not move
             if a["start"] > state["clock"]:
