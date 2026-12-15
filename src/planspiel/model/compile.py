@@ -37,7 +37,8 @@ import copy
 import sys
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .. import core
+from .. import core, geo, resources
+from . import declared_resources as declared
 from . import (COMPILER_VERSION, POLICY_NAMES, PRIORITIES, Model, ModelError, fields_of, in_declared_order,
                policy_inputs, visible_names)
 from .expr import parse
@@ -90,8 +91,18 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                                             "opportunity") and v is not None] + \
             [e["to"] for n in nodes.values() for e in n.get("effects", []) if "set" in e] + \
             [e["when"] for n in nodes.values() for e in n.get("effects", []) if e.get("when")] + \
-            [iv["value"] for iv in spec["interventions"].values()] + [o["expr"] for o in spec["outcomes"].values()]:
+            [iv["value"] for iv in spec["interventions"].values()] + [o["expr"] for o in spec["outcomes"].values()] + \
+            [e["when"] for n in nodes.values() for e in n.get("effects", []) if e.get("when")] + \
+            [text for _, text, _ in declared.expressions(spec)] + \
+            [n["where"] for r in (spec.get("requirements") or {}).values() for alt in r["alternatives"] for n in alt
+             if n["where"]]:
         E[t] = parse(t)
+    USES_RESOURCES = "resources_schema" in spec                 # 0.5.5 - nothing below runs for a model without
+    FACILITIES, POOLS = spec.get("facilities") or {}, spec.get("pools") or {}
+    REQUIREMENTS, PATHWAYS = spec.get("requirements") or {}, spec.get("pathways") or {}
+    REGION = declared.load(spec.get("region")) if USES_RESOURCES else None
+    REGION_SPEC = spec.get("region") or {}
+    WEATHER = spec.get("weather")
     fields = fields_of(spec)
     roles = sorted({n["role"] for n in nodes.values() if n["kind"] == "action"})
     by_trigger: Dict[str, List[str]] = {}
@@ -141,8 +152,10 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         e.update(extra or {})
         return e
 
-    def node_fn(state: Dict, p: Dict) -> Callable[[str, str], Any]:
-        def f(fn: str, name: str):
+    def node_fn(state: Dict, p: Dict) -> Callable[..., Any]:
+        def f(fn: str, name: str, what: Optional[str] = None):
+            if fn == "realized":
+                return realized(p, name, what)
             n = nodes[name]
             if fn in ("occurred", "when"):
                 if n["kind"] == "event":
@@ -209,6 +222,165 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                 core.schedule(state, state["clock"], "op", PRIORITIES["condition"], op="condition",
                               subject=p["id"], node=c)
 
+    # ------------------------------------------------------------ resources, requirements, pathways (0.5.5)
+
+    def world_value(state: Dict, text: str, stream: str, key: List, at: int, extra: Optional[Dict] = None) -> Any:
+        """An expression of the world (no subject): the parameters and `extra`; draws keyed by `key`."""
+        e = dict(state["scenario"]["params"])
+        e.update(extra or {})
+        return E[text].evaluate(e, lambda i: core.keyed(state, stream, key + [i], at=at))
+
+    def set_up_pools(state: Dict) -> None:
+        """Every pool as a planspiel.resources pool; its drawn availability as blocks - per world and unit, before
+        any subject, so every subject and pathway of the world meets the same draws (D6)."""
+        for name in sorted(POOLS):
+            pl = POOLS[name]
+            state["resources"][name] = resources.pool(pl["units"], attrs=copy.deepcopy(pl["attrs"]))
+            for u in range(pl["units"]):
+                extra = dict((pl["attrs"] or [{}] * pl["units"])[u], unit=u)
+                if pl["occupied_until"]:
+                    until = int(round(world_value(state, pl["occupied_until"], "model:pool",
+                                                  [name, u, "occupied_until"], 0, extra)))
+                    if until > 0:
+                        resources.block(state, name, u, 0, until, "occupied")
+                for b, blk in enumerate(pl["blocks"]):
+                    if blk["when"] and not world_value(state, blk["when"], "model:pool", [name, u, "block", b, "when"],
+                                                       0, extra):
+                        continue
+                    lo = int(round(world_value(state, blk["start"], "model:pool", [name, u, "block", b, "start"], 0,
+                                               extra)))
+                    hi = int(round(world_value(state, blk["until"], "model:pool", [name, u, "block", b, "until"], 0,
+                                               extra)))
+                    if hi > lo:
+                        resources.block(state, name, u, lo, hi, "block")
+
+    def weather_at(state: Dict, minute: int) -> Dict:
+        """The weather at a world minute: its slot's drawn values (keyed per world and slot); calm without one."""
+        if not WEATHER:
+            return geo.calm(minute)
+        slot = int(minute) // WEATHER["every"]
+        return {f: float(world_value(state, WEATHER[f], "model:weather", ["weather", slot, f],
+                                     slot * WEATHER["every"]))
+                for f in ("wind_ms", "visibility_km")}
+
+    def need_pools(need: Dict) -> List[str]:
+        return declared.pools_for(spec, need)
+
+    def request_now(state: Dict, p: Dict, rname: str, key: List) -> Dict:
+        """The requirement, now: its combinations in order, each all-or-none with a common start
+        (resources.allocate_joint(..., together=True)) no later than `latest`; the first that succeeds is booked."""
+        r, now = REQUIREMENTS[rname], state["clock"]
+        latest = None if r["latest"] is None else \
+            now + int(round(evaluate(state, p, r["latest"], f"req:{rname}", key + ["latest"], now)))
+        reasons = []
+        for a, alt in enumerate(r["alternatives"], 1):
+            requests = []
+            for j, need in enumerate(alt):
+                pname = need_pools(need)[0]
+                attrs = state["resources"][pname].get("units") or [{}] * len(state["resources"][pname]["next_free"])
+                eligible = {u for u in range(len(attrs)) if not need["where"] or
+                            E[need["where"]].evaluate(env(state, p, dict(attrs[u], unit=u)), None, node_fn(state, p))}
+                if not eligible:
+                    requests = None
+                    reasons.append(f"combination {a}: no unit of {pname} meets {need['where']}")
+                    break
+                minutes = int(round(evaluate(state, p, need["minutes"], f"req:{rname}", key + [a, j], now)))
+                requests.append({"pool": pname, "patient": p["id"], "duration": minutes, "latest": latest,
+                                 "choose": lambda u, nf, t, _a, ok=frozenset(eligible): (u not in ok, max(t, nf[u]), u)})
+            if requests is None:
+                continue
+            booked, why = resources.allocate_joint(state, requests, f"requirement {rname}", together=True)
+            if why is None:
+                return {"requested": now, "access": booked[0]["start"], "combination": a, "failed": False,
+                        "bookings": [dict(x) for x in booked]}
+            reasons.append(f"combination {a}: {why}")
+        return {"requested": now, "access": None, "combination": None, "failed": True, "bookings": [],
+                "reasons": reasons}
+
+    def place_of(where: str) -> str:
+        return FACILITIES[where]["place"] if where in FACILITIES else where
+
+    def start_pathway(state: Dict, p: Dict, k: str) -> None:
+        p["paths"][k] = {"started": state["clock"], "departure": None, "ready": None, "failed": False, "legs": [],
+                         "bookings": []}
+        leg(state, p, k, 0)
+
+    def leg(state: Dict, p: Dict, k: str, n: int) -> None:
+        """Leg n sets out now: its vehicle booked (if any) for the travel time, which is the leg's minutes or
+        geo.route in the region from the booking's start; the arrival is an event."""
+        pw, rec, now = PATHWAYS[k], p["paths"][k], state["clock"]
+        L = pw["legs"][n]
+        frm = place_of(pw["origin"]) if n == 0 else place_of(pw["legs"][n - 1]["to"])
+        to = place_of(L["to"])
+        fixed = None if L["minutes"] is None else \
+            int(round(evaluate(state, p, L["minutes"], f"path:{k}", [n, "minutes"], now)))
+        why = {}
+
+        def travel(start) -> int:
+            if fixed is not None:
+                return fixed
+            r = geo.route(REGION, L["mode"], frm, to, int(start), REGION_SPEC.get("clock0", 0),
+                          lambda minute: weather_at(state, minute), REGION_SPEC.get("night_ok", False))
+            why["reason"] = r["reason"]
+            return r["minutes"] if r["ok"] else 0
+        if L["vehicle"] is not None:
+            a = resources.allocate(state, L["vehicle"], [p["id"]], f"pathway {k} leg {n + 1}",
+                                   lambda pid, unit, start: travel(start))[0]
+            rec["bookings"].append(dict(a))
+            depart, arrive_at = a["start"], a["until"]
+        else:
+            depart = now
+            arrive_at = now + travel(now)
+        if n == 0:
+            rec["departure"] = depart
+        if why.get("reason"):
+            rec["failed"] = True
+            rec["legs"].append({"depart": depart, "arrive": None, "access": None, "combination": None,
+                                "leaves": None, "reason": why["reason"]})
+            return
+        rec["legs"].append({"depart": depart, "arrive": arrive_at, "access": None, "combination": None,
+                            "leaves": None, "provides": []})
+        core.schedule(state, arrive_at, "op", PRIORITIES["hook"], op="arrive", subject=p["id"], node=k, n=n)
+
+    def arrive(state: Dict, p: Dict, k: str, n: int) -> None:
+        """At the facility: the leg's requirement requested now; after the stop, the next leg."""
+        pw, rec, now = PATHWAYS[k], p["paths"][k], state["clock"]
+        L, mine = pw["legs"][n], p["paths"][k]["legs"][n]
+        if L["requirement"] is not None:
+            r = request_now(state, p, L["requirement"], ["path", k, n])
+            mine.update(access=r["access"], combination=r["combination"],
+                        provides=sorted({c for b in r["bookings"] for c in POOLS[b["resource"]]["provides"]}))
+            rec["bookings"] += r["bookings"]
+            if r["failed"]:
+                rec["failed"] = True
+                mine["reasons"] = r["reasons"]
+        if n + 1 < len(pw["legs"]):
+            stop = 0 if L["stop"] is None else int(round(evaluate(state, p, L["stop"], f"path:{k}", [n, "stop"],
+                                                                  now)))
+            mine["leaves"] = now + max(0, stop)
+            core.schedule(state, mine["leaves"], "op", PRIORITIES["hook"], op="leg", subject=p["id"], node=k,
+                          n=n + 1)
+        else:
+            rec["ready"] = mine["access"] if L["requirement"] is not None else now
+
+    def realized(p: Dict, name: str, what: str) -> Any:
+        """A requirement's or pathway's realized value - None until it happened (or when it never did)."""
+        rec = (p.get("paths") or {}).get(name)
+        if rec is None:
+            return None
+        if name in REQUIREMENTS or what in ("departure", "ready", "failed"):
+            return rec.get(what)
+        if what.startswith("access@"):
+            cap = what[7:]
+            times = [l["access"] for l in rec["legs"] if l.get("access") is not None and cap in l.get("provides", [])
+                     and (l["leaves"] is None or l["access"] <= l["leaves"])]
+            return min(times) if times else None
+        head, _, n = what.partition(":")
+        legs = rec["legs"]
+        if not n.isdigit() or not 1 <= int(n) <= len(legs):
+            return None
+        return legs[int(n) - 1].get({"arrival": "arrive"}.get(head, head))
+
     # ------------------------------------------------------------ triggers
 
     def trigger(state: Dict, p: Dict, name: str) -> None:
@@ -220,6 +392,11 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             core.schedule(state, now, "op", PRIORITIES[op], op=op, subject=p["id"], node=k, via=name)
         for h in hooks_by_trigger.get(name, []):
             core.schedule(state, now, "op", PRIORITIES["hook"], op="hook", subject=p["id"], node=h)
+        for op, part in (("request", REQUIREMENTS), ("follow", PATHWAYS)):     # by name - deterministic
+            for k in sorted(part):
+                if name in part[k]["on"]:
+                    core.schedule(state, now, "op", PRIORITIES["hook"], op=op, subject=p["id"], node=k,
+                                  triggered=True)
 
     def periodic_next(state: Dict, p: Dict, k: str, g: int) -> None:
         t = periodic[k]
@@ -248,11 +425,15 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         sc = copy.deepcopy(scenario or SCENARIO)
         sc["params"].update(params)
         state = core.new_state(seed, sc, spec["horizon_min"], intervention=intervention)
+        if USES_RESOURCES:
+            set_up_pools(state)
         for i in range(1, patients + 1):
             pid = _pid(i)
             p = {"id": pid, "index": i, "start": 0, "hidden": {}, "seen": {}, "released": {}, "actions": {},
                  "decided": {}, "pending": [], "prev": {}, "updated": {}, "cond": {}, "due": {}, "terminal": False,
                  "n": {}, "ops": {}}
+            if USES_RESOURCES:
+                p["paths"] = {}
             arrival = E[spec["arrival"]].evaluate(env(state, p), None, None)
             p["start"] = int(arrival)
             state["patients"][pid] = p
@@ -338,6 +519,19 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                 core.schedule(state, now, "op", PRIORITIES["occur"], op="occur", subject=p["id"], node=k)
         elif op == "hook":
             hook_fns[k](state, p["id"])
+        elif op in ("request", "follow"):
+            part = (REQUIREMENTS if op == "request" else PATHWAYS)[k]
+            if event.get("triggered") and part["when"] and not evaluate(state, p, part["when"], f"{op}:{k}",
+                                                                       "when", now):
+                return None
+            if op == "request":
+                p["paths"][k] = request_now(state, p, k, ["request", now])
+            else:
+                start_pathway(state, p, k)
+        elif op == "leg":
+            leg(state, p, k, event["n"])
+        elif op == "arrive":
+            arrive(state, p, k, event["n"])
         elif op == "decide":
             return decide(state, p, k)
         return None
@@ -438,6 +632,10 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                         value = E[eff["to"]].evaluate(env(state, p, values), None, node_fn(state, p))
                         core.schedule(state, now + eff["delay"], "op", PRIORITIES["set"], op="set", subject=sid,
                                       node=eff["set"], value=value)
+                    elif "follow" in eff or "request" in eff:
+                        op = "follow" if "follow" in eff else "request"
+                        core.schedule(state, now + eff["delay"], "op", PRIORITIES["hook"], op=op, subject=sid,
+                                      node=eff[op])
                     else:
                         core.schedule(state, now + eff["delay"], "op", PRIORITIES["occur"], op="occur",
                                       subject=sid, node=eff["fire"])
@@ -527,5 +725,5 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         "REVEALING": {r: copy.deepcopy(spec.get("revealing", {})) for r in roles},
         "initial_state": initial_state, "handle": handle, "validate": validate, "apply": apply,
         "observe": observe, "observations": observations, "finished": finished, "outcome": outcome,
-        "truth": truth, "available": available,
+        "truth": truth, "available": available, "weather_at": weather_at,
     }

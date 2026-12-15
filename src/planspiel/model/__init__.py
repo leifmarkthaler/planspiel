@@ -32,6 +32,7 @@ import copy
 from typing import Any, Callable, Dict, List, Optional, Union
 
 from .. import core
+from . import declared_resources as _res
 from .expr import Expr, ExprError, parse
 
 COMPILER_VERSION = "0.4.0"
@@ -68,6 +69,16 @@ def fire(event: str, delay: int = 0, when=None) -> Dict:
     return {"fire": event, "delay": int(delay), "when": parse(when).text if when is not None else None}
 
 
+def follow(pathway: str, delay: int = 0, when=None) -> Dict:
+    """An effect of an action (0.5.5): the subject sets out on the declared pathway after `delay` minutes."""
+    return {"follow": pathway, "delay": int(delay), "when": parse(when).text if when is not None else None}
+
+
+def request(requirement: str, delay: int = 0, when=None) -> Dict:
+    """An effect of an action (0.5.5): the declared requirement is requested for the subject after `delay`."""
+    return {"request": requirement, "delay": int(delay), "when": parse(when).text if when is not None else None}
+
+
 def _trigger(t) -> Union[str, Dict]:
     if isinstance(t, dict):
         if set(t) != {"every", "origin", "until"}:
@@ -99,6 +110,69 @@ class Model:
         self.policies: Dict[str, Dict] = {}
         self.revealing: Dict[str, Dict[str, str]] = {}
         self._hook_fns: Dict[str, Callable] = {}
+        # 0.5.5: resources, capabilities, joint requirements and regions (model/declared_resources.py) -
+        # in the spec only when used, so a model without them keeps its 0.5.4 spec and digest
+        self.region_spec: Optional[Dict] = None
+        self.weather_spec: Optional[Dict] = None
+        self.facilities: Dict[str, Dict] = {}
+        self.pools: Dict[str, Dict] = {}
+        self.requirements: Dict[str, Dict] = {}
+        self.pathways: Dict[str, Dict] = {}
+
+    def _declared(self) -> set:
+        return set(self.facilities) | set(self.pools) | set(self.requirements) | set(self.pathways)
+
+    def _resource(self, kind: str, name: str, build: Callable[[], Dict], into: Dict) -> "Model":
+        try:
+            _res._name(kind, name, self._declared())
+            into[name] = build()
+        except _res.DeclarationError as e:
+            raise ModelError(str(e)) from None
+        return self
+
+    def region(self, name: Optional[str] = None, digest: Optional[str] = None, inline: Optional[Dict] = None,
+               clock0: int = 0, night_ok: bool = False) -> "Model":
+        """The region (planspiel.geo): a file by name AND digest (geo.region_ref), or an inline region.
+        `clock0`: the minute of the day at world minute 0; `night_ok`: helicopters may fly in the dark."""
+        try:
+            self.region_spec = _res.region_part(name, digest, inline, clock0, night_ok)
+        except _res.DeclarationError as e:
+            raise ModelError(str(e)) from None
+        return self
+
+    def weather(self, every: int = 60, wind_ms="3", visibility_km="30") -> "Model":
+        """The weather of each slot of `every` minutes - drawn per world (keyed), the same for every subject and
+        pathway of the world. Without it: calm (nothing stops)."""
+        try:
+            self.weather_spec = _res.weather_part(every, wind_ms, visibility_km)
+        except _res.DeclarationError as e:
+            raise ModelError(str(e)) from None
+        return self
+
+    def facility(self, name: str, place: str, capabilities=()) -> "Model":
+        """A facility at a place (of the region, if one is declared), with its structural capabilities."""
+        return self._resource("facility", name, lambda: _res.facility_part(place, capabilities), self.facilities)
+
+    def pool(self, name: str, units, at: Optional[str] = None, provides=(), occupied_until=None,
+             blocks=()) -> "Model":
+        """Capacity: `units` (a count, or one attribute dict per unit); `at` a facility (None: shared);
+        `provides` capabilities. Availability, drawn per world and unit: `occupied_until` (busy from 0 until then)
+        and `blocks` ({start, until, when}). Draws may read `unit` and the unit's attributes."""
+        return self._resource("pool", name, lambda: _res.pool_part(units, at, provides, occupied_until, blocks),
+                              self.pools)
+
+    def requirement(self, name: str, alternatives, latest=None, on=(), when=None) -> "Model":
+        """Alternative combinations of needs ({pool} or {capability, at}; minutes; where), tried in order; the
+        needs of one combination start together, no later than `latest` minutes after the request. Requested
+        when a trigger in `on` fires (and `when` holds), or by the effect request()."""
+        return self._resource("requirement", name, lambda: _res.requirement_part(
+            alternatives, latest, [_trigger(t) for t in on], when), self.requirements)
+
+    def pathway(self, name: str, origin: str, legs, on=(), when=None) -> "Model":
+        """Legs to facilities ({to, mode | minutes, vehicle, stop, requirement}); started when a trigger in `on`
+        fires (and `when` holds), or by the effect follow(). Its times: realized(name, what)."""
+        return self._resource("pathway", name, lambda: _res.pathway_part(
+            origin, legs, [_trigger(t) for t in on], when), self.pathways)
 
     def _add(self, name: str, kind: str, **spec) -> None:
         if not name.isidentifier() or name in RESERVED or name in self.params:
@@ -226,7 +300,7 @@ class Model:
                 "order": declaration_order(self.nodes, self.hooks, self.interventions, self.outcomes, self.policies),
                 "model_schema": MODEL_SCHEMA,
                 "priorities": PRIORITIES, "key_scheme": KEY_SCHEME, "compiler": COMPILER_VERSION,
-                "temporal_semantics": TEMPORAL_SEMANTICS}
+                "temporal_semantics": TEMPORAL_SEMANTICS, **copy.deepcopy(_res.in_spec(self))}
 
     def digest(self) -> str:
         return core.digest(self.spec())
@@ -260,6 +334,10 @@ class Model:
                     out.append(set_(e["set"], e["to"], e.get("delay", 0), e.get("when")))
                 elif "fire" in e:
                     out.append(fire(e["fire"], e.get("delay", 0), e.get("when")))
+                elif "follow" in e:
+                    out.append(follow(e["follow"], e.get("delay", 0), e.get("when")))
+                elif "request" in e:
+                    out.append(request(e["request"], e.get("delay", 0), e.get("when")))
                 else:
                     raise ModelError(f"from_spec: effect {e!r}")
             return out
@@ -301,6 +379,28 @@ class Model:
                 raise ModelError(f"from_spec: hook {k}: the spec names {h['fn']}, the function given is "
                                  f"{fn.__module__}.{fn.__qualname__}")
             M.hook(k, fn, on=h["on"])
+        if "resources_schema" in spec:
+            if spec["resources_schema"] != _res.RESOURCES_SCHEMA:
+                raise ModelError(f"from_spec: resources_schema {spec['resources_schema']!r} - this Planspiel reads "
+                                 f"{_res.RESOURCES_SCHEMA}")
+            r = spec.get("region")
+            if r is not None:
+                M.region(name=r.get("name"), digest=r["digest"] if "name" in r else None, inline=r.get("inline"),
+                         clock0=r["clock0"], night_ok=r["night_ok"])
+            w = spec.get("weather")
+            if w is not None:
+                M.weather(w["every"], w["wind_ms"], w["visibility_km"])
+            for k, f in spec["facilities"].items():
+                M.facility(k, f["place"], f["capabilities"])
+            for k, pl in spec["pools"].items():
+                M.pool(k, pl["attrs"] if pl["attrs"] is not None else pl["units"], at=pl["at"],
+                       provides=pl["provides"], occupied_until=pl["occupied_until"], blocks=pl["blocks"])
+            for k, rq in spec["requirements"].items():
+                M.requirement(k, [[{x: v for x, v in n.items() if v is not None} for n in alt]
+                                  for alt in rq["alternatives"]], latest=rq["latest"], on=rq["on"], when=rq["when"])
+            for k, pw in spec["pathways"].items():
+                M.pathway(k, pw["origin"], [{x: v for x, v in leg.items() if v is not None} for leg in pw["legs"]],
+                          on=pw["on"], when=pw["when"])
         if M.digest() != core.digest(spec):
             raise ModelError("from_spec: the rebuilt model's digest differs from the spec's - not a canonical "
                              "model of this compiler")
@@ -388,9 +488,9 @@ def policy_problems(spec: Dict) -> List[str]:
                 out.append(f"policy {k}.{f}: reads {hidden} - a policy sees only what role {role} observes")
             if e.draws:
                 out.append(f"policy {k}.{f}: a random draw - a scripted policy is deterministic")
-            if e.refs:
-                out.append(f"policy {k}.{f}: occurred/when/previous/elapsed read the subject's record - not "
-                           "what the role observes")
+            if e.refs or e.realized:
+                out.append(f"policy {k}.{f}: occurred/when/previous/elapsed/realized read the subject's record - "
+                           "not what the role observes")
     return out
 
 
@@ -468,6 +568,10 @@ def problems(spec: Dict) -> List[str]:
                 out.append(f"{k}: effect sets {target!r}, which is no state node")
             if "fire" in e and target not in events:
                 out.append(f"{k}: effect fires {target!r}, which is no event")
+            if "follow" in e and e["follow"] not in (spec.get("pathways") or {}):
+                out.append(f"{k}: effect follows {e['follow']!r}, which is no pathway")
+            if "request" in e and e["request"] not in (spec.get("requirements") or {}):
+                out.append(f"{k}: effect requests {e['request']!r}, which is no requirement")
         if n["kind"] == "state" and n.get("update") is None and n.get("on"):
             out.append(f"state {k}: triggers without an update")
     for name in spec.get("revealing", {}):
@@ -481,9 +585,18 @@ def problems(spec: Dict) -> List[str]:
         if n["kind"] == "action" and n.get("available"):
             seen = visible_names(spec, n["role"])
             hidden = sorted((parse(n["available"]).names - seen - set(spec["params"]) - RESERVED
-                             - set(n["fields"])) | (parse(n["available"]).refs - seen))
+                             - set(n["fields"])) | (parse(n["available"]).refs - seen)
+                            | {f"realized({a!r})" for a, _ in parse(n["available"]).realized})
             if hidden:
                 out.append(f"action {k}: available= reads {hidden}, which {n['role']} cannot see")
+    for where, e in _exprs(spec):
+        if e.realized:
+            out += _res.realized_problems(spec, where, e)
+
+    def trigger_ok(t) -> bool:
+        return isinstance(t, dict) or t == "start" or t in events or \
+            (t.startswith("released:") and t[9:] in measures) or (t.startswith("decided:") and t[8:] in actions)
+    out += _res.problems(spec, set(nodes) | set(fields) | RESERVED, trigger_ok)
     out += _zero_delay_cycles(spec)
     return out
 
@@ -582,4 +695,5 @@ def check_run_model(engine, model, scenario: str) -> None:
                          f"compiles ({engine.MODEL_DIGEST}) - a different scenario")
 
 
-__all__ = ["check_run_model", "Model", "ModelError", "ExprError", "every", "set_", "fire", "compile_into", "problems", "Expr"]
+__all__ = ["check_run_model", "Model", "ModelError", "ExprError", "every", "set_", "fire", "follow", "request",
+           "compile_into", "problems", "Expr"]

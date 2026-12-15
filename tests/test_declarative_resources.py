@@ -181,10 +181,11 @@ def test_d5_the_pathway_records_its_events_with_explicit_times():
 
 def test_d1_routes_on_the_toy_region_equal_the_hand_derived_times():
     # kleinfeld -> altstadt, great circle 42.2891 km: ambulance start 2 + ceil(42.2891 * 1.3 / 75 * 60) = 2 + 44 = 46;
-    # helicopter start 5 + ceil(42.2891 / 220 * 60) = 5 + 12 = 17
+    # helicopter start 5 + ceil(42.2891 / 220 * 60) = 5 + 12 = 17 - in daylight: the world starts at 10:00 (clock0 600;
+    # the toy region's daylight is [450, 1020), no night flying)
     toy = geo.load_region("toy")
     M = Model("routes", "0.1", horizon_min=2000, subjects=1)
-    M.region(name="toy", digest=geo.region_ref(toy)["digest"])
+    M.region(name="toy", digest=geo.region_ref(toy)["digest"], clock0=600)
     M.facility("klinikum", place="altstadt", capabilities=["surgery"])
     M.pool("or_room", units=1, at="klinikum", provides=["surgery"])
     M.requirement("operate", alternatives=[[{"pool": "or_room", "minutes": "60"}]])
@@ -220,7 +221,7 @@ def test_d1_an_inline_region_and_bad_weather_ground_the_helicopter():
     # the same toy region inline; wind 30 m/s (above the limit 22): no flight - the pathway fails, the road one does not
     toy = geo.load_region("toy")
     M = Model("weather", "0.1", horizon_min=2000, subjects=1)
-    M.region(inline=toy)
+    M.region(inline=toy, clock0=600)                              # daylight: only the wind grounds it
     M.weather(every=60, wind_ms="30", visibility_km="30")
     M.facility("klinikum", place="altstadt")
     M.pathway("by_air", origin="kleinfeld", on=["start"], legs=[{"to": "klinikum", "mode": "air"}])
@@ -229,6 +230,10 @@ def test_d1_an_inline_region_and_bad_weather_ground_the_helicopter():
     M.outcome("road_arrival", "realized('by_road', 'arrival:1')", kind="time")
     m, final = world(M)
     assert realized(m, final) == {"air_failed": True, "road_arrival": 46}
+    assert final["patients"]["p01"]["paths"]["by_air"]["legs"][0]["reason"] == "not flyable"
+    calm = Model.from_spec({**M.spec(), "weather": {"every": 60, "wind_ms": "10", "visibility_km": "30"}})
+    m, final = world(calm)
+    assert realized(m, final) == {"air_failed": False, "road_arrival": 46}           # wind 10: it flies
 
 
 # ---------------------------------------------------------------- D2, D3: capabilities, attributes, keyed availability
@@ -331,9 +336,8 @@ def test_d7_a_joint_requirement_equals_the_hand_written_scenario(seed):
     declarative = [(b["resource"], b["unit"], b["start"], b["until"])
                    for sid in ("p01", "p02", "p03") for b in final["patients"][sid]["paths"]["operate"]["bookings"]]
 
-    hand = {"seed": seed, "clock": 0, "resources": {"or_room": resources.pool(2), "anaesthetist": resources.pool(1)},
-            "scenario": {}}
-    hand.update({k: v for k, v in core.new_state(seed, {}, 2000).items() if k not in hand})
+    hand = core.new_state(seed, {"version": "hand-written"}, 2000)
+    hand["resources"] = {"or_room": resources.pool(2), "anaesthetist": resources.pool(1)}
     for pool, units in (("or_room", 2), ("anaesthetist", 1)):
         for u in range(units):
             until = _occupied(hand, pool, u, 0, 90)
@@ -368,7 +372,7 @@ def test_d7_a_routed_pathway_equals_geo_and_resources(seed):
     M.outcome("ready", "realized('go', 'ready')", kind="time")
     m, final = world(M, seed)
 
-    hand = core.new_state(seed, {}, 3000)
+    hand = core.new_state(seed, {"version": "hand-written"}, 3000)
     hand["resources"] = {"ambulance": resources.pool(1), "or_room": resources.pool(1)}
     for pool, hi in (("ambulance", 60), ("or_room", 240)):
         until = _occupied(hand, pool, 0, 0, hi)
