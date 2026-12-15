@@ -221,3 +221,55 @@ def test_d19_in_a_combination_every_capability_need_considers_every_provider():
                                                       "minutes": "30", "where": None})
     m, final = world(Model.from_spec(M.spec()))
     assert sorted(booked(final)) == [("beta", 0, 20), ("nurse", 0, 20)]
+
+
+# ---------------------------------------------------------------- D17/D19 corrections (owner decision 0414dae):
+# a unit must be chosen by the start its COMPLETE booking can get, not by when it is next free
+
+def blocked_pool(unit_blocked, need=None):
+    """Two identical units; the one named is blocked [20, 50) (announced). The subject arrives at 10 and needs a
+    unit for 30 minutes, at the latest at once (latest 0)."""
+    M = Model("fit", "0.1", horizon_min=600, subjects=1, arrival="10")
+    M.facility("centre", place="centre", capabilities=["imaging"])
+    M.pool("alpha", units=2, at="centre", provides=["imaging"],
+           blocks=[{"start": "20", "until": "50", "when": f"unit == {unit_blocked}"}])
+    M.requirement("scan", alternatives=[[need or {"capability": "imaging", "at": "centre", "minutes": "30"}]],
+                  latest="0", on=["start"])
+    M.outcome("access", "realized('scan', 'access')", kind="time")
+    return M
+
+
+@pytest.mark.parametrize("unit_blocked, free_unit", [(0, 1), (1, 0)])
+def test_d19_correction_the_unit_whose_whole_booking_fits_is_chosen(unit_blocked, free_unit):
+    # at 10, a 30-minute booking on the blocked unit would overlap [20, 50) and start at 50 (refused: latest 10);
+    # the other unit is free: the booking starts at 10 there, whichever unit the block is on
+    m, final = world(blocked_pool(unit_blocked))
+    assert m.outcome(final, "p01")["access"] == 10
+    assert [(b["resource"], b["unit"]) for b in final["patients"]["p01"]["paths"]["scan"]["bookings"]] == \
+        [("alpha", free_unit)]
+    m, final = world(blocked_pool(unit_blocked, {"pool": "alpha", "minutes": "30"}))      # a named pool as well
+    assert m.outcome(final, "p01")["access"] == 10
+
+
+@pytest.mark.parametrize("unit_blocked", [0, 1])
+def test_d17_correction_the_vehicle_whose_whole_trip_fits_is_chosen(unit_blocked):
+    # two ambulances at kleinfeld; one is blocked [5, 60). p01 (kleinfeld, minute 0) needs approach 0 + trip 46:
+    # on the blocked unit that would overlap the block and start at 60; the other departs at 0 - either way
+    M = ambulances(units=2, subjects=1)
+    M.pools["ambulance"]["blocks"] = [{"start": "5", "until": "60", "when": f"unit == {unit_blocked}"}]
+    m, final = world(Model.from_spec(M.spec()))
+    assert m.outcome(final, "p01")["from_kleinfeld_departure"] == 0
+    assert final["patients"]["p01"]["paths"]["from_kleinfeld"]["legs"][0]["vehicle_unit"] == 1 - unit_blocked
+
+
+@pytest.mark.parametrize("unit_blocked", [0, 1])
+def test_a_vehicle_without_a_location_is_chosen_by_its_whole_trip_too(unit_blocked):
+    # the same with an ordinary vehicle pool (no base) and a 30-minute leg: departs at 0 on the free unit
+    M = Model("plainfit", "0.1", horizon_min=600, subjects=1)
+    M.facility("centre", place="city")
+    M.pool("truck", units=2, blocks=[{"start": "5", "until": "60", "when": f"unit == {unit_blocked}"}])
+    M.pathway("go", origin="town", on=["start"], legs=[{"to": "centre", "minutes": "30", "vehicle": "truck"}])
+    M.outcome("departure", "realized('go', 'departure')", kind="time")
+    m, final = world(M)
+    assert m.outcome(final, "p01")["departure"] == 0
+    assert [b["unit"] for b in final["patients"]["p01"]["paths"]["go"]["bookings"]] == [1 - unit_blocked]
