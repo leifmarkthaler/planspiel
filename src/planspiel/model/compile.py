@@ -282,7 +282,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             # D19: a need by capability may use any pool at the facility that provides it - every assignment of
             # pools to the needs is a variant; the combination is its variant with the earliest common start
             # (ties: the pools in name order); a named pool is the only one.
-            per_need, minutes = [], []
+            per_need, minutes, offsets = [], [], []
             for j, need in enumerate(alt):
                 options = []
                 for pname in need_pools(need):
@@ -301,6 +301,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                 per_need.append(options)
                 minutes.append(HELD - now if need.get("hold") is not None else
                                int(round(evaluate(state, p, need["minutes"], f"req:{rname}", key + [a, j], now))))
+                offsets.append(int(round(evaluate(state, p, need["offset"], f"req:{rname}", key + [a, j, "offset"],
+                                                  now))) if need.get("offset") is not None else 0)
             if len(per_need) < len(alt):
                 continue
             best, last_why = None, None
@@ -308,7 +310,12 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             for variant in itertools.product(*per_need):
                 requests = [{"pool": pname, "patient": p["id"], "duration": minutes[j], "latest": latest,
                              "choose": only(unit)} for j, (pname, unit) in enumerate(variant)]
-                start, why = probe(state, requests, rname)
+                if any(offsets):                    # D31: staggered starts around a reference start
+                    requests = {"staggered": list(variant), "minutes": list(minutes), "offsets": list(offsets),
+                                "latest": latest}
+                    start, why = stagger(state, requests, p["id"], rname, book=False)
+                else:
+                    start, why = probe(state, requests, rname)
                 if why is not None:
                     last_why = why
                     continue
@@ -330,14 +337,19 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                 break                                       # the first combination that can be booked
         if candidates:
             _, a, requests = min(candidates, key=lambda c: (c[0], c[1]))     # earliest; ties: declared order
-            booked, why = resources.allocate_joint(state, requests, f"requirement {rname}", together=True)
+            if isinstance(requests, dict):
+                start, booked = stagger(state, requests, p["id"], rname, book=True)
+                why = None if booked else "the staggered combination no longer fits"
+            else:
+                booked, why = resources.allocate_joint(state, requests, f"requirement {rname}", together=True)
             if why is None:
+                access = start if isinstance(requests, dict) else booked[0]["start"]
                 holds = [n.get("hold") for n in r["alternatives"][a - 1]]
                 for b, event in zip(booked, holds):
                     if event is not None:                   # D24: released when the subject's event occurs
                         p.setdefault("holds", {}).setdefault(event, []).append(
                             {"pool": b["resource"], "booking": b["booking"], "path": path_name})
-                return {"requested": now, "access": booked[0]["start"], "combination": a, "failed": False,
+                return {"requested": now, "access": access, "combination": a, "failed": False,
                         "bookings": [dict(x) for x in booked]}
             reasons.append(f"combination {a}: {why} (after its probe succeeded - not expected)")
         return {"requested": now, "access": None, "combination": None, "failed": True, "bookings": [],
@@ -357,6 +369,41 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             if best is None or measure(a) < best[0]:
                 best = (measure(a), u)
         return best[1]
+
+    def stagger(state: Dict, plan: Dict, pid: str, rname: str, book: bool):
+        """D31: the earliest reference start R (no earlier than now - every offset) at which every need of the
+        combination fits on its unit at exactly R + its offset - each fitted with resources.allocate on a view of the
+        pools whose clock is R + offset (the kernel's joint allocation knows only a common start). Found on a copy;
+        `book`: then booked the same way in the world (all or none), with requested_at = now. Returns (R, None) /
+        (R, allocations), or (None, reason)."""
+        now = state["clock"]
+        R = max(now - off for off in plan["offsets"])
+        for _ in range(1000):
+            trial, moved = copy.deepcopy(state["resources"]), None
+            for (pname, unit), length, off in zip(plan["staggered"], plan["minutes"], plan["offsets"]):
+                a = resources.allocate({"clock": R + off, "resources": trial}, pname, [pid], f"requirement {rname}",
+                                       length, choose=only(unit))[0]
+                if a["start"] != R + off:
+                    moved = max(moved or R, a["start"] - off)
+            if moved is None:
+                break
+            R = moved
+        else:
+            return (None, "no common reference start found") if not book else (None, [])
+        if R >= HELD:
+            return (None, "a unit is held until an event (its release is not known)") if not book else (None, [])
+        if plan["latest"] is not None and R > plan["latest"]:
+            return (None, f"reference start {R} after the latest acceptable {plan['latest']}") if not book \
+                else (None, [])
+        if not book:
+            return R, None
+        out = []
+        for (pname, unit), length, off in zip(plan["staggered"], plan["minutes"], plan["offsets"]):
+            a = resources.allocate({"clock": R + off, "resources": state["resources"]}, pname, [pid],
+                                   f"requirement {rname}", length, choose=only(unit))[0]
+            a["requested_at"] = now                 # the request was made now (the view's clock was R + offset)
+            out.append(a)
+        return R, out
 
     def probe(state: Dict, requests: List[Dict], rname: str):
         """(the common start, None) a combination would get now, or (None, reason) - on a copy of the pools,

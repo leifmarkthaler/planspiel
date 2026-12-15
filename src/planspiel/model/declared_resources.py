@@ -128,7 +128,7 @@ def pool_part(units, at, provides, occupied_until, blocks, base=None, returns=No
 
 
 def need_part(need: Dict) -> Dict:
-    extra = set(need) - {"pool", "capability", "at", "minutes", "where", "hold"}
+    extra = set(need) - {"pool", "capability", "at", "minutes", "where", "hold", "offset"}
     if extra:
         raise DeclarationError(f"a need: unknown keys {sorted(extra)}")
     if (need.get("pool") is None) == (need.get("capability") is None):
@@ -143,6 +143,8 @@ def need_part(need: Dict) -> Dict:
            "minutes": _text(need.get("minutes")), "where": _text(need.get("where"))}
     if need.get("hold") is not None:           # D24: held until the subject's event (only when used - D21)
         out["hold"] = need["hold"]
+    if need.get("offset") is not None:         # D31: start relative to the combination's reference start
+        out["offset"] = _text(need["offset"])
     return out
 
 
@@ -234,6 +236,8 @@ def expressions(spec: Dict):
             for n in alt:
                 if n["minutes"] is not None:
                     yield f"requirement {name}[{a}].minutes", n["minutes"], set()
+                if n.get("offset") is not None:
+                    yield f"requirement {name}[{a}].offset", n["offset"], set()
     for name, pw in (spec.get("pathways") or {}).items():
         if pw["when"]:
             yield f"pathway {name}.when", pw["when"], set()
