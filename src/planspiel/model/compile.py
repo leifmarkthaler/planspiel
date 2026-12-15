@@ -373,7 +373,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         if ctx["attempt"] > 1:
             r["requested"] = ctx["first"]
         req = REQUIREMENTS[rname]
-        mode = req.get("unavailable", "continue")
+        mode = "continue" if ctx.get("divertible") else req.get("unavailable", "continue")    # D20 before D26
         if not r["failed"] or mode == "continue":
             return r, "done"
         if mode == "abort":
@@ -453,27 +453,45 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
     def leg(state: Dict, p: Dict, k: str, n: int) -> None:
         """Leg n sets out now: its vehicle booked (if any) for the travel time, which is the leg's minutes or
         geo.route in the region from the booking's start; the arrival is an event."""
-        pw, rec, now = PATHWAYS[k], p["paths"][k], state["clock"]
+        pw, rec = PATHWAYS[k], p["paths"][k]
         if rec.get("aborted"):
             return
         L = pw["legs"][n]
-        frm = place_of(pw["origin"]) if n == 0 else place_of(pw["legs"][n - 1]["to"])
-        to = place_of(L["to"])
-        fixed = None if L["minutes"] is None else \
-            int(round(evaluate(state, p, L["minutes"], f"path:{k}", [n, "minutes"], now)))
-        why = {}
+        frm = place_of(pw["origin"]) if n == 0 else \
+            place_of(rec["legs"][n - 1].get("facility") or pw["legs"][n - 1]["to"])
+        depart, arrive_at, extra, reason = trip(state, p, k, n, frm, L["to"], L["minutes"], L["mode"], [n, "minutes"])
+        if n == 0:
+            rec["departure"] = depart
+        if reason:
+            rec["failed"] = True
+            rec["legs"].append({"depart": depart, "arrive": None, "access": None, "combination": None,
+                                "leaves": None, "reason": reason})
+            return
+        rec["legs"].append({"depart": depart, "arrive": arrive_at, "access": None, "combination": None,
+                            "leaves": None, "provides": [], **extra})
+        core.schedule(state, arrive_at, "op", PRIORITIES["hook"], op="arrive", subject=p["id"], node=k, n=n)
+
+    def trip(state: Dict, p: Dict, k: str, n: int, frm: str, to_facility: str, minutes: Optional[str],
+             mode: Optional[str], draw: List):
+        """A trip of leg n from place `frm` to a facility, now: its minutes, or routed by `mode`; with the leg's
+        vehicle booked for it (a located one: approach, trip, return). (depart, arrive, extra, reason or None)."""
+        L, rec, now = PATHWAYS[k]["legs"][n], p["paths"][k], state["clock"]
+        to = place_of(to_facility)
+        fixed = None if minutes is None else int(round(evaluate(state, p, minutes, f"path:{k}", draw, now)))
+        why: Dict = {}
 
         def travel(start) -> int:
             if fixed is not None:
                 return fixed
-            r = geo.route(REGION, L["mode"], frm, to, int(start), REGION_SPEC.get("clock0", 0),
+            r = geo.route(REGION, mode, frm, to, int(start), REGION_SPEC.get("clock0", 0),
                           lambda minute: weather_at(state, minute), REGION_SPEC.get("night_ok", False))
             if not r["ok"]:
                 why["reason"] = r["reason"]
             return r["minutes"] if r["ok"] else 0
         located = L["vehicle"] is not None and POOLS[L["vehicle"]].get("base") is not None
+        extra: Dict = {}
         if located:
-            depart, arrive_at, extra = located_trip(state, p, k, n, L, frm, to, travel, why)
+            depart, arrive_at, extra = located_trip(state, p, k, n, {**L, "mode": mode}, frm, to, travel, why)
         elif L["vehicle"] is not None:
             length = lambda pid, unit, start: travel(start)
             unit = best_unit(state, L["vehicle"], p["id"], f"pathway {k} leg {n + 1}", length)
@@ -484,16 +502,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         else:
             depart = now
             arrive_at = now + travel(now)
-        if n == 0:
-            rec["departure"] = depart
-        if why.get("reason"):
-            rec["failed"] = True
-            rec["legs"].append({"depart": depart, "arrive": None, "access": None, "combination": None,
-                                "leaves": None, "reason": why["reason"]})
-            return
-        rec["legs"].append({"depart": depart, "arrive": arrive_at, "access": None, "combination": None,
-                            "leaves": None, "provides": [], **(extra if located else {})})
-        core.schedule(state, arrive_at, "op", PRIORITIES["hook"], op="arrive", subject=p["id"], node=k, n=n)
+        return depart, arrive_at, extra, why.get("reason")
 
     def route_minutes(state: Dict, mode: str, a: str, b: str, at: int, why: Dict) -> int:
         """Minutes from place a to b leaving at `at` (0 if they are the same place); a failure is noted in `why`."""
@@ -548,12 +557,17 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                  else None, "vehicle_moves": [{"unit": unit, "from": before, "to": after}] if after != before else []}
         return pick_up, pick_up + parts["trip"], extra
 
-    def arrive(state: Dict, p: Dict, k: str, n: int) -> None:
-        """At the facility: the leg's requirement (or the first step of its sequence) requested now; after the
-        stop, the next leg."""
+    def arrive(state: Dict, p: Dict, k: str, n: int, c: int = 0) -> None:
+        """At the facility (candidate c of the leg: 0 its own `to`, then its `divert` list): the leg's requirement
+        there (or the first step of its sequence) requested now; after the stop, the next leg."""
         L, mine = PATHWAYS[k]["legs"][n], p["paths"][k]["legs"][n]
         if p["paths"][k].get("aborted") or mine.get("cut_at") is not None:
             return                                        # a stale arrival: its trip was cut (no lookahead)
+        if L.get("divert"):
+            mine["facility"] = L["to"] if c == 0 else L["divert"][c - 1]["to"]
+            mine["arrive"] = state["clock"]
+            mine.setdefault("tried", [])
+            mine.setdefault("diversions", 0)
         if L.get("sequence"):
             mine["steps"] = []
             step(state, p, k, n, 0)
@@ -561,20 +575,41 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         if L["requirement"] is None:
             finish_leg(state, p, k, n, mine["arrive"], state["clock"])
             return
-        leg_requirement(state, p, k, n, {"kind": "leg", "n": n, "attempt": 1, "first": state["clock"]})
+        leg_requirement(state, p, k, n, {"kind": "leg", "n": n, "c": c, "attempt": 1, "first": state["clock"]})
 
     def leg_requirement(state: Dict, p: Dict, k: str, n: int, ctx: Dict) -> None:
-        """The leg's requirement, asked now (again, when waiting - D26); resolved: the next leg, or the abort."""
+        """The leg's requirement, asked now (again, when waiting - D26); not available and a candidate left (D20):
+        divert there; resolved: the next leg, or the abort."""
         L, rec, mine = PATHWAYS[k]["legs"][n], p["paths"][k], p["paths"][k]["legs"][n]
         if rec.get("aborted"):
             return
-        r, how = attempt(state, p, L["requirement"], ["path", k, n], k, ctx)
+        c = ctx.get("c", 0)
+        divert = L.get("divert") or []
+        rname = L["requirement"] if c == 0 else divert[c - 1]["requirement"]
+        r, how = attempt(state, p, rname, ["path", k, n] if c == 0 else ["path", k, n, "divert", c], k,
+                         {**ctx, "divertible": c < len(divert)})
         if how == "pending":
             return
         own(r["bookings"], {"kind": "leg", "path": k, "n": n})
+        if divert:
+            mine["tried"].append({"to": mine["facility"], "arrive": mine["arrive"], "access": r["access"],
+                                  "failed": r["failed"]})
+        if r["failed"] and c < len(divert):                 # D20: on to the next candidate, from here
+            nxt = divert[c]
+            depart, arrive_at, extra, reason = trip(state, p, k, n, place_of(mine["facility"]), nxt["to"],
+                                                    nxt["minutes"], nxt["mode"] or L["mode"], [n, "divert", c + 1])
+            mine["diversions"] += 1
+            if reason:
+                rec["failed"] = True
+                mine.update(reason=reason, access=None)
+                return
+            mine.update(**extra)
+            core.schedule(state, arrive_at, "op", PRIORITIES["hook"], op="arrive", subject=p["id"], node=k, n=n,
+                          c=c + 1)
+            return
         mine.update(access=r["access"], combination=r["combination"], attempts=r["attempts"], deadline=r["deadline"],
                     requested=r["requested"],
-                    provides=sorted({c for b in r["bookings"] for c in POOLS[b["resource"]]["provides"]}))
+                    provides=sorted({c_ for b in r["bookings"] for c_ in POOLS[b["resource"]]["provides"]}))
         rec["bookings"] += r["bookings"]
         if r["failed"]:
             rec["failed"] = True
@@ -776,8 +811,13 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         rec = (p.get("paths") or {}).get(name)
         if rec is None:
             return None
-        if name in REQUIREMENTS or what in ("departure", "ready", "failed"):
+        if name in REQUIREMENTS or what in ("departure", "ready", "failed", "aborted"):
             return rec.get(what)
+        if what == "facility":                              # D20: where the last leg ended up
+            return (rec["legs"][-1].get("facility") or PATHWAYS[name]["legs"][len(rec["legs"]) - 1]["to"]) \
+                if rec["legs"] else None
+        if what == "diversions":
+            return sum(l.get("diversions", 0) for l in rec["legs"])
         if what.startswith("access@"):
             cap = what[7:]
             times = []
@@ -795,6 +835,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             return steps[int(i) - 1]["access"] if steps and i.isdigit() and int(i) <= len(steps) else None
         if not n.isdigit() or not 1 <= int(n) <= len(legs):
             return None
+        if head == "facility":
+            return legs[int(n) - 1].get("facility") or PATHWAYS[name]["legs"][int(n) - 1]["to"]
         return legs[int(n) - 1].get({"arrival": "arrive"}.get(head, head))
 
     # ------------------------------------------------------------ triggers
@@ -952,7 +994,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         elif op == "leg":
             leg(state, p, k, event["n"])
         elif op == "arrive":
-            arrive(state, p, k, event["n"])
+            arrive(state, p, k, event["n"], event.get("c", 0))
         elif op == "step":
             step(state, p, k, event["n"], event["i"])
         elif op == "retry":                                        # D26: the requirement asked again

@@ -25,8 +25,8 @@ from .expr import parse
 
 RESOURCES_SCHEMA = 1
 PARTS = ("region", "weather", "facilities", "pools", "requirements", "pathways")
-PATHWAY_WHATS = ("departure", "ready", "failed", "aborted")
-PATHWAY_PER_LEG = ("arrival", "access", "combination")
+PATHWAY_WHATS = ("departure", "ready", "failed", "aborted", "facility", "diversions")
+PATHWAY_PER_LEG = ("arrival", "access", "combination", "facility")
 REQUIREMENT_WHATS = ("access", "combination", "failed", "attempts")
 CONSEQUENCES = ("continue", "wait", "abort")    # D26
 UNIT_NAMES = {"unit"}                                    # the unit's index, readable in a pool's draws and a `where`
@@ -191,7 +191,7 @@ def requirement_part(alternatives, latest, on, when, choose=None, unavailable=No
 
 
 def leg_part(leg: Dict) -> Dict:
-    extra = set(leg) - {"to", "mode", "minutes", "vehicle", "stop", "requirement", "return", "sequence"}
+    extra = set(leg) - {"to", "mode", "minutes", "vehicle", "stop", "requirement", "return", "sequence", "divert"}
     if extra:
         raise DeclarationError(f"a leg: unknown keys {sorted(extra)}")
     if not leg.get("to"):
@@ -219,6 +219,23 @@ def leg_part(leg: Dict) -> Dict:
         if not steps:
             raise DeclarationError(f"the leg to {leg['to']}: an empty sequence")
         out["sequence"] = steps
+    if leg.get("divert") is not None:          # D20: candidate destinations, tried in order (only when used - D21)
+        if leg.get("requirement") is None:
+            raise DeclarationError(f"the leg to {leg['to']}: divert needs the leg's own requirement")
+        cands = []
+        for c in leg["divert"]:
+            if set(c) - {"to", "requirement", "minutes", "mode"} or not c.get("to") or not c.get("requirement"):
+                raise DeclarationError(f"the leg to {leg['to']}: a divert candidate is {{to, requirement, minutes "
+                                       "| mode}}")
+            if c.get("minutes") is not None and c.get("mode") is not None:
+                raise DeclarationError(f"the leg to {leg['to']}: divert to {c['to']} - minutes or mode, not both")
+            if c.get("minutes") is None and c.get("mode") is None and leg.get("mode") is None:
+                raise DeclarationError(f"the leg to {leg['to']}: divert to {c['to']} needs its minutes (or a mode)")
+            cands.append({"to": c["to"], "requirement": c["requirement"], "minutes": _text(c.get("minutes")),
+                          "mode": c.get("mode")})
+        if not cands:
+            raise DeclarationError(f"the leg to {leg['to']}: an empty divert list")
+        out["divert"] = cands
     return out
 
 
@@ -275,6 +292,9 @@ def expressions(spec: Dict):
             for s, step in enumerate(leg.get("sequence") or [], 1):
                 if step["minutes"]:
                     yield f"pathway {name}.legs[{i}].sequence[{s}].minutes", step["minutes"], set()
+            for c, cand in enumerate(leg.get("divert") or [], 1):
+                if cand["minutes"]:
+                    yield f"pathway {name}.legs[{i}].divert[{c}].minutes", cand["minutes"], set()
 
 
 def pools_for(spec: Dict, need: Dict) -> List[str]:
@@ -400,6 +420,13 @@ def problems(spec: Dict, subject_names: set, triggers_ok) -> List[str]:
             for s, step in enumerate(leg.get("sequence") or [], 1):
                 if step["requirement"] not in requirements:
                     out.append(f"{label}.sequence[{s}]: unknown requirement {step['requirement']!r}")
+            for c, cand in enumerate(leg.get("divert") or [], 1):
+                if cand["to"] not in facilities:
+                    out.append(f"{label}.divert[{c}]: unknown facility {cand['to']!r}")
+                if cand["requirement"] not in requirements:
+                    out.append(f"{label}.divert[{c}]: unknown requirement {cand['requirement']!r}")
+                if cand["mode"] is not None and (region is None or cand["mode"] not in region["modes"]):
+                    out.append(f"{label}.divert[{c}]: mode {cand['mode']!r} - not a mode of the region")
         for t in pw["on"]:
             if not triggers_ok(t):
                 out.append(f"pathway {name}: trigger {t!r} names no start, event, released:<measure> or "
