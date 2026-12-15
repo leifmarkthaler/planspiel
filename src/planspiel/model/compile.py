@@ -34,6 +34,7 @@ fields), `pending` (specimens), `prev`/`updated` (previous(), elapsed()),
 role), `terminal`, `n` (this minute's opportunity counts - bounded).
 """
 import copy
+import itertools
 import sys
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -277,26 +278,41 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             now + int(round(evaluate(state, p, r["latest"], f"req:{rname}", key + ["latest"], now)))
         reasons, candidates = [], []
         for a, alt in enumerate(r["alternatives"], 1):
-            requests = []
+            # D19: a need by capability may use any pool at the facility that provides it - every assignment of
+            # pools to the needs is a variant; the combination is its variant with the earliest common start
+            # (ties: the pools in name order); a named pool is the only one.
+            per_need, minutes = [], []
             for j, need in enumerate(alt):
-                pname = need_pools(need)[0]
-                attrs = state["resources"][pname].get("units") or [{}] * len(state["resources"][pname]["next_free"])
-                eligible = {u for u in range(len(attrs)) if not need["where"] or
-                            E[need["where"]].evaluate(env(state, p, dict(attrs[u], unit=u)), None, node_fn(state, p))}
-                if not eligible:
-                    requests = None
-                    reasons.append(f"combination {a}: no unit of {pname} meets {need['where']}")
+                options = []
+                for pname in need_pools(need):
+                    attrs = state["resources"][pname].get("units") or \
+                        [{}] * len(state["resources"][pname]["next_free"])
+                    eligible = {u for u in range(len(attrs)) if not need["where"] or E[need["where"]].evaluate(
+                        env(state, p, dict(attrs[u], unit=u)), None, node_fn(state, p))}
+                    if eligible:
+                        options.append((pname, frozenset(eligible)))
+                if not options:
+                    reasons.append(f"combination {a}: no unit of {', '.join(need_pools(need))} meets "
+                                   f"{need['where']}")
                     break
-                minutes = int(round(evaluate(state, p, need["minutes"], f"req:{rname}", key + [a, j], now)))
-                requests.append({"pool": pname, "patient": p["id"], "duration": minutes, "latest": latest,
-                                 "choose": lambda u, nf, t, _a, ok=frozenset(eligible): (u not in ok, max(t, nf[u]), u)})
-            if requests is None:
+                per_need.append(options)
+                minutes.append(int(round(evaluate(state, p, need["minutes"], f"req:{rname}", key + [a, j], now))))
+            if len(per_need) < len(alt):
                 continue
-            start, why = probe(state, requests, rname)
-            if why is not None:
-                reasons.append(f"combination {a}: {why}")
+            best, last_why = None, None
+            for variant in itertools.product(*per_need):
+                requests = [{"pool": pname, "patient": p["id"], "duration": minutes[j], "latest": latest,
+                             "choose": lambda u, nf, t, _a, ok=ok: (u not in ok, max(t, nf[u]), u)}
+                            for j, (pname, ok) in enumerate(variant)]
+                start, why = probe(state, requests, rname)
+                if why is None and (best is None or start < best[0]):
+                    best = (start, requests)
+                elif why is not None and best is None:
+                    last_why = why
+            if best is None:
+                reasons.append(f"combination {a}: {last_why}")
                 continue
-            candidates.append((start, a, requests))
+            candidates.append((best[0], a, best[1]))
             if r.get("choose", "first") == "first":
                 break                                       # the first combination that can be booked
         if candidates:
