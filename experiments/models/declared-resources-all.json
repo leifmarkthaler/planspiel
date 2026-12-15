@@ -1,0 +1,341 @@
+{
+ "arrival": "0",
+ "calendars": {
+  "days": {
+   "clock0": null,
+   "open": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "from": 420,
+     "until": 1260
+    }
+   ],
+   "weekday0": 2
+  }
+ },
+ "compiler": "0.4.0",
+ "demand": {
+  "others": {
+   "interarrival": "exponential(120)",
+   "latest": "60",
+   "needs": [
+    {
+     "at": "klinikum",
+     "capability": "bed",
+     "minutes": "180",
+     "pool": null,
+     "where": null
+    }
+   ],
+   "start": "30",
+   "until": "1000"
+  }
+ },
+ "doc": "",
+ "facilities": {
+  "klinikum": {
+   "calendar": "days",
+   "capabilities": [
+    "surgery",
+    "anaesthesia",
+    "bed"
+   ],
+   "place": "altstadt"
+  },
+  "kreisklinik": {
+   "capabilities": [
+    "bed"
+   ],
+   "place": "kleinfeld"
+  }
+ },
+ "hooks": {},
+ "horizon_min": 3000,
+ "interventions": {},
+ "key_scheme": "[subject, mechanism, opportunity, slot]; opportunity: baseline | init | [minute, n] | g | do",
+ "local_weather": {
+  "coast": {
+   "every": 60,
+   "places": [
+    "kleinfeld"
+   ],
+   "visibility_km": "30",
+   "wind_ms": "uniform(0, 10)"
+  }
+ },
+ "model_schema": 2,
+ "name": "everything",
+ "nodes": {
+  "discharge": {
+   "after": null,
+   "at": "300",
+   "doc": "",
+   "kind": "event",
+   "mode": "once",
+   "observed": false,
+   "on": [],
+   "refractory": null,
+   "terminal": false,
+   "visible_to": null,
+   "when": null
+  },
+  "severity": {
+   "doc": "",
+   "expr": "index",
+   "kind": "baseline",
+   "observed": false,
+   "visible_to": null
+  }
+ },
+ "order": {
+  "fields": {},
+  "hooks": [],
+  "interventions": [],
+  "nodes": [
+   "severity",
+   "discharge"
+  ],
+  "outcomes": [
+   "ready"
+  ],
+  "policies": []
+ },
+ "outcomes": {
+  "ready": {
+   "expr": "realized('go', 'ready')",
+   "metric": {
+    "better": null,
+    "doc": "ready",
+    "kind": "time",
+    "safety": false,
+    "unit": null
+   }
+  }
+ },
+ "params": {
+  "route": 1
+ },
+ "pathways": {
+  "bed_only": {
+   "legs": [
+    {
+     "divert": [
+      {
+       "minutes": null,
+       "mode": "ambulance",
+       "requirement": "admit_k",
+       "to": "kreisklinik"
+      }
+     ],
+     "minutes": null,
+     "mode": "ambulance",
+     "requirement": "admit",
+     "stop": null,
+     "to": "klinikum",
+     "vehicle": null
+    }
+   ],
+   "on": [],
+   "origin": "kleinfeld",
+   "when": null
+  },
+  "go": {
+   "legs": [
+    {
+     "minutes": null,
+     "mode": "ambulance",
+     "requirement": null,
+     "return": "base",
+     "sequence": [
+      {
+       "after": "end",
+       "minutes": null,
+       "requirement": "operate"
+      },
+      {
+       "after": "end",
+       "minutes": "10",
+       "requirement": "admit"
+      }
+     ],
+     "stop": null,
+     "to": "klinikum",
+     "vehicle": "ambulance"
+    }
+   ],
+   "on": [
+    "start"
+   ],
+   "origin": "kleinfeld",
+   "when": null
+  }
+ },
+ "policies": {},
+ "pools": {
+  "ambulance": {
+   "at": null,
+   "attrs": null,
+   "base": "kleinfeld",
+   "blocks": [],
+   "occupied_until": null,
+   "provides": [],
+   "returns": "base",
+   "units": 2
+  },
+  "anaesthetist": {
+   "at": "klinikum",
+   "attrs": null,
+   "blocks": [],
+   "observable": "status",
+   "occupied_until": null,
+   "provides": [
+    "anaesthesia"
+   ],
+   "units": 1
+  },
+  "or_room": {
+   "at": "klinikum",
+   "attrs": [
+    {
+     "min_age": 0
+    },
+    {
+     "min_age": 6
+    }
+   ],
+   "blocks": [
+    {
+     "announced": false,
+     "interrupts": true,
+     "start": "500",
+     "until": "560",
+     "when": null
+    }
+   ],
+   "observable": "release",
+   "occupied_until": null,
+   "provides": [
+    "surgery"
+   ],
+   "units": 2
+  },
+  "ward": {
+   "at": "klinikum",
+   "attrs": null,
+   "blocks": [],
+   "occupied_until": null,
+   "provides": [
+    "bed"
+   ],
+   "units": 2
+  },
+  "ward_k": {
+   "at": "kreisklinik",
+   "attrs": null,
+   "blocks": [],
+   "occupied_until": null,
+   "provides": [
+    "bed"
+   ],
+   "units": 1
+  }
+ },
+ "priorities": {
+  "collect": 3,
+  "condition": 5,
+  "decide": 6,
+  "hook": 5,
+  "occur": 2,
+  "release": 4,
+  "set": 1,
+  "start": 0,
+  "update": 1
+ },
+ "region": {
+  "clock0": 600,
+  "digest": "sha256:3b7b7f285d25164ba9ed44c95f2bc04baced5f33d6e99db0986b3dd76d6e1e7f",
+  "name": "toy",
+  "night_ok": false
+ },
+ "requirements": {
+  "admit": {
+   "alternatives": [
+    [
+     {
+      "at": "klinikum",
+      "capability": "bed",
+      "hold": "discharge",
+      "minutes": null,
+      "pool": null,
+      "where": null
+     }
+    ]
+   ],
+   "latest": "0",
+   "on": [],
+   "unavailable": "abort",
+   "when": null
+  },
+  "admit_k": {
+   "alternatives": [
+    [
+     {
+      "at": null,
+      "capability": null,
+      "minutes": "240",
+      "pool": "ward_k",
+      "where": null
+     }
+    ]
+   ],
+   "latest": null,
+   "on": [],
+   "when": null
+  },
+  "operate": {
+   "alternatives": [
+    [
+     {
+      "at": "klinikum",
+      "capability": "surgery",
+      "minutes": "60",
+      "pool": null,
+      "where": null
+     },
+     {
+      "at": null,
+      "capability": null,
+      "minutes": "75",
+      "offset": "-15",
+      "pool": "anaesthetist",
+      "where": null
+     }
+    ]
+   ],
+   "choose": "earliest",
+   "latest": "120",
+   "on": [],
+   "priority": "severity",
+   "retries": 3,
+   "retry_every": "15",
+   "unavailable": "wait",
+   "when": null
+  }
+ },
+ "resources_schema": 1,
+ "revealing": {},
+ "subjects": 2,
+ "temporal_semantics": "event-first/2.3",
+ "version": "0.1",
+ "weather": {
+  "every": 60,
+  "visibility_km": "30",
+  "wind_ms": "5"
+ }
+}

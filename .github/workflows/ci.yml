@@ -49,6 +49,7 @@ jobs:
           python -m planspiel.checks causal_reference_shared --temporal --world '{}' --world '{"slots": 2}'
           python -m planspiel.checks declarative_reference --temporal --strict --world '{}' --world '{"patients": 3}'
           python -m planspiel.checks model:experiments/models/declared-resources.json --temporal --strict --world '{}' --world '{"patients": 3}'
+          python -m planspiel.checks model:experiments/models/declared-resources-all.json --temporal --strict --world '{}' --world '{"patients": 3}'
           PYTHONPATH=tests/reference python -m planspiel.checks exposure_reference --temporal --world '{}' --world '{"intervention": "low_exposure"}'
 
   live:
