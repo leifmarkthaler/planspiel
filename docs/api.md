@@ -190,54 +190,110 @@ them needs no scenario code and no `Model.hook`. Four layers, each its own const
 
 | Layer | Construct | |
 |---|---|---|
-| capability | `facility(name, place, capabilities)` | what a facility can do (structural) |
+| capability | `facility(name, place, capabilities, calendar)` | what a facility can do (structural) |
 | capacity | `pool(name, units, at, provides)` | `units`: a count, or one attribute dict per unit (`{"min_age": 6}`, `{"qualification": "senior"}`); `at`: a facility, or none for a shared pool (vehicles) |
-| availability | `pool(..., occupied_until=expr, blocks=[{start, until, when}])` | drawn per world and unit on keyed randomness (stream `model:pool`, key `[pool, unit, field, i]`); `when` decides whether a block exists (`bernoulli(0.3)`); expressions read the parameters, `unit` and the unit's attributes |
-| access | `requirement(name, alternatives, latest)` | the joint result: when a combination is actually available |
+| availability | `pool(..., occupied_until=expr, blocks=[{start, until, when, announced, interrupts}], calendar)` | drawn per world and unit on keyed randomness (stream `model:pool`, key `[pool, unit, field, i]`); `when` decides whether a block exists (`bernoulli(0.3)`); expressions read the parameters, `unit` and the unit's attributes; `calendar(...)`: recurring opening windows |
+| access | `requirement(name, alternatives, latest, ...)` | the joint result: when a combination is actually available |
 
-**A requirement** lists alternative combinations, tried in order. A combination is a list of needs - `{"pool": p}`
-or `{"capability": c, "at": facility}` (the pool there that provides it - when several do, the first by name; name
-the pool to choose another), with `"minutes"` (how long the unit is
-held) and an optional `"where"` (a condition on the unit's attributes and the subject's names, e.g.
-`"min_age <= age"`). All needs of a combination are booked together or not at all, with a common start no later
-than `latest` minutes after the request - `resources.allocate_joint(..., together=True)`; a unit whose attributes
-fail `where` is never chosen (no eligible unit: the combination fails). The first combination that succeeds is
-booked; none: the requirement is not available.
+**A requirement** lists alternative combinations. A combination is a list of needs - `{"pool": p}` or
+`{"capability": c, "at": facility}` (every pool there that provides it), with `"minutes"` (how long the unit is
+held) or `"hold": event` (held until that event of the subject, then released), an optional `"where"` (a condition
+on the unit's attributes and the subject's names, e.g. `"min_age <= age"`) and an optional `"offset"` (minutes
+relative to the combination's reference start, e.g. `"-15"`: before it). All needs of a combination are booked
+together or not at all, with a common start (or each at the reference start plus its offset) no later than
+`latest` minutes after the request (`resources.allocate_joint(..., together=True)`). The unit of each need is the
+one whose **whole booking** can start first, across every pool that may serve it (ties: the unit free soonest,
+then pool names and the lowest numbers); a unit whose attributes fail `where` is never chosen.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `choose` | `"first"` | the first combination that can be booked; `"earliest"`: the one with the earliest start (ties: declared order) |
+| `unavailable` | `"continue"` | not available: the pathway goes on; `"abort"`: it stops; `"wait"`: asked again every `retry_every` minutes, at most `retries` more times and never after the first request's deadline |
+| `priority` | none (first come) | an expression of the subject: the requests of one minute are served together at its end, the highest first, ties by request; recorded with each booking |
 
 **A pathway** starts at `origin` (a place, or a facility) and has legs `{"to": facility, "mode": m}` (routed in the
-region by `geo.route`, waiting for links, grounded by weather and darkness) or `{"to": facility, "minutes": expr}`,
-each with an optional `"vehicle"` (a pool: booked for the leg's travel time, which may delay the departure -
-**for the one-way leg only**: a vehicle's location does not change and there is no return trip, so a unit is free
-again as soon as the leg ends; a limit of 0.5.5),
-`"stop"` (minutes at the destination before the next leg) and `"requirement"` (requested on arrival). A leg that
-cannot be travelled (no route, not flyable) ends the pathway as failed; a requirement that is not available marks
-it failed and the pathway goes on.
+region by `geo.route`, waiting for links, grounded by weather and darkness) or `{"to": facility, "minutes": expr}`.
+A leg may have:
+- `"vehicle"`: a pool, booked for the trip. A vehicle pool with a `base` has a location: its trip books the
+  **approach** from where the unit is (its base, or where its last trip ended) to the pick-up, then the trip; it
+  stays at the destination, or returns to its base (`returns="base"` on the pool, `"return": "base"` on the leg -
+  the return trip booked). The unit that reaches the pick-up first is taken.
+- `"stop"`: minutes at the destination before the next leg.
+- `"requirement"`, or a `"sequence"` of steps `{requirement, after: "start" | "end", minutes}` - each requested a
+  number of minutes after the previous step's start (an offset) or end (a gap).
+- `"divert"`: candidate destinations `[{to, requirement, minutes | mode}]` - when the requirement where the subject
+  is is not available within its `latest`, it travels on to the next (the requirement's `unavailable` applies at
+  the last candidate). The next leg starts where the diversion ended.
+
+A leg that cannot be travelled (no route, not flyable) ends the pathway as failed.
+
+**Background demand** (`demand(name, needs, interarrival, start, until, latest)`) competes for the pools: arrivals
+from `start`, each `interarrival` minutes after the previous (drawn per world and arrival; a rate `r` is
+`exponential(1 / r)`), each booking its needs together; one that cannot start within `latest` is lost. Recorded in
+`state["demand"]`.
+
+**Weather** (`weather(every, wind_ms, visibility_km)`) is drawn per world and slot; `weather(..., area=a,
+places=[...])` declares local weather for those places (drawn per world and area), the region-wide weather staying
+the default.
+
+**No lookahead.** A decision, a booking and an observation use only what is known at that minute. A block is
+**announced** by default - a published closure, known from the start (D3). `announced: false` puts it into the pool
+only at its start minute: a running booking finishes and the block applies from its end to the block's original
+end (with `interrupts: true` the running booking is released at the block's start); a booking due to start at that
+minute loses; later conflicting bookings are cancelled; each affected requirement is handled once - its companions
+cut too - by its `unavailable` consequence with its original deadline; a cut trip fails its leg (its arrival void,
+the vehicle back where it was). Calendars and drawn occupancy are announced.
+
+**Observation.** A pool may be `observable`: `"status"` (each unit free now, and how many) or `"release"` (also the
+end of what occupies a unit now; unknown for a hold). Deciders see it in their observation (`resources`), declared
+policies and `available=` through `free("pool")` - never a later booking or block.
 
 **Start** a requirement or pathway with `on=` (a trigger; `when` must hold) or from a decision with the effects
-`request()` and `follow()`. Same-minute starts are handled by name.
+`request()` and `follow()`. Same-minute starts are handled by name (with `priority`: by priority).
 
 **Read** what happened with `realized(name, what)` - in outcomes or any expression of the subject (not in policies
 or `available=`, which see only observations). `None` until it happened:
 
 | `what` | requirement | pathway |
 |---|---|---|
-| `"access"` | the common start of the booked combination | - |
+| `"access"` | the (reference) start of the booked combination | - |
 | `"combination"` | which alternative was booked (1-based) | - |
+| `"attempts"` | how often it was asked (`wait`) | - |
 | `"failed"` | not available | a leg failed or a requirement was not available |
-| `"departure"`, `"ready"` | - | the first departure; the last leg's access (its arrival if it has no requirement) |
-| `"arrival:n"`, `"access:n"`, `"combination:n"` | - | of leg n (1-based) |
-| `"access@<capability>"` | - | the first access to the capability along the pathway, intermediate facilities included when it came no later than the subject left |
+| `"aborted"` | - | stopped by an `abort` |
+| `"departure"`, `"ready"` | - | the first departure (the pick-up); the last leg's access (its arrival if it has no requirement) |
+| `"arrival:n"`, `"access:n"`, `"combination:n"`, `"facility:n"` | - | of leg n (1-based); with a sequence `access:n` is its last step's |
+| `"step:n:i"` | - | step i of leg n's sequence |
+| `"facility"`, `"diversions"` | - | where the last leg ended up; how many diversions |
+| `"access@<capability>"` | - | the first access to the capability along the pathway, intermediate facilities (and sequence steps) included when it came no later than the subject left |
 
-**Common random numbers.** The pools, their drawn availability and the weather belong to the world, set up before
-any subject: every subject and every pathway of a world meets the same draws, and only its own consequences differ.
+**Common random numbers.** The pools, their drawn availability, calendars, weather and background demand belong to
+the world, set up before any subject: every subject and every pathway of a world meets the same draws, and only its
+own consequences differ.
 
 **Canonical form.** The constructs are part of `spec()`, `digest()` and `from_spec()` - but only when a model uses
-them (`resources_schema: 1`); every model without them keeps its 0.5.4 spec and digest. `problems()` names an
-unknown place, facility, pool, capability, requirement or pathway, a capability no pool at the facility provides, a
-`where` reading an attribute no unit has, a mode the region lacks, and a `realized()` of something that does not
-exist.
+them (`resources_schema: 1`), and every option only when it is not its default: every model without them keeps its
+spec and digest. `problems()` names an unknown place, facility, pool, capability, requirement, pathway, calendar or
+event, a capability no pool at the facility provides, a `where` reading an attribute no unit has, a mode the region
+lacks, a `free()` of an unobservable pool, and a `realized()` of something that does not exist.
 
-A complete worked example (invented values): [tutorial-scenarios.md](tutorial-scenarios.md#resources-capabilities-and-pathways-declared).
+**Limits of 0.5.5** (stated, not hidden):
+- **Variable road travel (D30) is not in 0.5.5:** road speeds are fixed (`geo.route`); time-of-day factors and
+  closures need a kernel change, proposed and awaiting approval.
+- A routed trip sees the **weather of its origin** (`geo.route`'s weather has no place): exact for air (take-off);
+  a ferry sails by the weather at the trip's origin, not at its port.
+- A **hold** (`"hold"`) is written to a far-future end until its event; a request while a unit is held cannot queue
+  behind the release - it is not available (then `unavailable` decides). A held need on a pool with a calendar is
+  never available.
+- An **unannounced block**: a cut sequence step acts as `continue`; a cut leg requirement waits (`wait`) only while
+  the subject is still at that facility; an interrupted trip returns its vehicle to where it was before the trip.
+- A vehicle's location changes when its trip is booked (to where the trip will end); during the trip it is not
+  modelled. Background demand arrives at least one minute apart.
+- Choosing units by their whole booking probes every eligible unit and every assignment of units to a
+  combination's needs - the cost grows with the product over the needs.
+
+Complete worked examples (invented values): [tutorial-scenarios.md](tutorial-scenarios.md#resources-capabilities-and-pathways-declared);
+every option together: `experiments/models/declared-resources-all.json`.
 
 ## 3. The experiment file
 

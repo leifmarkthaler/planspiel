@@ -37,8 +37,25 @@ scenarios is now part of the declarative model - a model is data and needs no sc
 - **Docs:** `docs/api.md`, `docs/cli.md`, and a worked example with invented, non-clinical values in
   `docs/tutorial-scenarios.md`.
 
-Limit of 0.5.5: a vehicle is booked for its one-way leg only, and its location does not change - there is no
-return trip; a unit is free again as soon as the leg ends.
+**Further constructs (D16-D31, owner decisions `ab73957`, `35e7dbc`; the kernel unchanged, `9f439c7`):**
+
+- **D17 vehicles with a location:** a pool's `base`; a trip books the approach from where the unit is, the trip,
+  and the return to base (`returns` / a leg's `return`); the unit reaching the pick-up first is taken.
+- **D18** `choose="earliest"`; **D19** a capability need across every pool that provides it; units chosen by the
+  start their whole booking gets (a correction found by both auditors, owner decision `0414dae`).
+- **D20 diversion** between candidate facilities; **D24 holds** released on an event; **D25 sequences** of
+  requirements with offsets or gaps; **D26** `unavailable` = continue / wait (retry) / abort; **D31 staggered
+  starts** within a combination.
+- **D22 background demand** (`Model.demand`); **D23 priority** among a minute's competing requests.
+- **D27 calendars** (`Model.calendar`, weekdays and windows across midnight); **D29 local weather** (per area).
+- **D28 observable current state** (`observable`, `free("pool")`).
+- **No lookahead** (owner decision `0414dae`): blocks are `announced` (default) or revealed only at their start,
+  with `interrupts`; affected requirements handled once with their D26 consequence and original deadline.
+- **D21:** every option's default is not written into the spec - every model without them keeps its spec and digest;
+  a model using all of them (`experiments/models/declared-resources-all.json`) is under CI's scenario checks.
+- **D30 variable road travel is not in this release:** it needs a change to `geo` (a kernel change proposal awaits
+  both auditors and the owner).
+- **D16:** `docs/api.md` states every remaining limit.
 
 Not in this release: P10, P12, P13 (separate items).
 

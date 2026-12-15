@@ -846,8 +846,9 @@ One world (seed 3) on the direct route. At the start the drawn availability is: 
 | truck | unit 1, free at 3: departs 3, arrives 73 | unit 0, free at 31: departs 31, arrives 101 |
 | crane + welder | crane free at 73, welder 0 excluded (500 < 797), welder 1 free: **ready 73** | the crane is p01's until 118; welder 0 now eligible and free: **ready 118** |
 
-The second part waits for the first part's crane - capacity is shared by every subject of a world. (A truck is
-booked for its one-way leg only: in 0.5.5 vehicles have no location and make no return trip.) Via the yard,
+The second part waits for the first part's crane - capacity is shared by every subject of a world. (The trucks
+here have no `base`, so a truck is booked for the trip alone; give the pool a `base` and its trips book the approach
+from where the truck is, and with `returns="base"` the way back - [api.md](api.md#resources-capabilities-joint-requirements-and-regions-055).) Via the yard,
 the same world gives p01 inspection at 28, departure from the yard at 58 (the stop), the works at 108 - `ready` 108.
 The outcomes read it with `realized()`; `access@welding` is when welding was first available along the way.
 
