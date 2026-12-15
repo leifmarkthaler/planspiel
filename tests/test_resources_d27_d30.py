@@ -76,3 +76,61 @@ def test_d27_canonical_and_checked():
     assert any("nonexistent" in p for p in bad.problems())
     with pytest.raises(ModelError, match="days"):
         Model("y", "0.1", horizon_min=10).calendar("c", open=[{"days": [7], "from": 0, "until": 60}])
+
+
+# ---------------------------------------------------------------- D29: local weather
+
+def flights(coast_wind="30", inland_wind="5"):
+    """Region-wide weather calm (the default); the coast (kleinfeld) and inland (altstadt) each their own wind.
+    p01 flies kleinfeld -> altstadt, p02 altstadt -> kleinfeld, at 10:00 (daylight)."""
+    M = Model("local", "0.1", horizon_min=600, subjects=2)
+    M.region(name="toy", digest=TOY, clock0=600)
+    M.weather(every=60, wind_ms=coast_wind, visibility_km="30", area="coast", places=["kleinfeld"])
+    M.weather(every=60, wind_ms=inland_wind, visibility_km="30", area="inland", places=["altstadt"])
+    M.facility("klinikum", place="altstadt")
+    M.facility("kreisklinik", place="kleinfeld")
+    M.pathway("east", origin="kleinfeld", on=["start"], when="index == 1",
+              legs=[{"to": "klinikum", "mode": "air"}])
+    M.pathway("west", origin="altstadt", on=["start"], when="index == 2",
+              legs=[{"to": "kreisklinik", "mode": "air"}])
+    M.outcome("east", "realized('east', 'arrival:1')", kind="time")
+    M.outcome("west", "realized('west', 'arrival:1')", kind="time")
+    return M
+
+
+def test_d29_air_grounded_at_one_place_flyable_at_another():
+    # the coast's 30 m/s (above 22): no take-off from kleinfeld; inland 5 m/s: from altstadt, 5 + 12 = 17
+    m, final = world(flights())
+    assert m.outcome(final, "p01")["east"] is None
+    assert final["patients"]["p01"]["paths"]["east"]["legs"][0]["reason"] == "not flyable"
+    assert m.outcome(final, "p02")["west"] == 17
+
+
+def test_d29_the_region_wide_weather_is_the_default_elsewhere():
+    # both areas calm: both fly, 17 each
+    m, final = world(flights(coast_wind="3"))
+    assert (m.outcome(final, "p01")["east"], m.outcome(final, "p02")["west"]) == (17, 17)
+
+
+def test_d29_local_slots_are_drawn_per_world_and_area():
+    M = flights(coast_wind="uniform(0, 30)", inland_wind="uniform(0, 30)")
+    name = "_test_d29_draws"
+    mod = types.ModuleType(name)
+    sys.modules[name] = mod
+    compile_into(mod.__dict__, M)
+    s = mod.initial_state(3)
+    coast = [mod.weather_at(s, t, "kleinfeld")["wind_ms"] for t in range(0, 600, 60)]
+    inland = [mod.weather_at(s, t, "altstadt")["wind_ms"] for t in range(0, 600, 60)]
+    assert coast != inland and coast == [mod.weather_at(mod.initial_state(3), t, "kleinfeld")["wind_ms"]
+                                         for t in range(0, 600, 60)]
+    assert mod.weather_at(s, 0, "dorf") == {"wind_ms": 3.0, "visibility_km": 30.0}         # outside: calm default
+
+
+def test_d29_canonical_and_checked():
+    M = flights()
+    assert Model.from_spec(M.spec()).digest() == M.digest()
+    bad = flights()
+    bad.local_weather["coast"]["places"] = ["atlantis"]
+    assert any("atlantis" in p for p in bad.problems())
+    with pytest.raises(ModelError, match="places"):
+        Model("x", "0.1", horizon_min=10).weather(area="a")
