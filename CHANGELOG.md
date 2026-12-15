@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.5.5 - unreleased (declarative resources, capabilities, joint requirements and regions; P11)
+
+Criteria D1-D14 (release register `fa9ec12`). What `planspiel.resources` and `planspiel.geo` offered only to Python
+scenarios is now part of the declarative model - a model is data and needs no scenario code and no `Model.hook`
+([api.md](docs/api.md#resources-capabilities-joint-requirements-and-regions-055)).
+
+- **New constructs** (`planspiel.model`): `Model.region` (a region file by name **and** digest, or inline; `clock0`,
+  `night_ok`), `Model.weather` (drawn per world and slot), `Model.facility` (structural capabilities),
+  `Model.pool` (capacity; unit attributes; per-world availability - `occupied_until` and `blocks` - drawn on keyed
+  randomness), `Model.requirement` (alternative combinations of resources needed together, with a latest start and
+  attribute conditions) and `Model.pathway` (legs routed in the region or of given minutes, a vehicle, a stop, a
+  requirement at each facility). New effects `follow()` and `request()`; new node function `realized(name, what)`
+  (departure, arrival and access per leg, the booked combination, the first access per capability, ready, failed).
+- **Compiled onto the kernel, not beside it:** pools are `resources.pool`, drawn availability `resources.block`,
+  requirements `resources.allocate_joint(..., together=True)`, vehicles `resources.allocate` with `geo.route` as
+  the duration. Every booking is in the step records as before. Pools and weather belong to the world and are set
+  up before any subject: every pathway of a world meets the same draws (common random numbers).
+- **Backward compatible:** the new parts enter `spec()` only when used (`resources_schema: 1`); the compiler
+  version, model schema and key scheme are unchanged. Every existing declarative model of Planspiel - the packaged
+  and reference scenarios and the CI model files, recorded with 0.5.4 (`tests/data/model_digests-0.5.4.json`) -
+  keeps its spec and digest; `Model.hook` is unchanged. `problems()` names invalid references (unknown place, facility, pool,
+  capability, requirement or pathway; an attribute no unit has; a mode the region lacks).
+- **P11 fixed (D14):** `python -m planspiel.dataset rows` reads an experiment's worlds in the client process from
+  the configured Gleitzeit at any address (`GLEITZEIT_API_URL` and the client's token), verifies every source run,
+  replays and checks every world, and writes per-world, per-subject outcomes and realized pathway times as rows.
+  `dataset export`, whose task cannot reach another address or its token and read `localhost:8000` instead, now
+  refuses a non-default address and points to `rows`.
+- **Tests and CI:** exact hand-derived references (a free resource, an occupied OR with a known release, a joint
+  requirement where the second resource binds; a block in the way, a `latest` refusal, an attribute excluding a
+  unit; a two-leg pathway with a stop; routes on `regions/toy.json` including a ferry and grounding weather),
+  equivalence with hand-written `resources`/`geo` scenarios over named seeds, shared draws across pathways, the
+  digests of every existing model. CI: the worked example (`experiments/ci-resources.yaml`, a model given as
+  JSON) in the scenario checks, and a new job `isolated` - a Gleitzeit at a non-default address with nothing on
+  8000 - in which `rows` must equal the recorded worlds and an independent kernel run, and `export` must refuse.
+- **Docs:** `docs/api.md`, `docs/cli.md`, and a worked example with invented, non-clinical values in
+  `docs/tutorial-scenarios.md`.
+
+Limit of 0.5.5: a vehicle is booked for its one-way leg only, and its location does not change - there is no
+return trip; a unit is free again as soon as the leg ends.
+
+Not in this release: P10, P12, P13 (separate items).
+
 ## 0.5.4 - unreleased (Planspiel Studio, complete; the declarative core it builds on)
 
 **Corrections (stabilization, release register "Planspiel 0.5.4 remediation plan"):**

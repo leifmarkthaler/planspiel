@@ -784,6 +784,90 @@ declarative and procedural side by side (tested to give the same worlds), and
 is the reference for the model's elements, triggers, expressions and
 guarantees.
 
+### Resources, capabilities and pathways, declared
+
+(0.5.5.) Facilities, resource pools, their availability, requirements that need several resources at once, and
+the transport between facilities are part of the model too - no `Model.hook`, no scenario code
+([api.md](api.md#resources-capabilities-joint-requirements-and-regions-055)). A complete example with invented,
+non-clinical values: a heavy part must be repaired at a works, where a **crane and a certified welder** have to be
+free at the same time; trucks are shared; the part goes directly to the works, or via an inspection yard with a
+30-minute stop. Which route is a world parameter, so both routes meet the same drawn world.
+
+```python
+from planspiel.model import Model
+
+def model() -> Model:
+    M = Model("declared_resources", version="0.1.0", horizon_min=1440, subjects=5, arrival="(index - 1) * 20",
+              params={"route": 1}, doc="invented example: repairs needing a crane and a certified welder together")
+    M.baseline("weight_kg", "uniform(100, 1500)")
+    M.facility("yard", place="yard", capabilities=["inspection"])
+    M.facility("works", place="works", capabilities=["lifting", "welding"])
+    M.pool("truck", units=2, occupied_until="uniform(0, 40)")
+    M.pool("inspector", units=1, at="yard", provides=["inspection"], occupied_until="uniform(0, 30)")
+    M.pool("crane", units=1, at="works", provides=["lifting"], occupied_until="uniform(0, 90)",
+           blocks=[{"start": "120", "until": "180", "when": "bernoulli(0.3)"}])                # maintenance
+    M.pool("welder", units=[{"certified_kg": 500}, {"certified_kg": 2000}], at="works", provides=["welding"],
+           occupied_until="uniform(0, 60)")
+    M.requirement("inspect", alternatives=[[{"capability": "inspection", "at": "yard", "minutes": "20"}]])
+    M.requirement("repair", latest="240", alternatives=[[
+        {"capability": "lifting", "at": "works", "minutes": "45"},
+        {"capability": "welding", "at": "works", "minutes": "45", "where": "certified_kg >= weight_kg"}]])
+    M.pathway("direct", origin="depot", on=["start"], when="route == 1",
+              legs=[{"to": "works", "minutes": "70", "vehicle": "truck", "requirement": "repair"}])
+    M.pathway("via_yard", origin="depot", on=["start"], when="route == 2",
+              legs=[{"to": "yard", "minutes": "25", "vehicle": "truck", "stop": "30", "requirement": "inspect"},
+                    {"to": "works", "minutes": "50", "requirement": "repair"}])
+    M.outcome("ready", "realized('direct', 'ready') if route == 1 else realized('via_yard', 'ready')",
+              kind="time", unit="min", better="lower")
+    M.outcome("not_repaired", "realized('direct', 'failed') if route == 1 else realized('via_yard', 'failed')",
+              kind="flag", better="lower")
+    M.outcome("welding_from", "realized('direct', 'access@welding') if route == 1 else "
+                              "realized('via_yard', 'access@welding')", kind="time", unit="min")
+    return M
+
+```
+
+(The file is `tests/reference/resources_example.py`; its canonical spec is
+`experiments/models/declared-resources.json`, which a test keeps equal to it.) What it declares, layer by layer:
+
+- **capabilities** - the works *can* lift and weld (`facility`); the yard can inspect;
+- **capacity** - one crane, two welders with an attribute `certified_kg`, one inspector, two shared trucks
+  (`pool`);
+- **availability, per world** - each unit is busy for a drawn time at the start (`occupied_until`), and the crane
+  has a maintenance block in 30 % of the worlds (`blocks` with `when`);
+- **access** - `repair` needs the crane *and* a welder certified for the part's weight, for 45 minutes, starting
+  together, at the latest 240 minutes after the request (`requirement`).
+
+One world (seed 3) on the direct route. At the start the drawn availability is: truck 0 busy until 31, truck 1 until
+3; crane until 73; welder 0 (500 kg) until 24, welder 1 (2000 kg) until 14. Part p01 weighs 797 kg:
+
+| | p01 (797 kg) | p02 (332 kg, starts at 20) |
+|---|---|---|
+| truck | unit 1, free at 3: departs 3, arrives 73 | unit 0, free at 31: departs 31, arrives 101 |
+| crane + welder | crane free at 73, welder 0 excluded (500 < 797), welder 1 free: **ready 73** | the crane is p01's until 118; welder 0 now eligible and free: **ready 118** |
+
+The second part waits for the first part's crane - capacity is shared by every subject of a world. (A truck is
+booked for its one-way leg only: in 0.5.5 vehicles have no location and make no return trip.) Via the yard,
+the same world gives p01 inspection at 28, departure from the yard at 58 (the stop), the works at 108 - `ready` 108.
+The outcomes read it with `realized()`; `access@welding` is when welding was first available along the way.
+
+Run it as data - an experiment needs no scenario module (`experiments/ci-resources.yaml`):
+
+```yaml
+scenario: model:models/declared-resources.json
+seeds: {start: 0, stop: 4}
+worlds:
+  patients: [5]
+parameters:
+  route: [1, 2]
+analysis:
+  primary: ready
+  compare: {axis: route, reference: 1}
+```
+
+and take its raw rows - every outcome and every realized pathway time, per world and subject - from whichever
+Gleitzeit it ran on: `python -m planspiel.dataset rows <experiment output> --to rows/`.
+
 ## 8. Checklist
 
 - [ ] `SCENARIO` with a `version`; every tunable number in it.

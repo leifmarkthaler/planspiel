@@ -146,7 +146,13 @@ called in the scenario's module as `compile_into(globals(), M)`.
 | `Model.action(name, role, fields, on=(), available=None, effects=None, doc='')` | a role's decision at a trigger; `fields` is its form; `available` when it may be taken |
 | `Model.outcome(name, expr, kind, unit=None, better=None, safety=False, doc='')` | a METRICS field, computed on the finished world |
 | `Model.intervention(name, node, value, from_min=0, until_min=None, doc='')` | do(node = value) in a window - a WORLD axis value `intervention=name` |
-| `Model.hook(name, fn, on=())` | procedural code at a trigger, `fn(state, subject)` (e.g. resources) |
+| `Model.hook(name, fn, on=())` | procedural code at a trigger, `fn(state, subject)` |
+| `Model.region(name=None, digest=None, inline=None, clock0=0, night_ok=False)` | 0.5.5: the region (`planspiel.geo`) - a file by name **and** digest, or inline - [resources](#resources-capabilities-joint-requirements-and-regions-055) |
+| `Model.weather(every=60, wind_ms='3', visibility_km='30')` | 0.5.5: the weather of each slot, drawn per world |
+| `Model.facility(name, place, capabilities=())` | 0.5.5: a facility at a place, with its structural capabilities |
+| `Model.pool(name, units, at=None, provides=(), occupied_until=None, blocks=())` | 0.5.5: capacity, unit attributes and per-world availability |
+| `Model.requirement(name, alternatives, latest=None, on=(), when=None)` | 0.5.5: alternative combinations of resources needed together |
+| `Model.pathway(name, origin, legs, on=(), when=None)` | 0.5.5: transport legs, stops and a requirement at each facility |
 | `Model.reveals(node, field, reason)` | declares an intended revelation (see `REVEALING`) |
 | `Model.spec()`, `Model.digest()`, `Model.problems()` | the canonical model as JSON (model schema 2: with its declaration order), its digest, what is wrong with it |
 | `Model.policy(name, role, fields, doc='')` | a declared scripted policy - `{field: expression}` over what `role` observes and the parameters; in `POLICIES` after `compile_into` |
@@ -165,13 +171,71 @@ planspiel.model.every(minutes, origin=0, until=None)
 ```python
 planspiel.model.set_(node, expr, delay=0, when=None)
 planspiel.model.fire(event, delay=0, when=None)
+planspiel.model.follow(pathway, delay=0, when=None)        # 0.5.5: the subject sets out on a declared pathway
+planspiel.model.request(requirement, delay=0, when=None)   # 0.5.5: a declared requirement is requested
 ```
 
 **Expressions** are a restricted language, parsed and interpreted - never `eval`: numbers, names,
 arithmetic, comparisons, `a if c else b`; `min max abs exp log sqrt floor ceil round clip`; the random
 `normal lognormal uniform bernoulli exponential` (keyed - aligned across counterfactual worlds);
-`occurred when previous elapsed` of a node; `index start now t via`. Element by element with examples:
-[scenarios.md](scenarios.md#reference).
+`occurred when previous elapsed` of a node; `realized("name", "what")` of a requirement or pathway (0.5.5);
+`index start now t via`. Element by element with examples: [scenarios.md](scenarios.md#reference).
+
+### Resources, capabilities, joint requirements and regions (0.5.5)
+
+What `planspiel.resources` and `planspiel.geo` offer a procedural scenario, declared as data - a model that uses
+them needs no scenario code and no `Model.hook`. Four layers, each its own construct:
+
+| Layer | Construct | |
+|---|---|---|
+| capability | `facility(name, place, capabilities)` | what a facility can do (structural) |
+| capacity | `pool(name, units, at, provides)` | `units`: a count, or one attribute dict per unit (`{"min_age": 6}`, `{"qualification": "senior"}`); `at`: a facility, or none for a shared pool (vehicles) |
+| availability | `pool(..., occupied_until=expr, blocks=[{start, until, when}])` | drawn per world and unit on keyed randomness (stream `model:pool`, key `[pool, unit, field, i]`); `when` decides whether a block exists (`bernoulli(0.3)`); expressions read the parameters, `unit` and the unit's attributes |
+| access | `requirement(name, alternatives, latest)` | the joint result: when a combination is actually available |
+
+**A requirement** lists alternative combinations, tried in order. A combination is a list of needs - `{"pool": p}`
+or `{"capability": c, "at": facility}` (the pool there that provides it - when several do, the first by name; name
+the pool to choose another), with `"minutes"` (how long the unit is
+held) and an optional `"where"` (a condition on the unit's attributes and the subject's names, e.g.
+`"min_age <= age"`). All needs of a combination are booked together or not at all, with a common start no later
+than `latest` minutes after the request - `resources.allocate_joint(..., together=True)`; a unit whose attributes
+fail `where` is never chosen (no eligible unit: the combination fails). The first combination that succeeds is
+booked; none: the requirement is not available.
+
+**A pathway** starts at `origin` (a place, or a facility) and has legs `{"to": facility, "mode": m}` (routed in the
+region by `geo.route`, waiting for links, grounded by weather and darkness) or `{"to": facility, "minutes": expr}`,
+each with an optional `"vehicle"` (a pool: booked for the leg's travel time, which may delay the departure -
+**for the one-way leg only**: a vehicle's location does not change and there is no return trip, so a unit is free
+again as soon as the leg ends; a limit of 0.5.5),
+`"stop"` (minutes at the destination before the next leg) and `"requirement"` (requested on arrival). A leg that
+cannot be travelled (no route, not flyable) ends the pathway as failed; a requirement that is not available marks
+it failed and the pathway goes on.
+
+**Start** a requirement or pathway with `on=` (a trigger; `when` must hold) or from a decision with the effects
+`request()` and `follow()`. Same-minute starts are handled by name.
+
+**Read** what happened with `realized(name, what)` - in outcomes or any expression of the subject (not in policies
+or `available=`, which see only observations). `None` until it happened:
+
+| `what` | requirement | pathway |
+|---|---|---|
+| `"access"` | the common start of the booked combination | - |
+| `"combination"` | which alternative was booked (1-based) | - |
+| `"failed"` | not available | a leg failed or a requirement was not available |
+| `"departure"`, `"ready"` | - | the first departure; the last leg's access (its arrival if it has no requirement) |
+| `"arrival:n"`, `"access:n"`, `"combination:n"` | - | of leg n (1-based) |
+| `"access@<capability>"` | - | the first access to the capability along the pathway, intermediate facilities included when it came no later than the subject left |
+
+**Common random numbers.** The pools, their drawn availability and the weather belong to the world, set up before
+any subject: every subject and every pathway of a world meets the same draws, and only its own consequences differ.
+
+**Canonical form.** The constructs are part of `spec()`, `digest()` and `from_spec()` - but only when a model uses
+them (`resources_schema: 1`); every model without them keeps its 0.5.4 spec and digest. `problems()` names an
+unknown place, facility, pool, capability, requirement or pathway, a capability no pool at the facility provides, a
+`where` reading an attribute no unit has, a mode the region lacks, and a `realized()` of something that does not
+exist.
+
+A complete worked example (invented values): [tutorial-scenarios.md](tutorial-scenarios.md#resources-capabilities-and-pathways-declared).
 
 ## 3. The experiment file
 
@@ -286,7 +350,18 @@ policies can be told apart. Command line: `python -m planspiel.checks <scenario>
 ## 7. Dataset export
 
 `python -m planspiel.dataset export <experiment output folder> [--split 0.7,0.15,0.15]` and
-`download <run id> --to DIR` ([cli.md](cli.md#datasets)). In Python:
+`download <run id> --to DIR` ([cli.md](cli.md#datasets)). The export runs as a Gleitzeit task, where neither
+`GLEITZEIT_API_URL` nor the token reaches it: it refuses to start unless the configured Gleitzeit is the default
+`http://localhost:8000` (0.5.5, P11). For a Gleitzeit at any address:
+
+`python -m planspiel.dataset rows <experiment output folder> --to DIR` (0.5.5) reads every complete world in this
+process from the configured Gleitzeit (`GLEITZEIT_API_URL` and the client's own token), verifies each source run,
+replays and checks each world as the export does, and writes `outcomes.jsonl` (each subject's outcomes per world),
+`paths.jsonl` (every realized requirement, and every pathway leg: departure, arrival, access, combination, leaving,
+ready, failed) and `manifest.json` (the address, the worlds, their final hashes and source runs, file digests).
+In Python: `planspiel.dataset.rows(out_dir, to, scenario=None, deep=False)`.
+
+In Python:
 
 ```python
 planspiel.dataset.export_to(folder, worlds, scenario, experiment_id, split, fmt='parquet', left_out=None, experiment_summary=None, truth_mode='full', split_mode='stable', split_salt='planspiel', verify_sources=True, deep=False)

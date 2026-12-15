@@ -94,6 +94,8 @@ outside them.
 
 The complete worlds of an experiment, replayed, verified and written as four tables and a manifest -
 by a Gleitzeit run, whose files they become ([tutorial, limits](tutorial-scenarios.md#limits-today)).
+Only against the default Gleitzeit (`http://localhost:8000`): its task cannot reach another address or its token,
+so with `GLEITZEIT_API_URL` set elsewhere it refuses (exit 2) and points to `rows` (0.5.5, P11).
 
 | Option | |
 |---|---|
@@ -113,6 +115,21 @@ The files of an export run, each checked against its recorded SHA-256.
 |---|---|
 | `run_id` | the export's Gleitzeit run |
 | `--to DIR` | where to write them |
+
+### `python -m planspiel.dataset rows <experiment output>`
+
+(0.5.5) The raw rows of an experiment's complete worlds from the configured Gleitzeit at **any** address - read in
+this process with `GLEITZEIT_API_URL` and the client's own token; every source run verified, every world replayed
+and checked: `outcomes.jsonl` (each subject's outcomes per world), `paths.jsonl` (every realized requirement and
+pathway leg - departure, arrival, access, combination, leaving, ready, failed) and `manifest.json` (the address, the
+worlds with their final hashes and source runs, file digests).
+
+| Option | |
+|---|---|
+| `experiment_out` | the experiment's output folder (runs.jsonl, experiment.yaml) |
+| `--to DIR` | where to write them |
+| `--scenario NAME` | the scenario, if not the one in experiment.yaml |
+| `--deep` | verify every source run's evidence deep |
 
 ## Validation of the statistics
 
