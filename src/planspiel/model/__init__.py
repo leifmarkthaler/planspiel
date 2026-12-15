@@ -119,10 +119,18 @@ class Model:
         self.requirements: Dict[str, Dict] = {}
         self.pathways: Dict[str, Dict] = {}
         self.demand_spec: Dict[str, Dict] = {}
+        self.calendars: Dict[str, Dict] = {}
 
     def _declared(self) -> set:
         return set(self.facilities) | set(self.pools) | set(self.requirements) | set(self.pathways) | \
-            set(self.demand_spec)
+            set(self.demand_spec) | set(self.calendars)
+
+    def calendar(self, name: str, open, clock0: Optional[int] = None, weekday0: int = 0) -> "Model":
+        """D27: recurring availability - opening windows ({days, from, until}: weekdays 0 = Monday, minutes of the
+        day; until not after from runs across midnight), relative to `clock0` (the minute of the day at world minute
+        0; none: the region's) and `weekday0` (the weekday of world day 0). A pool or facility names it; outside its
+        windows the units are closed (announced blocks)."""
+        return self._resource("calendar", name, lambda: _res.calendar_part(open, clock0, weekday0), self.calendars)
 
     def _resource(self, kind: str, name: str, build: Callable[[], Dict], into: Dict) -> "Model":
         try:
@@ -151,12 +159,15 @@ class Model:
             raise ModelError(str(e)) from None
         return self
 
-    def facility(self, name: str, place: str, capabilities=()) -> "Model":
-        """A facility at a place (of the region, if one is declared), with its structural capabilities."""
-        return self._resource("facility", name, lambda: _res.facility_part(place, capabilities), self.facilities)
+    def facility(self, name: str, place: str, capabilities=(), calendar: Optional[str] = None) -> "Model":
+        """A facility at a place (of the region, if one is declared), with its structural capabilities; `calendar`
+        (D27): its opening times, for every pool there."""
+        return self._resource("facility", name, lambda: _res.facility_part(place, capabilities, calendar),
+                              self.facilities)
 
     def pool(self, name: str, units, at: Optional[str] = None, provides=(), occupied_until=None,
-             blocks=(), base: Optional[str] = None, returns: Optional[str] = None) -> "Model":
+             blocks=(), base: Optional[str] = None, returns: Optional[str] = None,
+             calendar: Optional[str] = None) -> "Model":
         """Capacity: `units` (a count, or one attribute dict per unit); `at` a facility (None: shared);
         `provides` capabilities. Availability, drawn per world and unit: `occupied_until` (busy from 0 until then)
         and `blocks` ({start, until, when}). Draws may read `unit` and the unit's attributes.
@@ -164,7 +175,7 @@ class Model:
         current location; `returns='base'` - every trip ends with the return to the base (else the unit stays where
         the trip ended)."""
         return self._resource("pool", name, lambda: _res.pool_part(units, at, provides, occupied_until, blocks,
-                                                                   base, returns), self.pools)
+                                                                   base, returns, calendar), self.pools)
 
     def requirement(self, name: str, alternatives, latest=None, on=(), when=None, choose=None, unavailable=None,
                     retry_every=None, retries: Optional[int] = None, priority=None) -> "Model":
@@ -410,12 +421,14 @@ class Model:
             w = spec.get("weather")
             if w is not None:
                 M.weather(w["every"], w["wind_ms"], w["visibility_km"])
+            for k, c in (spec.get("calendars") or {}).items():
+                M.calendar(k, c["open"], clock0=c["clock0"], weekday0=c["weekday0"])
             for k, f in spec["facilities"].items():
-                M.facility(k, f["place"], f["capabilities"])
+                M.facility(k, f["place"], f["capabilities"], calendar=f.get("calendar"))
             for k, pl in spec["pools"].items():
                 M.pool(k, pl["attrs"] if pl["attrs"] is not None else pl["units"], at=pl["at"],
                        provides=pl["provides"], occupied_until=pl["occupied_until"], blocks=pl["blocks"],
-                       base=pl.get("base"), returns=pl.get("returns"))
+                       base=pl.get("base"), returns=pl.get("returns"), calendar=pl.get("calendar"))
             for k, rq in spec["requirements"].items():
                 M.requirement(k, [[{x: v for x, v in n.items() if v is not None} for n in alt]
                                   for alt in rq["alternatives"]], latest=rq["latest"], on=rq["on"], when=rq["when"],

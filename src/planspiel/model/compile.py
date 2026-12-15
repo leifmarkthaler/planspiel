@@ -102,6 +102,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
     FACILITIES, POOLS = spec.get("facilities") or {}, spec.get("pools") or {}
     REQUIREMENTS, PATHWAYS = spec.get("requirements") or {}, spec.get("pathways") or {}
     DEMAND = spec.get("demand") or {}
+    CALENDARS = spec.get("calendars") or {}
     REGION = declared.load(spec.get("region")) if USES_RESOURCES else None
     REGION_SPEC = spec.get("region") or {}
     HELD = spec["horizon_min"] + 1_000_000          # D24: a held booking lasts until here unless its event releases it
@@ -265,8 +266,37 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                     elif hi > lo and lo <= spec["horizon_min"]:
                         reveals.setdefault(lo, []).append({"pool": name, "unit": u, "until": hi,
                                                            "interrupts": blk.get("interrupts", False)})
+        for name in sorted(POOLS):                            # D27: closed outside the calendars' windows
+            pl = POOLS[name]
+            cals = [c for c in (pl.get("calendar"), (FACILITIES.get(pl["at"]) or {}).get("calendar")) if c]
+            for c in cals:
+                for lo, hi in closed(CALENDARS[c]):
+                    for u in range(pl["units"]):
+                        resources.block(state, name, u, lo, hi, f"calendar {c}")
         for minute in sorted(reveals):
             core.schedule(state, minute, "op", PRIORITIES["start"], op="reveal", blocks=reveals[minute])
+
+    def closed(cal: Dict) -> List[Tuple[int, int]]:
+        """D27: the closed intervals of a calendar from world minute 0 to two days past the horizon (so that a
+        booking running past the horizon meets its closing)."""
+        clock0 = cal["clock0"] if cal["clock0"] is not None else REGION_SPEC.get("clock0", 0)
+        end = spec["horizon_min"] + 2 * 1440
+        opened = []
+        for d in range(-1, (end + clock0) // 1440 + 2):
+            day0 = d * 1440 - clock0                          # world minute of that day's 00:00
+            for w in cal["open"]:
+                if w["days"] is None or (cal["weekday0"] + d) % 7 in w["days"]:
+                    lo = day0 + w["from"]
+                    hi = day0 + w["until"] + (1440 if w["until"] <= w["from"] else 0)
+                    opened.append((max(0, lo), min(end, hi)))
+        out, t = [], 0
+        for lo, hi in sorted(x for x in opened if x[1] > x[0]):
+            if lo > t:
+                out.append((t, lo))
+            t = max(t, hi)
+        if t < end:
+            out.append((t, end))
+        return out
 
     def weather_at(state: Dict, minute: int) -> Dict:
         """The weather at a world minute: its slot's drawn values (keyed per world and slot); calm without one."""

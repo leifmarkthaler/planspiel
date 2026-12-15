@@ -90,14 +90,41 @@ def weather_part(every: int, wind_ms, visibility_km) -> Dict:
     return {"every": every, "wind_ms": _text(wind_ms), "visibility_km": _text(visibility_km)}
 
 
-def facility_part(place: str, capabilities) -> Dict:
+def facility_part(place: str, capabilities, calendar=None) -> Dict:
     caps = list(capabilities or [])
     if len(set(caps)) != len(caps) or not all(isinstance(c, str) and c for c in caps):
         raise DeclarationError("facility: capabilities - distinct names")
-    return {"place": place, "capabilities": caps}
+    out = {"place": place, "capabilities": caps}
+    if calendar is not None:                   # D27: the facility's opening times (only when used - D21)
+        out["calendar"] = calendar
+    return out
 
 
-def pool_part(units, at, provides, occupied_until, blocks, base=None, returns=None) -> Dict:
+def calendar_part(open_windows, clock0=None, weekday0=0) -> Dict:
+    """D27: recurring opening windows - {days (weekdays a window starts on, 0 = Monday; none: every day), from,
+    until (minutes of the day; until not after from: across midnight)}; clock0: the minute of the day at world minute
+    0 (none: the region's, else 0); weekday0: the weekday of world day 0."""
+    windows = []
+    for w in open_windows or []:
+        if set(w) - {"days", "from", "until"} or w.get("from") is None or w.get("until") is None:
+            raise DeclarationError("calendar: a window is {days, from, until}")
+        days = w.get("days")
+        if days is not None and (not days or not all(isinstance(d, int) and 0 <= d <= 6 for d in days)):
+            raise DeclarationError("calendar: days - weekdays 0 (Monday) to 6 (Sunday)")
+        for k in ("from", "until"):
+            if not isinstance(w[k], int) or not 0 <= w[k] <= 1440:
+                raise DeclarationError(f"calendar: {k} - a minute of the day (0-1440)")
+        windows.append({"days": sorted(days) if days is not None else None, "from": w["from"], "until": w["until"]})
+    if not windows:
+        raise DeclarationError("calendar: at least one open window")
+    if clock0 is not None and (not isinstance(clock0, int) or not 0 <= clock0 < 1440):
+        raise DeclarationError("calendar: clock0 - the minute of the day at world minute 0")
+    if not isinstance(weekday0, int) or not 0 <= weekday0 <= 6:
+        raise DeclarationError("calendar: weekday0 - 0 (Monday) to 6")
+    return {"open": windows, "clock0": clock0, "weekday0": weekday0}
+
+
+def pool_part(units, at, provides, occupied_until, blocks, base=None, returns=None, calendar=None) -> Dict:
     if isinstance(units, int) and not isinstance(units, bool):
         n, attrs = units, None
     elif isinstance(units, list) and all(isinstance(u, dict) for u in units):
@@ -136,6 +163,8 @@ def pool_part(units, at, provides, occupied_until, blocks, base=None, returns=No
         out["base"] = base
     if returns is not None:
         out["returns"] = returns
+    if calendar is not None:                   # D27 (only when used - D21)
+        out["calendar"] = calendar
     return out
 
 
@@ -272,6 +301,8 @@ def in_spec(model) -> Dict:
            "resources_schema": RESOURCES_SCHEMA}
     if model.demand_spec:                      # D22 - only when used (D21)
         out["demand"] = model.demand_spec
+    if model.calendars:                        # D27
+        out["calendars"] = model.calendars
     return out
 
 
@@ -373,6 +404,11 @@ def problems(spec: Dict, subject_names: set, triggers_ok) -> List[str]:
         unknown = sorted(parse(text).names - known - extra)
         if unknown:
             out.append(f"{where}: unknown names {unknown}")
+    calendars = spec.get("calendars") or {}
+    for kind, items in (("facility", facilities), ("pool", pools)):
+        for name, x in items.items():
+            if x.get("calendar") is not None and x["calendar"] not in calendars:
+                out.append(f"{kind} {name}: calendar {x['calendar']!r} is not declared")
     for name, f in facilities.items():
         if places is not None and f["place"] not in places:
             out.append(f"facility {name}: unknown place {f['place']!r} (not in region {region['name']})")
