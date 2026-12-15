@@ -128,17 +128,22 @@ def pool_part(units, at, provides, occupied_until, blocks, base=None, returns=No
 
 
 def need_part(need: Dict) -> Dict:
-    extra = set(need) - {"pool", "capability", "at", "minutes", "where"}
+    extra = set(need) - {"pool", "capability", "at", "minutes", "where", "hold"}
     if extra:
         raise DeclarationError(f"a need: unknown keys {sorted(extra)}")
     if (need.get("pool") is None) == (need.get("capability") is None):
         raise DeclarationError("a need names a pool, or a capability at a facility")
     if need.get("capability") is not None and need.get("at") is None:
         raise DeclarationError(f"the need for {need['capability']}: at which facility (at=)")
-    if need.get("minutes") is None:
-        raise DeclarationError("a need: how many minutes the unit is held (minutes=)")
-    return {"pool": need.get("pool"), "capability": need.get("capability"), "at": need.get("at"),
-            "minutes": _text(need["minutes"]), "where": _text(need.get("where"))}
+    if need.get("minutes") is None and need.get("hold") is None:
+        raise DeclarationError("a need: how many minutes the unit is held (minutes=), or until which event (hold=)")
+    if need.get("minutes") is not None and need.get("hold") is not None:
+        raise DeclarationError("a need: minutes or hold, not both")
+    out = {"pool": need.get("pool"), "capability": need.get("capability"), "at": need.get("at"),
+           "minutes": _text(need.get("minutes")), "where": _text(need.get("where"))}
+    if need.get("hold") is not None:           # D24: held until the subject's event (only when used - D21)
+        out["hold"] = need["hold"]
+    return out
 
 
 CHOICES = ("first", "earliest")                # D18: how a requirement chooses among its alternatives
@@ -212,7 +217,8 @@ def expressions(spec: Dict):
                 yield f"requirement {name}.{k}", r[k], set()
         for a, alt in enumerate(r["alternatives"], 1):
             for n in alt:
-                yield f"requirement {name}[{a}].minutes", n["minutes"], set()
+                if n["minutes"] is not None:
+                    yield f"requirement {name}[{a}].minutes", n["minutes"], set()
     for name, pw in (spec.get("pathways") or {}).items():
         if pw["when"]:
             yield f"pathway {name}.when", pw["when"], set()
@@ -264,6 +270,7 @@ def problems(spec: Dict, subject_names: set, triggers_ok) -> List[str]:
         return [str(e)]
     places = set(region["places"]) if region else None
     facilities, pools = spec["facilities"], spec["pools"]
+    events = {k for k, n in spec["nodes"].items() if n["kind"] == "event"}
     requirements, pathways = spec["requirements"], spec["pathways"]
     known = subject_names | set(spec["params"])
     for where, text, extra in expressions(spec):
@@ -287,6 +294,8 @@ def problems(spec: Dict, subject_names: set, triggers_ok) -> List[str]:
         for a, alt in enumerate(r["alternatives"], 1):
             for need in alt:
                 label = f"requirement {name}[{a}]"
+                if need.get("hold") is not None and need["hold"] not in events:
+                    out.append(f"{label}: hold until {need['hold']!r}, which is no event of the model")
                 if need["pool"] is not None and need["pool"] not in pools:
                     out.append(f"{label}: unknown pool {need['pool']!r}")
                     continue

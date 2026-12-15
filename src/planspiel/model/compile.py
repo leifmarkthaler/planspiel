@@ -103,6 +103,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
     REQUIREMENTS, PATHWAYS = spec.get("requirements") or {}, spec.get("pathways") or {}
     REGION = declared.load(spec.get("region")) if USES_RESOURCES else None
     REGION_SPEC = spec.get("region") or {}
+    HELD = spec["horizon_min"] + 1_000_000          # D24: a held booking lasts until here unless its event releases it
     WEATHER = spec.get("weather")
     fields = fields_of(spec)
     roles = sorted({n["role"] for n in nodes.values() if n["kind"] == "action"})
@@ -270,7 +271,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
     def need_pools(need: Dict) -> List[str]:
         return declared.pools_for(spec, need)
 
-    def request_now(state: Dict, p: Dict, rname: str, key: List) -> Dict:
+    def request_now(state: Dict, p: Dict, rname: str, key: List, path_name: Optional[str] = None) -> Dict:
         """The requirement, now: its combinations in order, each all-or-none with a common start
         (resources.allocate_joint(..., together=True)) no later than `latest`; the first that succeeds is booked."""
         r, now = REQUIREMENTS[rname], state["clock"]
@@ -298,7 +299,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                                    f"{need['where']}")
                     break
                 per_need.append(options)
-                minutes.append(int(round(evaluate(state, p, need["minutes"], f"req:{rname}", key + [a, j], now))))
+                minutes.append(HELD - now if need.get("hold") is not None else
+                               int(round(evaluate(state, p, need["minutes"], f"req:{rname}", key + [a, j], now))))
             if len(per_need) < len(alt):
                 continue
             best, last_why = None, None
@@ -330,6 +332,11 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             _, a, requests = min(candidates, key=lambda c: (c[0], c[1]))     # earliest; ties: declared order
             booked, why = resources.allocate_joint(state, requests, f"requirement {rname}", together=True)
             if why is None:
+                holds = [n.get("hold") for n in r["alternatives"][a - 1]]
+                for b, event in zip(booked, holds):
+                    if event is not None:                   # D24: released when the subject's event occurs
+                        p.setdefault("holds", {}).setdefault(event, []).append(
+                            {"pool": b["resource"], "booking": b["booking"], "path": path_name})
                 return {"requested": now, "access": booked[0]["start"], "combination": a, "failed": False,
                         "bookings": [dict(x) for x in booked]}
             reasons.append(f"combination {a}: {why} (after its probe succeeded - not expected)")
@@ -356,6 +363,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         nothing booked in the world (resources.allocate_joint on a trial state)."""
         trial = {"clock": state["clock"], "resources": copy.deepcopy(state["resources"])}
         booked, why = resources.allocate_joint(trial, requests, f"requirement {rname} (probe)", together=True)
+        if why is None and booked[0]["start"] >= HELD:
+            return None, "a unit is held until an event (its release is not known)"
         return (booked[0]["start"], None) if why is None else (None, why)
 
     def place_of(where: str) -> str:
@@ -467,7 +476,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         pw, rec, now = PATHWAYS[k], p["paths"][k], state["clock"]
         L, mine = pw["legs"][n], p["paths"][k]["legs"][n]
         if L["requirement"] is not None:
-            r = request_now(state, p, L["requirement"], ["path", k, n])
+            r = request_now(state, p, L["requirement"], ["path", k, n], path_name=k)
             mine.update(access=r["access"], combination=r["combination"],
                         provides=sorted({c for b in r["bookings"] for c in POOLS[b["resource"]]["provides"]}))
             rec["bookings"] += r["bookings"]
@@ -645,7 +654,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                                                                        "when", now):
                 return None
             if op == "request":
-                p["paths"][k] = request_now(state, p, k, ["request", now])
+                p["paths"][k] = request_now(state, p, k, ["request", now], path_name=k)
             else:
                 start_pathway(state, p, k)
         elif op == "leg":
@@ -664,6 +673,11 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         p[where][k] = state["clock"]
         p["updated"][k] = state["clock"]
         changed(state, p, k)
+        for h in (p.get("holds") or {}).pop(k, []):          # D24: bookings held until this event end now
+            resources.release(state, h["pool"], h["booking"], reason=f"held until {k}")
+            for b in p["paths"][h["path"]]["bookings"]:
+                if b["booking"] == h["booking"]:
+                    b["until"] = state["clock"]
         if n.get("terminal"):
             p["terminal"] = state["clock"]    # the minute it became terminal
             p["due"] = {}
