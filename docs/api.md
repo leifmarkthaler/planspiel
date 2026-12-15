@@ -153,6 +153,7 @@ called in the scenario's module as `compile_into(globals(), M)`.
 | `Model.pool(name, units, at=None, provides=(), occupied_until=None, blocks=(), base=None, returns=None)` | 0.5.5: capacity, unit attributes and per-world availability; vehicles: a `base` and `returns='base'` |
 | `Model.requirement(name, alternatives, latest=None, on=(), when=None, choose=None, unavailable=None, retry_every=None, retries=None, priority=None)` | 0.5.5: alternative combinations of resources needed together; `choose`: `'first'` (default) or `'earliest'`; `unavailable`: `'continue'` (default), `'wait'` or `'abort'`; `priority`: competing requests of a minute by it |
 | `Model.pathway(name, origin, legs, on=(), when=None)` | 0.5.5: transport legs, stops and a requirement at each facility |
+| `Model.demand(name, needs, interarrival, start='0', until=None, latest=None)` | 0.5.5: background demand competing for the pools - arrivals drawn per world, each booking its needs together |
 | `Model.reveals(node, field, reason)` | declares an intended revelation (see `REVEALING`) |
 | `Model.spec()`, `Model.digest()`, `Model.problems()` | the canonical model as JSON (model schema 2: with its declaration order), its digest, what is wrong with it |
 | `Model.policy(name, role, fields, doc='')` | a declared scripted policy - `{field: expression}` over what `role` observes and the parameters; in `POLICIES` after `compile_into` |

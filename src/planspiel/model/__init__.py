@@ -118,9 +118,11 @@ class Model:
         self.pools: Dict[str, Dict] = {}
         self.requirements: Dict[str, Dict] = {}
         self.pathways: Dict[str, Dict] = {}
+        self.demand_spec: Dict[str, Dict] = {}
 
     def _declared(self) -> set:
-        return set(self.facilities) | set(self.pools) | set(self.requirements) | set(self.pathways)
+        return set(self.facilities) | set(self.pools) | set(self.requirements) | set(self.pathways) | \
+            set(self.demand_spec)
 
     def _resource(self, kind: str, name: str, build: Callable[[], Dict], into: Dict) -> "Model":
         try:
@@ -178,6 +180,13 @@ class Model:
         return self._resource("requirement", name, lambda: _res.requirement_part(
             alternatives, latest, [_trigger(t) for t in on], when, choose, unavailable, retry_every, retries,
             priority), self.requirements)
+
+    def demand(self, name: str, needs, interarrival, start="0", until=None, latest=None) -> "Model":
+        """D22: background demand competing for the pools - arrivals from `start`, each `interarrival` minutes after
+        the previous (an expression, drawn per world and arrival; at least one minute), until `until`; each books
+        its `needs` together (like a requirement's combination), lost if it cannot start within `latest`."""
+        return self._resource("demand", name, lambda: _res.demand_part(needs, interarrival, start, until, latest),
+                              self.demand_spec)
 
     def pathway(self, name: str, origin: str, legs, on=(), when=None) -> "Model":
         """Legs to facilities ({to, mode | minutes, vehicle, stop, requirement}); started when a trigger in `on`
@@ -416,6 +425,9 @@ class Model:
             for k, pw in spec["pathways"].items():
                 M.pathway(k, pw["origin"], [{x: v for x, v in leg.items() if v is not None} for leg in pw["legs"]],
                           on=pw["on"], when=pw["when"])
+            for k, d in (spec.get("demand") or {}).items():
+                M.demand(k, [{x: v for x, v in n.items() if v is not None} for n in d["needs"]], d["interarrival"],
+                         start=d["start"], until=d["until"], latest=d["latest"])
         if M.digest() != core.digest(spec):
             raise ModelError("from_spec: the rebuilt model's digest differs from the spec's - not a canonical "
                              "model of this compiler")

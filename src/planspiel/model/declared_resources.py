@@ -192,6 +192,18 @@ def requirement_part(alternatives, latest, on, when, choose=None, unavailable=No
     return out
 
 
+def demand_part(needs, interarrival, start, until, latest) -> Dict:
+    """D22: background demand - arrivals from `start`, each after a drawn `interarrival` (per world, keyed), until
+    `until`; each books its needs together like a subject's request (lost if not within `latest`)."""
+    if interarrival is None:
+        raise DeclarationError("demand: interarrival - the minutes between arrivals (an expression; a rate r: "
+                               "exponential(1 / r))")
+    if not needs:
+        raise DeclarationError("demand: at least one need")
+    return {"needs": [need_part(n) for n in needs], "interarrival": _text(interarrival), "start": _text(start),
+            "until": _text(until), "latest": _text(latest)}
+
+
 def leg_part(leg: Dict) -> Dict:
     extra = set(leg) - {"to", "mode", "minutes", "vehicle", "stop", "requirement", "return", "sequence", "divert"}
     if extra:
@@ -252,12 +264,15 @@ def pathway_part(origin: str, legs, on, when) -> Dict:
 def in_spec(model) -> Dict:
     """The parts a model uses - nothing (an empty dict) for a model without them (D10)."""
     used = model.region_spec is not None or model.weather_spec is not None or any(
-        (model.facilities, model.pools, model.requirements, model.pathways))
+        (model.facilities, model.pools, model.requirements, model.pathways, model.demand_spec))
     if not used:
         return {}
-    return {"region": model.region_spec, "weather": model.weather_spec, "facilities": model.facilities,
-            "pools": model.pools, "requirements": model.requirements, "pathways": model.pathways,
-            "resources_schema": RESOURCES_SCHEMA}
+    out = {"region": model.region_spec, "weather": model.weather_spec, "facilities": model.facilities,
+           "pools": model.pools, "requirements": model.requirements, "pathways": model.pathways,
+           "resources_schema": RESOURCES_SCHEMA}
+    if model.demand_spec:                      # D22 - only when used (D21)
+        out["demand"] = model.demand_spec
+    return out
 
 
 def expressions(spec: Dict):
@@ -284,6 +299,13 @@ def expressions(spec: Dict):
                     yield f"requirement {name}[{a}].minutes", n["minutes"], set()
                 if n.get("offset") is not None:
                     yield f"requirement {name}[{a}].offset", n["offset"], set()
+    for name, d in (spec.get("demand") or {}).items():
+        for k in ("interarrival", "start", "until", "latest"):
+            if d[k]:
+                yield f"demand {name}.{k}", d[k], set()
+        for j, n in enumerate(d["needs"], 1):
+            if n["minutes"] is not None:
+                yield f"demand {name}.needs[{j}].minutes", n["minutes"], set()
     for name, pw in (spec.get("pathways") or {}).items():
         if pw["when"]:
             yield f"pathway {name}.when", pw["when"], set()
@@ -364,37 +386,38 @@ def problems(spec: Dict, subject_names: set, triggers_ok) -> List[str]:
             missing = sorted(set(p["provides"]) - set(facilities[p["at"]]["capabilities"]))
             if missing:
                 out.append(f"pool {name} provides {missing}, which facility {p['at']} does not declare")
+    needs = [(f"requirement {name}[{a}]", need) for name, r in requirements.items()
+             for a, alt in enumerate(r["alternatives"], 1) for need in alt] + \
+        [(f"demand {name}", need) for name, d in (spec.get("demand") or {}).items() for need in d["needs"]]
     for name, r in requirements.items():
-        for a, alt in enumerate(r["alternatives"], 1):
-            for need in alt:
-                label = f"requirement {name}[{a}]"
-                if need.get("hold") is not None and need["hold"] not in events:
-                    out.append(f"{label}: hold until {need['hold']!r}, which is no event of the model")
-                if need["pool"] is not None and need["pool"] not in pools:
-                    out.append(f"{label}: unknown pool {need['pool']!r}")
-                    continue
-                if need["capability"] is not None:
-                    if need["at"] not in facilities:
-                        out.append(f"{label}: unknown facility {need['at']!r}")
-                        continue
-                    if need["capability"] not in facilities[need["at"]]["capabilities"]:
-                        out.append(f"{label}: unknown capability {need['capability']!r} at {need['at']}")
-                        continue
-                    if not pools_for(spec, need):
-                        out.append(f"{label}: {need['capability']} at {need['at']} - no pool there provides it")
-                        continue
-                if need["where"]:
-                    attrs = set()
-                    for pn in pools_for(spec, need):
-                        attrs |= set().union(*[set(u) for u in pools[pn]["attrs"]]) if pools[pn]["attrs"] else set()
-                    unknown = sorted(parse(need["where"]).names - known - attrs - UNIT_NAMES)
-                    if unknown:
-                        out.append(f"{label}.where reads {unknown} - an attribute no unit of "
-                                   f"{', '.join(pools_for(spec, need))} has, and no name of the subject")
         for t in r["on"]:
             if not triggers_ok(t):
                 out.append(f"requirement {name}: trigger {t!r} names no start, event, released:<measure> or "
                            "decided:<action>")
+    for label, need in needs:
+        if need.get("hold") is not None and need["hold"] not in events:
+            out.append(f"{label}: hold until {need['hold']!r}, which is no event of the model")
+        if need["pool"] is not None and need["pool"] not in pools:
+            out.append(f"{label}: unknown pool {need['pool']!r}")
+            continue
+        if need["capability"] is not None:
+            if need["at"] not in facilities:
+                out.append(f"{label}: unknown facility {need['at']!r}")
+                continue
+            if need["capability"] not in facilities[need["at"]]["capabilities"]:
+                out.append(f"{label}: unknown capability {need['capability']!r} at {need['at']}")
+                continue
+            if not pools_for(spec, need):
+                out.append(f"{label}: {need['capability']} at {need['at']} - no pool there provides it")
+                continue
+        if need["where"]:
+            attrs = set()
+            for pn in pools_for(spec, need):
+                attrs |= set().union(*[set(u) for u in pools[pn]["attrs"]]) if pools[pn]["attrs"] else set()
+            unknown = sorted(parse(need["where"]).names - known - attrs - UNIT_NAMES)
+            if unknown:
+                out.append(f"{label}.where reads {unknown} - an attribute no unit of "
+                           f"{', '.join(pools_for(spec, need))} has, and no name of the subject")
     for name, pw in pathways.items():
         if places is not None and pw["origin"] not in places and pw["origin"] not in facilities:
             out.append(f"pathway {name}: unknown origin {pw['origin']!r}")

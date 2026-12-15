@@ -101,6 +101,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
     USES_RESOURCES = "resources_schema" in spec                 # 0.5.5 - nothing below runs for a model without
     FACILITIES, POOLS = spec.get("facilities") or {}, spec.get("pools") or {}
     REQUIREMENTS, PATHWAYS = spec.get("requirements") or {}, spec.get("pathways") or {}
+    DEMAND = spec.get("demand") or {}
     REGION = declared.load(spec.get("region")) if USES_RESOURCES else None
     REGION_SPEC = spec.get("region") or {}
     HELD = spec["horizon_min"] + 1_000_000          # D24: a held booking lasts until here unless its event releases it
@@ -833,6 +834,48 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                       ctx={**again, "deadline": deadline})
         return True
 
+    def schedule_arrival(state: Dict, name: str, i: int, at: int) -> None:
+        d = DEMAND[name]
+        until = spec["horizon_min"] if d["until"] is None else \
+            int(round(world_value(state, d["until"], "model:demand", [name, "until"], 0)))
+        if at < until and at <= spec["horizon_min"]:
+            core.schedule(state, max(at, state["clock"]), "op", PRIORITIES["hook"], op="arrival", demand=name, i=i)
+
+    def demand_arrival(state: Dict, name: str, i: int) -> None:
+        """D22: arrival i of a background demand books its needs together now - the unit of each by the start its
+        whole booking gets, across every pool that provides it (as a requirement's combination) - or is lost when it
+        cannot start within `latest`; the next arrival follows after a drawn interarrival (at least one minute)."""
+        d, now = DEMAND[name], state["clock"]
+        who = f"{name}#{i}"
+        minutes = [int(round(world_value(state, n["minutes"], "model:demand", [name, i, "minutes", j], now)))
+                   for j, n in enumerate(d["needs"])]
+        latest = None if d["latest"] is None else \
+            now + int(round(world_value(state, d["latest"], "model:demand", [name, i, "latest"], now)))
+        per_need = []
+        for n in d["needs"]:
+            options = []
+            for pname in need_pools(n):
+                attrs = state["resources"][pname].get("units") or [{}] * len(state["resources"][pname]["next_free"])
+                options += [(pname, u) for u in range(len(attrs)) if not n["where"] or
+                            world_value(state, n["where"], "model:demand", [name, i, "where"], now,
+                                        dict(attrs[u], unit=u))]
+            per_need.append(options)
+        best = None
+        for variant in itertools.product(*per_need):
+            requests = [{"pool": pname, "patient": who, "duration": minutes[j], "latest": latest, "choose": only(u)}
+                        for j, (pname, u) in enumerate(variant)]
+            start, why = probe(state, requests, f"demand {name}")
+            if why is None and (best is None or (start, list(variant)) < best[0]):
+                best = ((start, list(variant)), requests)
+        rec = {"at": now, "access": None, "lost": True, "bookings": []}
+        if best is not None:
+            booked, why = resources.allocate_joint(state, best[1], f"demand {name}", together=True)
+            if why is None:
+                rec.update(access=booked[0]["start"], lost=False, bookings=[dict(b) for b in booked])
+        state["demand"][name].append(rec)
+        gap = world_value(state, d["interarrival"], "model:demand", [name, i + 1, "interarrival"], now)
+        schedule_arrival(state, name, i + 1, now + max(1, int(round(gap))))
+
     def realized(p: Dict, name: str, what: str) -> Any:
         """A requirement's or pathway's realized value - None until it happened (or when it never did)."""
         rec = (p.get("paths") or {}).get(name)
@@ -912,6 +955,11 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         state = core.new_state(seed, sc, spec["horizon_min"], intervention=intervention)
         if USES_RESOURCES:
             set_up_pools(state)
+        if DEMAND:                                            # D22: the first arrival of each background demand
+            state["demand"] = {name: [] for name in sorted(DEMAND)}
+            for name in sorted(DEMAND):
+                first = int(round(world_value(state, DEMAND[name]["start"], "model:demand", [name, 0, "start"], 0)))
+                schedule_arrival(state, name, 0, first)
         for i in range(1, patients + 1):
             pid = _pid(i)
             p = {"id": pid, "index": i, "start": 0, "hidden": {}, "seen": {}, "released": {}, "actions": {},
@@ -948,6 +996,9 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
     def handle(state: Dict, event: Dict) -> Optional[str]:
         if event.get("op") == "reveal":                       # a world event - no subject
             reveal(state, event["blocks"])
+            return None
+        if event.get("op") == "arrival":                      # D22: background demand
+            demand_arrival(state, event["demand"], event["i"])
             return None
         if event.get("op") == "serve":                        # D23: this minute's competing requests, by priority
             batch = sorted(state.pop("serve_batch", []), key=lambda e: (-e["priority"], e["order"]))
