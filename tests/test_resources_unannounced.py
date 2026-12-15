@@ -128,7 +128,7 @@ def test_paired_worlds_are_equal_up_to_the_reveal():
         return final
     without = run([])
     surprise = run([SURPRISE])
-    announced = run([{"start": "20", "until": "50"}])
+    announced = run([{"start": "20", "until": "50", "when": None}])           # canonical form (when given)
     booked = lambda f: [(b["resource"], b["start"]) for sid in ("p01", "p02")
                         for b in f["patients"][sid]["paths"].get("operate" if sid == "p01" else "short",
                                                                 {"bookings": []})["bookings"]]
@@ -150,3 +150,55 @@ def test_the_flags_are_canonical():
     assert b["announced"] is False and "interrupts" not in b
     assert "announced" not in theatre({"start": "20", "until": "50"}).spec()["pools"]["or_room"]["blocks"][0]
     assert Model.from_spec(M.spec()).digest() == M.digest()
+
+
+# ---------------------------------------------------------------- after the first implementation: the paths not yet
+# covered above (a cut leg requirement that waits, a cut trip, a block revealed during a hold)
+
+def test_a_cut_leg_requirement_waits_while_the_subject_is_still_there():
+    # leg 1 (10 min) to the clinic: the room [10, 40) is booked at 10. The surprise [20, 50) interrupts it at 20;
+    # wait every 5, latest 60 (deadline 70): asked again at 25, the room is blocked until 50: access 50. The stop (60)
+    # keeps the subject there until 70; leg 2 (20 min) leaves at 70 as planned: ready = arrival 90
+    M = Model("legcut", "0.1", horizon_min=600, subjects=1)
+    M.facility("clinic", place="a", capabilities=["room"])
+    M.facility("hub", place="b")
+    M.pool("room", units=1, at="clinic", provides=["room"], blocks=[{**SURPRISE, "interrupts": True}])
+    M.requirement("see", alternatives=[[{"pool": "room", "minutes": "30"}]], latest="60", unavailable="wait",
+                  retry_every="5")
+    M.pathway("go", origin="home", on=["start"], legs=[
+        {"to": "clinic", "minutes": "10", "stop": "60", "requirement": "see"}, {"to": "hub", "minutes": "20"}])
+    M.outcome("seen", "realized('go', 'access:1')", kind="time")
+    M.outcome("ready", "realized('go', 'ready')", kind="time")
+    M.outcome("failed", "realized('go', 'failed')", kind="flag")
+    m, final = world(M)
+    assert m.outcome(final, "p01") == {"seen": 50, "ready": 90, "failed": False}
+
+
+def test_a_cut_trip_fails_its_leg_voids_the_arrival_and_returns_the_vehicle():
+    # p01's truck trip [0, 30) runs; p02 asks at 5 and is booked [30, 60) (a future trip to the depot). The surprise
+    # [10, 40) on the truck: p01's running trip finishes (residual [30, 40)), p02's future trip conflicts - cancelled:
+    # its leg fails, no arrival, and the truck is where p01's trip left it
+    M = Model("tripcut", "0.1", horizon_min=600, subjects=2, arrival="0 if index == 1 else 5")
+    M.facility("depot", place="depot")
+    M.pool("truck", units=1, blocks=[{"start": "10", "until": "40", "when": None, "announced": False}])
+    M.pathway("go", origin="yard", on=["start"], legs=[{"to": "depot", "minutes": "30", "vehicle": "truck"}])
+    M.outcome("arrival", "realized('go', 'arrival:1')", kind="time")
+    M.outcome("failed", "realized('go', 'failed')", kind="flag")
+    m, final = world(M)
+    assert m.outcome(final, "p01") == {"arrival": 30, "failed": False}
+    assert m.outcome(final, "p02") == {"arrival": None, "failed": True}
+
+
+def test_a_block_revealed_during_a_hold_starts_at_the_release():
+    # p01 holds the bed from 0 until discharge at 50; the surprise [20, 80) is revealed at 20 - the hold runs on, the
+    # block applies from the release (50) to 80. p02 asks at 60: blocked until 80 - access 80
+    M = Model("holdcut", "0.1", horizon_min=600, subjects=2, arrival="0 if index == 1 else 60")
+    M.event("discharge", at="50")
+    M.facility("ward", place="ward", capabilities=["bed"])
+    M.pool("bed", units=1, at="ward", provides=["bed"],
+           blocks=[{"start": "20", "until": "80", "when": None, "announced": False}])
+    M.requirement("admit", alternatives=[[{"pool": "bed", "hold": "discharge"}]], on=["start"], when="index == 1")
+    M.requirement("short", alternatives=[[{"pool": "bed", "minutes": "10"}]], on=["start"], when="index == 2")
+    M.outcome("short_access", "realized('short', 'access')", kind="time")
+    m, final = world(M)
+    assert m.outcome(final, "p02")["short_access"] == 80

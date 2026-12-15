@@ -234,7 +234,10 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
 
     def set_up_pools(state: Dict) -> None:
         """Every pool as a planspiel.resources pool; its drawn availability as blocks - per world and unit, before
-        any subject, so every subject and pathway of the world meets the same draws (D6)."""
+        any subject, so every subject and pathway of the world meets the same draws (D6). An unannounced block
+        (no lookahead, 0414dae) is drawn now but enters the pool only at its start: a reveal event, first at its
+        minute (priority of a start, scheduled before every subject); the blocks of one minute together."""
+        reveals: Dict[int, List[Dict]] = {}
         for name in sorted(POOLS):
             pl = POOLS[name]
             attrs = copy.deepcopy(pl["attrs"])
@@ -256,8 +259,13 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                                                extra)))
                     hi = int(round(world_value(state, blk["until"], "model:pool", [name, u, "block", b, "until"], 0,
                                                extra)))
-                    if hi > lo:
+                    if hi > lo and blk.get("announced", True):
                         resources.block(state, name, u, lo, hi, "block")
+                    elif hi > lo and lo <= spec["horizon_min"]:
+                        reveals.setdefault(lo, []).append({"pool": name, "unit": u, "until": hi,
+                                                           "interrupts": blk.get("interrupts", False)})
+        for minute in sorted(reveals):
+            core.schedule(state, minute, "op", PRIORITIES["start"], op="reveal", blocks=reveals[minute])
 
     def weather_at(state: Dict, minute: int) -> Dict:
         """The weather at a world minute: its slot's drawn values (keyed per world and slot); calm without one."""
@@ -361,7 +369,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         "pending": a retry is scheduled (op retry, with ctx) - the caller resumes when it resolves."""
         now = state["clock"]
         r = request_now(state, p, rname, key, path_name, deadline=ctx.get("deadline"), first=ctx["attempt"] == 1)
-        r["attempts"] = ctx["attempt"]
+        r["attempts"], r["key"] = ctx["attempt"], key
         if ctx["attempt"] > 1:
             r["requested"] = ctx["first"]
         req = REQUIREMENTS[rname]
@@ -370,16 +378,10 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             return r, "done"
         if mode == "abort":
             return r, "abort"
-        every = int(round(evaluate(state, p, req["retry_every"], f"req:{rname}", key + ["retry", ctx["attempt"]],
-                                   now)))
-        nxt = now + max(1, every)
-        out_of_tries = req.get("retries") is not None and ctx["attempt"] >= req["retries"] + 1
-        if out_of_tries or (r["deadline"] is not None and nxt > r["deadline"]) or nxt > spec["horizon_min"]:
-            return r, "done"
-        core.schedule(state, nxt, "op", PRIORITIES["hook"], op="retry", subject=p["id"], node=path_name,
-                      ctx={**ctx, "attempt": ctx["attempt"] + 1, "deadline": r["deadline"],
-                           "first": ctx.get("first", now)})
-        return r, "pending"
+        if retry_later(state, p, rname, key, path_name, {**ctx, "attempt": ctx["attempt"] + 1,
+                                                        "first": ctx.get("first", now)}, r["deadline"]):
+            return r, "pending"
+        return r, "done"
 
     def only(unit: int):
         """A choice (resources' `choose`) that takes exactly this unit."""
@@ -452,6 +454,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         """Leg n sets out now: its vehicle booked (if any) for the travel time, which is the leg's minutes or
         geo.route in the region from the booking's start; the arrival is an event."""
         pw, rec, now = PATHWAYS[k], p["paths"][k], state["clock"]
+        if rec.get("aborted"):
+            return
         L = pw["legs"][n]
         frm = place_of(pw["origin"]) if n == 0 else place_of(pw["legs"][n - 1]["to"])
         to = place_of(L["to"])
@@ -475,7 +479,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             unit = best_unit(state, L["vehicle"], p["id"], f"pathway {k} leg {n + 1}", length)
             a = resources.allocate(state, L["vehicle"], [p["id"]], f"pathway {k} leg {n + 1}", length,
                                    choose=only(unit))[0]
-            rec["bookings"].append(dict(a))
+            rec["bookings"].append({**a, "owner": {"kind": "vehicle", "path": k, "n": n}})
             depart, arrive_at = a["start"], a["until"]
         else:
             depart = now
@@ -535,7 +539,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                 resources.release(state, pname, a["booking"], reason=f"pathway {k} leg {n + 1}: {why['reason']}")
             return a["start"], None, {"approach": None, "vehicle_unit": unit, "return_minutes": None,
                                       "vehicle_moves": []}
-        rec["bookings"].append(dict(a))
+        rec["bookings"].append({**a, "owner": {"kind": "vehicle", "path": k, "n": n}})
         pick_up = a["start"] + parts["approach"]
         after = base if returns else to
         if after != before:
@@ -548,6 +552,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         """At the facility: the leg's requirement (or the first step of its sequence) requested now; after the
         stop, the next leg."""
         L, mine = PATHWAYS[k]["legs"][n], p["paths"][k]["legs"][n]
+        if p["paths"][k].get("aborted") or mine.get("cut_at") is not None:
+            return                                        # a stale arrival: its trip was cut (no lookahead)
         if L.get("sequence"):
             mine["steps"] = []
             step(state, p, k, n, 0)
@@ -560,10 +566,14 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
     def leg_requirement(state: Dict, p: Dict, k: str, n: int, ctx: Dict) -> None:
         """The leg's requirement, asked now (again, when waiting - D26); resolved: the next leg, or the abort."""
         L, rec, mine = PATHWAYS[k]["legs"][n], p["paths"][k], p["paths"][k]["legs"][n]
+        if rec.get("aborted"):
+            return
         r, how = attempt(state, p, L["requirement"], ["path", k, n], k, ctx)
         if how == "pending":
             return
-        mine.update(access=r["access"], combination=r["combination"], attempts=r["attempts"],
+        own(r["bookings"], {"kind": "leg", "path": k, "n": n})
+        mine.update(access=r["access"], combination=r["combination"], attempts=r["attempts"], deadline=r["deadline"],
+                    requested=r["requested"],
                     provides=sorted({c for b in r["bookings"] for c in POOLS[b["resource"]]["provides"]}))
         rec["bookings"] += r["bookings"]
         if r["failed"]:
@@ -572,6 +582,11 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         if how == "abort":
             rec["aborted"] = True
             return
+        if ctx.get("after_cut"):                             # asked again after a cut: the leg went on already
+            if not r["failed"] and n + 1 == len(PATHWAYS[k]["legs"]):
+                rec["ready"] = r["access"]
+            rec["failed"] = path_failed(k, rec)
+            return
         finish_leg(state, p, k, n, mine["arrive"], state["clock"])
 
     def step(state: Dict, p: Dict, k: str, n: int, i: int, ctx: Optional[Dict] = None) -> None:
@@ -579,10 +594,13 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         (after a step that was not available: after its request); the leg finishes with its last step."""
         L, rec, now = PATHWAYS[k]["legs"][n], p["paths"][k], state["clock"]
         mine, s = rec["legs"][n], PATHWAYS[k]["legs"][n]["sequence"][i]
+        if rec.get("aborted"):
+            return
         ctx = ctx or {"kind": "step", "n": n, "i": i, "attempt": 1, "first": now}
         r, how = attempt(state, p, s["requirement"], ["path", k, n, "step", i], k, ctx)
         if how == "pending":
             return
+        own(r["bookings"], {"kind": "step", "path": k, "n": n, "i": i})
         rec["bookings"] += r["bookings"]
         mine["steps"].append({"requirement": s["requirement"], "requested": r["requested"], "access": r["access"],
                               "combination": r["combination"], "failed": r["failed"], "attempts": r["attempts"],
@@ -623,6 +641,135 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                           node=k, n=n + 1)
         else:
             rec["ready"] = mine["access"] if (L["requirement"] is not None or L.get("sequence")) else arrived
+
+    def path_failed(k: str, rec: Dict) -> bool:
+        """A pathway failed when a leg could not be travelled (or its trip was cut), or a requirement or sequence
+        step of a reached leg has no access."""
+        for j, l in enumerate(rec["legs"]):
+            L = PATHWAYS[k]["legs"][j]
+            if l.get("reason") or (l.get("cut_at") is not None and l.get("arrive") is None):
+                return True
+            if L["requirement"] is not None and l.get("access") is None and "requested" in l:
+                return True
+            if any(s.get("access") is None for s in l.get("steps") or []):
+                return True
+        return False
+
+    def own(bookings: List[Dict], owner: Dict) -> None:
+        for b in bookings:
+            b["owner"] = owner
+
+    def reveal(state: Dict, blocks: List[Dict]) -> None:
+        """No lookahead (0414dae): unannounced blocks enter their pools now, all of this minute together. On a unit, a
+        running booking finishes (the block applies from its end to the block's original end; a D24 hold: from its
+        actual release) or, with `interrupts`, is released now; the block's conflicts - a booking starting now, later
+        ones - are released or cancelled. Then each affected requirement once: its companions cut too, its D26
+        consequence with its original deadline; a cut trip fails its leg (its arrival void, the vehicle back where
+        it was)."""
+        now, affected = state["clock"], []
+        for blk in blocks:
+            pname, u, until = blk["pool"], blk["unit"], blk["until"]
+            pool = state["resources"][pname]
+            start, defer = now, False
+            for b in [b for b in pool["bookings"] if b["unit"] == u and b["start"] < now < b["until"]]:
+                if blk["interrupts"]:
+                    affected.append(cut(state, pname, b["id"]))
+                elif b["until"] >= HELD:                    # a hold: the block starts at its actual release
+                    defer = True
+                    for q in state["patients"].values():
+                        for hs in (q.get("holds") or {}).values():
+                            for h in hs:
+                                if h["booking"] == b["id"]:
+                                    h["residual"] = {"unit": u, "until": until}
+                else:
+                    start = max(start, b["until"])
+            if not defer and start < until:
+                op = resources.block(state, pname, u, start, until, "unannounced (revealed at its start)")
+                for c in op["conflicts"]:
+                    affected.append(cut(state, pname, c["booking"]))
+        done = set()
+        for owner in affected:
+            if owner is None or owner[0] in done:
+                continue
+            done.add(owner[0])
+            sid, who = owner[1], owner[2]
+            for b in [b for rec in state["patients"][sid]["paths"].values() for b in rec.get("bookings", [])
+                      if b.get("owner") == who]:
+                cut(state, b["resource"], b["booking"])     # the companions of the same requirement or trip
+            consequence(state, state["patients"][sid], who)
+
+    def cut(state: Dict, pname: str, booking: str):
+        """A booking ends now (released if it has started - one starting now loses with no service - or cancelled);
+        its subject's record follows. Returns (owner key, subject, owner) or None."""
+        now, pool = state["clock"], state["resources"][pname]
+        b = next((x for x in pool["bookings"] if x["id"] == booking), None)
+        if b is None or b["until"] <= now and b["start"] < now:
+            return None
+        if b["start"] > now:
+            resources.cancel(state, pname, booking, "an unannounced block")
+        else:
+            resources.release(state, pname, booking, reason="an unannounced block")
+        for sid in sorted(state["patients"]):
+            for rec in (state["patients"][sid].get("paths") or {}).values():
+                for c in rec.get("bookings", []):
+                    if c.get("booking") == booking and c.get("resource") == pname and c.get("cut_at") is None:
+                        c.update(cut_at=now, until=max(c["start"], min(c["until"], now)),
+                                 cancelled=c["start"] > now)
+                        who = c.get("owner")
+                        if who:
+                            return (sid, *[str(who.get(x)) for x in ("kind", "name", "path", "n", "i")]), sid, who
+        return None
+
+    def consequence(state: Dict, p: Dict, who: Dict) -> None:
+        """The cut requirement's D26 consequence, once, with its original deadline; a cut trip fails its leg."""
+        now = state["clock"]
+        if who["kind"] == "request":
+            rec, rname = p["paths"][who["name"]], who["name"]
+            rec.update(access=None, combination=None, failed=True, cut_at=now)
+            if REQUIREMENTS[rname].get("unavailable") == "wait":
+                retry_later(state, p, rname, rec["key"], rname, {"kind": "request", "key": rec["key"],
+                            "attempt": rec["attempts"] + 1, "first": rec["requested"]}, rec["deadline"])
+            return
+        rec = p["paths"][who["path"]]
+        n, L = who["n"], PATHWAYS[who["path"]]["legs"][who["n"]]
+        mine = rec["legs"][n]
+        rec["failed"] = True
+        if who["kind"] == "vehicle":
+            for mv in mine.get("vehicle_moves") or []:
+                resources.move(state, L["vehicle"], mv["unit"], mv["from"], "trip cut by an unannounced block")
+            mine.update(arrive=None, cut_at=now, reason="the trip was cut by an unannounced block")
+            if n + 1 == len(PATHWAYS[who["path"]]["legs"]):
+                rec["ready"] = None
+            return
+        if who["kind"] == "step":
+            mine["steps"][who["i"]].update(access=None, combination=None, failed=True, cut_at=now)
+            rname = L["sequence"][who["i"]]["requirement"]
+        else:
+            mine.update(access=None, combination=None, cut_at=now)
+            rname = L["requirement"]
+            if n + 1 == len(PATHWAYS[who["path"]]["legs"]):
+                rec["ready"] = None
+        mode = REQUIREMENTS[rname].get("unavailable", "continue")
+        if mode == "abort":
+            rec["aborted"] = True
+        elif mode == "wait" and who["kind"] == "leg" and (mine.get("leaves") is None or mine["leaves"] > now):
+            retry_later(state, p, rname, ["path", who["path"], n], who["path"],
+                        {"kind": "leg", "n": n, "attempt": mine.get("attempts", 1) + 1, "first": mine["requested"],
+                         "after_cut": True}, mine.get("deadline"))
+
+    def retry_later(state: Dict, p: Dict, rname: str, key: List, path_name: str, ctx: Dict,
+                    deadline: Optional[int]) -> bool:
+        """D26 wait: the next attempt in retry_every minutes - unless the limit, the deadline or the horizon says no."""
+        req, now = REQUIREMENTS[rname], state["clock"]
+        every = int(round(evaluate(state, p, req["retry_every"], f"req:{rname}", key + ["retry", ctx["attempt"] - 1],
+                                   now)))
+        nxt = now + max(1, every)
+        if (req.get("retries") is not None and ctx["attempt"] > req["retries"] + 1) or \
+                (deadline is not None and nxt > deadline) or nxt > spec["horizon_min"]:
+            return False
+        core.schedule(state, nxt, "op", PRIORITIES["hook"], op="retry", subject=p["id"], node=path_name,
+                      ctx={**ctx, "deadline": deadline})
+        return True
 
     def realized(p: Dict, name: str, what: str) -> Any:
         """A requirement's or pathway's realized value - None until it happened (or when it never did)."""
@@ -730,6 +877,9 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         trigger(state, p, "start")
 
     def handle(state: Dict, event: Dict) -> Optional[str]:
+        if event.get("op") == "reveal":                       # a world event - no subject
+            reveal(state, event["blocks"])
+            return None
         p = state["patients"][event["subject"]]
         op, k, now = event["op"], event.get("node"), state["clock"]
         count = p["ops"].get(str(now), 0) + 1
@@ -796,6 +946,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             if op == "request":
                 p["paths"][k], _ = attempt(state, p, k, ["request", now], k, {"kind": "request", "attempt": 1,
                                                                                "key": ["request", now], "first": now})
+                own(p["paths"][k]["bookings"], {"kind": "request", "name": k})
             else:
                 start_pathway(state, p, k)
         elif op == "leg":
@@ -808,6 +959,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             ctx = event["ctx"]
             if ctx["kind"] == "request":
                 p["paths"][k], _ = attempt(state, p, k, ctx["key"], k, ctx)
+                own(p["paths"][k]["bookings"], {"kind": "request", "name": k})
             elif ctx["kind"] == "leg":
                 leg_requirement(state, p, k, ctx["n"], ctx)
             else:
@@ -826,6 +978,10 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         changed(state, p, k)
         for h in (p.get("holds") or {}).pop(k, []):          # D24: bookings held until this event end now
             resources.release(state, h["pool"], h["booking"], reason=f"held until {k}")
+            res = h.get("residual")                          # an unannounced block revealed during the hold
+            if res and state["clock"] < res["until"]:
+                resources.block(state, h["pool"], res["unit"], state["clock"], res["until"],
+                                "unannounced (revealed during a hold; from its release)")
             for b in p["paths"][h["path"]]["bookings"]:
                 if b["booking"] == h["booking"]:
                     b["until"] = state["clock"]

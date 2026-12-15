@@ -112,9 +112,20 @@ def pool_part(units, at, provides, occupied_until, blocks, base=None, returns=No
         raise DeclarationError("pool: at least one unit")
     out_blocks = []
     for b in blocks or []:
-        if set(b) - {"start", "until", "when"} or b.get("start") is None or b.get("until") is None:
-            raise DeclarationError("pool: a block is {start, until, when}")
-        out_blocks.append({"start": _text(b["start"]), "until": _text(b["until"]), "when": _text(b.get("when"))})
+        if set(b) - {"start", "until", "when", "announced", "interrupts"} or b.get("start") is None or \
+                b.get("until") is None:
+            raise DeclarationError("pool: a block is {start, until, when, announced, interrupts}")
+        blk = {"start": _text(b["start"]), "until": _text(b["until"]), "when": _text(b.get("when"))}
+        announced, interrupts = b.get("announced", True), b.get("interrupts", False)
+        if not isinstance(announced, bool) or not isinstance(interrupts, bool):
+            raise DeclarationError("pool: a block's announced and interrupts are true or false")
+        if interrupts and announced:
+            raise DeclarationError("pool: interrupts only for an unannounced block (announced=False)")
+        if not announced:                      # no lookahead (0414dae): known only from its start; defaults not written
+            blk["announced"] = False
+        if interrupts:
+            blk["interrupts"] = True
+        out_blocks.append(blk)
     out = {"units": n, "attrs": attrs, "at": at, "provides": list(provides or []),
            "occupied_until": _text(occupied_until), "blocks": out_blocks}
     if returns is not None and returns != "base":
