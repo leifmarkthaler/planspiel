@@ -1,0 +1,241 @@
+{
+ "arrival": "(index - 1) * 20",
+ "compiler": "0.4.0",
+ "doc": "invented example: repairs needing a crane and a certified welder together",
+ "facilities": {
+  "works": {
+   "capabilities": [
+    "lifting",
+    "welding"
+   ],
+   "place": "works"
+  },
+  "yard": {
+   "capabilities": [
+    "inspection"
+   ],
+   "place": "yard"
+  }
+ },
+ "hooks": {},
+ "horizon_min": 1440,
+ "interventions": {},
+ "key_scheme": "[subject, mechanism, opportunity, slot]; opportunity: baseline | init | [minute, n] | g | do",
+ "model_schema": 2,
+ "name": "declared_resources",
+ "nodes": {
+  "weight_kg": {
+   "doc": "",
+   "expr": "uniform(100, 1500)",
+   "kind": "baseline",
+   "observed": false,
+   "visible_to": null
+  }
+ },
+ "order": {
+  "fields": {},
+  "hooks": [],
+  "interventions": [],
+  "nodes": [
+   "weight_kg"
+  ],
+  "outcomes": [
+   "ready",
+   "not_repaired",
+   "welding_from"
+  ],
+  "policies": []
+ },
+ "outcomes": {
+  "not_repaired": {
+   "expr": "realized('direct', 'failed') if route == 1 else realized('via_yard', 'failed')",
+   "metric": {
+    "better": "lower",
+    "doc": "not_repaired",
+    "kind": "flag",
+    "safety": false,
+    "unit": null
+   }
+  },
+  "ready": {
+   "expr": "realized('direct', 'ready') if route == 1 else realized('via_yard', 'ready')",
+   "metric": {
+    "better": "lower",
+    "doc": "ready",
+    "kind": "time",
+    "safety": false,
+    "unit": "min"
+   }
+  },
+  "welding_from": {
+   "expr": "realized('direct', 'access@welding') if route == 1 else realized('via_yard', 'access@welding')",
+   "metric": {
+    "better": null,
+    "doc": "welding_from",
+    "kind": "time",
+    "safety": false,
+    "unit": "min"
+   }
+  }
+ },
+ "params": {
+  "route": 1
+ },
+ "pathways": {
+  "direct": {
+   "legs": [
+    {
+     "minutes": "70",
+     "mode": null,
+     "requirement": "repair",
+     "stop": null,
+     "to": "works",
+     "vehicle": "truck"
+    }
+   ],
+   "on": [
+    "start"
+   ],
+   "origin": "depot",
+   "when": "route == 1"
+  },
+  "via_yard": {
+   "legs": [
+    {
+     "minutes": "25",
+     "mode": null,
+     "requirement": "inspect",
+     "stop": "30",
+     "to": "yard",
+     "vehicle": "truck"
+    },
+    {
+     "minutes": "50",
+     "mode": null,
+     "requirement": "repair",
+     "stop": null,
+     "to": "works",
+     "vehicle": null
+    }
+   ],
+   "on": [
+    "start"
+   ],
+   "origin": "depot",
+   "when": "route == 2"
+  }
+ },
+ "policies": {},
+ "pools": {
+  "crane": {
+   "at": "works",
+   "attrs": null,
+   "blocks": [
+    {
+     "start": "120",
+     "until": "180",
+     "when": "bernoulli(0.3)"
+    }
+   ],
+   "occupied_until": "uniform(0, 90)",
+   "provides": [
+    "lifting"
+   ],
+   "units": 1
+  },
+  "inspector": {
+   "at": "yard",
+   "attrs": null,
+   "blocks": [],
+   "occupied_until": "uniform(0, 30)",
+   "provides": [
+    "inspection"
+   ],
+   "units": 1
+  },
+  "truck": {
+   "at": null,
+   "attrs": null,
+   "blocks": [],
+   "occupied_until": "uniform(0, 40)",
+   "provides": [],
+   "units": 2
+  },
+  "welder": {
+   "at": "works",
+   "attrs": [
+    {
+     "certified_kg": 500
+    },
+    {
+     "certified_kg": 2000
+    }
+   ],
+   "blocks": [],
+   "occupied_until": "uniform(0, 60)",
+   "provides": [
+    "welding"
+   ],
+   "units": 2
+  }
+ },
+ "priorities": {
+  "collect": 3,
+  "condition": 5,
+  "decide": 6,
+  "hook": 5,
+  "occur": 2,
+  "release": 4,
+  "set": 1,
+  "start": 0,
+  "update": 1
+ },
+ "region": null,
+ "requirements": {
+  "inspect": {
+   "alternatives": [
+    [
+     {
+      "at": "yard",
+      "capability": "inspection",
+      "minutes": "20",
+      "pool": null,
+      "where": null
+     }
+    ]
+   ],
+   "latest": null,
+   "on": [],
+   "when": null
+  },
+  "repair": {
+   "alternatives": [
+    [
+     {
+      "at": "works",
+      "capability": "lifting",
+      "minutes": "45",
+      "pool": null,
+      "where": null
+     },
+     {
+      "at": "works",
+      "capability": "welding",
+      "minutes": "45",
+      "pool": null,
+      "where": "certified_kg >= weight_kg"
+     }
+    ]
+   ],
+   "latest": "240",
+   "on": [],
+   "when": null
+  }
+ },
+ "resources_schema": 1,
+ "revealing": {},
+ "subjects": 5,
+ "temporal_semantics": "event-first/2.3",
+ "version": "0.1.0",
+ "weather": null
+}

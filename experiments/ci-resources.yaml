@@ -1,0 +1,16 @@
+# CI: declarative resources, capabilities, joint requirements and pathways (0.5.5) through the batch pipeline -
+# a model given as data (experiments/models/declared-resources.json, written by tests/reference/resources_example.py),
+# no scenario code. Nobody decides; the route is a world parameter, so both routes meet the same drawn world.
+# Also the source of the D14 check (tests/live/check_rows.py): raw rows out of a run on a non-default Gleitzeit.
+name: ci-resources
+scenario: model:models/declared-resources.json
+seeds: {start: 0, stop: 4}
+worlds:
+  patients: [5]
+parameters:
+  route: [1, 2]
+analysis:
+  primary: ready
+  compare: {axis: route, reference: 1}
+  bootstrap: 200
+concurrency: 8

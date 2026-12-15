@@ -7,6 +7,14 @@ every other run.
 
     python -m planspiel.dataset export experiments/out/<experiment> [--split 0.7,0.15,0.15] [--format parquet]
     python -m planspiel.dataset download <export run id> --to DIR
+    python -m planspiel.dataset rows experiments/out/<experiment> --to DIR
+
+`rows` (0.5.5, D14): the raw per-world results - each subject's outcomes and, for a model with declarative
+pathways and requirements, every realized time per pathway and leg - read in THIS process from the configured
+Gleitzeit (GLEITZEIT_API_URL and the client's own token), every source run verified, every world replayed and
+checked as for `export`; written as JSON lines with a manifest naming the address and the runs. It is the path for
+a Gleitzeit at any address: `export` runs inside a Gleitzeit task, where neither the address nor the token reaches
+it, so it refuses to start unless the configured address is the default one (P11).
 
 Every world is replayed from its recorded actions (core.step with an
 observer - nothing of the world changes) and checked step by step, failing
@@ -274,7 +282,8 @@ class ParquetWriter:
 # ---------------------------------------------------------------- one world
 
 def export_world(world: Dict, engine, experiment_id: str, split: str, emit, allow_other_engine: bool = False,
-                 allow_partial: bool = False, truth_mode: str = "full", batch_rows: int = BATCH_ROWS) -> Dict:
+                 allow_partial: bool = False, truth_mode: str = "full", batch_rows: int = BATCH_ROWS,
+                 on_final=None) -> Dict:
     """Replay one recorded world with the observer, verify it, hand its rows
     to emit(table, rows) in batches of at most `batch_rows`, return its
     summary. world: {world_id, seed, start, steps: [(run_id, record)],
@@ -384,6 +393,8 @@ def export_world(world: Dict, engine, experiment_id: str, split: str, emit, allo
     for pid in subjects(engine, state):
         for measure, v in sorted(engine.outcome(state, pid).items()):
             add("outcomes", {**ids, "run_id": ctx["run_id"], "subject": pid, "measure": measure, **encode(v)})
+    if on_final is not None:
+        on_final(state)                                    # the replayed, verified final state (rows, D14)
     for t, rows in buf.items():
         if rows:
             emit(t, rows)
@@ -656,6 +667,88 @@ if gz is not None:                      # the same decorators as before, applied
     export_dataset = gz.workflow(export_dataset)
 
 
+DEFAULT_API = "http://localhost:8000"
+
+
+def configured_api() -> str:
+    """The Gleitzeit this process is configured for (branch.API: GLEITZEIT_API_URL, else the default)."""
+    from .branch import API
+    return API
+
+
+def export_problem(api: str) -> Optional[str]:
+    """Why `export` cannot run against `api` (P11): its task runs inside Gleitzeit, where neither
+    GLEITZEIT_API_URL nor the token reaches it - it would read localhost:8000 with that server's token."""
+    if api.rstrip("/") != DEFAULT_API:
+        return (f"dataset export reads its source runs inside a Gleitzeit task, which cannot reach {api} (it would "
+                f"read {DEFAULT_API}) - use `python -m planspiel.dataset rows` for a Gleitzeit at another address")
+    return None
+
+
+def path_rows(engine, state: Dict, ids: Dict) -> List[Dict]:
+    """Every realized requirement and pathway of every subject (a model with declarative resources, 0.5.5): one
+    row per requirement, and one per pathway leg, with the pathway's own times on each of its rows."""
+    out = []
+    for sid in subjects(engine, state):
+        for name, rec in sorted((state["patients"][sid].get("paths") or {}).items()):
+            base = {**ids, "subject": sid, "name": name, "failed": rec.get("failed")}
+            if "legs" not in rec:
+                out.append({**base, "kind": "requirement", "leg": None, "requested": rec.get("requested"),
+                            "access": rec.get("access"), "combination": rec.get("combination")})
+                continue
+            for n, leg in enumerate(rec["legs"], 1):
+                out.append({**base, "kind": "pathway", "departure": rec.get("departure"), "ready": rec.get("ready"),
+                            "leg": n, "depart": leg.get("depart"), "arrive": leg.get("arrive"),
+                            "access": leg.get("access"), "combination": leg.get("combination"),
+                            "leaves": leg.get("leaves"), "reason": leg.get("reason")})
+    return out
+
+
+def rows(out_dir: str, to: str, scenario: Optional[str] = None, deep: bool = False) -> Dict:
+    """D14 (P11): the raw rows of an experiment's complete worlds, read in this process from the configured
+    Gleitzeit (configured_api() and the client's token) - each source run verified, each world replayed and
+    checked (export_world); written to `to` as outcomes.jsonl and paths.jsonl with manifest.json."""
+    import yaml
+    worlds, left, summary = read_experiment(out_dir)
+    with open(os.path.join(out_dir, "experiment.yaml")) as f:
+        exp = yaml.safe_load(f)
+    scenario = scenario or exp.get("scenario", "spondylodiscitis")
+    engine = load(scenario)
+    api = configured_api()
+    os.makedirs(to, exist_ok=True)
+    tables: Dict[str, List[Dict]] = {"outcomes": [], "paths": []}
+    summaries = []
+    for w in load_worlds(worlds, verify_sources=True, deep=deep):
+        kept: Dict[str, List[Dict]] = {"outcomes": []}
+
+        def emit(table, batch, kept=kept):
+            if table == "outcomes":
+                kept["outcomes"] += batch
+        final: Dict[str, Any] = {}
+        s = export_world(w, engine, exp["name"], "all", emit, on_final=lambda st: final.update(state=st))
+        summaries.append(s)
+        tables["outcomes"] += kept["outcomes"]
+        ids = {"world_id": w["world_id"], "seed": w["seed"], "run_id": (w.get("runs") or [None])[-1],
+               "config": w.get("config")}
+        tables["paths"] += path_rows(engine, final["state"], ids)
+    files = {}
+    for name, table in tables.items():
+        path = os.path.join(to, f"{name}.jsonl")
+        with open(path, "w") as f:
+            for r in table:
+                f.write(json.dumps(r, sort_keys=True, default=str) + "\n")
+        files[os.path.basename(path)] = file_digest(path)
+    manifest = {"gleitzeit": api, "scenario": scenario if isinstance(scenario, str) else engine.SCENARIO["name"],
+                "worlds": [{"world_id": s["world_id"], "seed": s["seed"], "runs": s["runs"],
+                            "final_hash": s["final_hash"], "source_histories": s["source_histories"]}
+                           for s in summaries],
+                "left_out": [w["world_id"] for w in left], "rows": {k: len(v) for k, v in tables.items()},
+                "files": files}
+    with open(os.path.join(to, "manifest.json"), "w") as f:
+        json.dump(manifest, f, indent=1, sort_keys=True, default=str)
+    return manifest
+
+
 async def download(run_id: str, to: str, chunk: int = 1 << 20) -> List[str]:
     """The files of an export run, streamed to disk and checked against their recorded SHA-256."""
     import urllib.request
@@ -711,10 +804,23 @@ if __name__ == "__main__":
     d = sub.add_parser("download", help="the files of an export run, checked against their digests")
     d.add_argument("run_id")
     d.add_argument("--to", required=True)
+    r = sub.add_parser("rows", help="the raw per-world rows (outcomes, realized pathway times), read in this process "
+                                    "from the configured Gleitzeit - any address (D14)")
+    r.add_argument("experiment_out")
+    r.add_argument("--to", required=True)
+    r.add_argument("--scenario", default=None, help="the scenario, if not the one in experiment.yaml")
+    r.add_argument("--deep", action="store_true")
     args = parser.parse_args()
     if args.cmd == "download":
         print("\n".join(asyncio.run(download(args.run_id, args.to))))
         sys.exit(0)
+    if args.cmd == "rows":
+        print(json.dumps(rows(args.experiment_out, args.to, args.scenario, args.deep)["rows"]))
+        sys.exit(0)
+    refused = export_problem(configured_api())
+    if refused:
+        print(refused, file=sys.stderr)
+        sys.exit(2)
     import yaml
     with open(os.path.join(args.experiment_out, "experiment.yaml")) as f:
         exp = yaml.safe_load(f)
