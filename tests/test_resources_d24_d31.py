@@ -144,3 +144,55 @@ def test_d25_a_sequence_is_canonical_and_checked():
     with pytest.raises(ModelError, match="sequence"):
         Model("y", "0.1", horizon_min=10).pathway("p", origin="a", legs=[
             {"to": "f", "minutes": "1", "requirement": "r", "sequence": [{"requirement": "r"}]}])
+
+
+# ---------------------------------------------------------------- D31: staggered starts within a combination
+
+def staggered(or_block=None, anaesthetist_block=None, latest=None):
+    """The incision (OR, 60 min) is the reference; anaesthesia starts 15 minutes before it and lasts 75 - booked
+    together, all or none. The request comes at minute 0."""
+    M = Model("staggered", "0.1", horizon_min=1000, subjects=1)
+    M.facility("centre", place="city", capabilities=["surgery", "anaesthesia"])
+    M.pool("or_room", units=1, at="centre", provides=["surgery"],
+           blocks=[or_block] if or_block else [])
+    M.pool("anaesthetist", units=1, at="centre", provides=["anaesthesia"],
+           blocks=[anaesthetist_block] if anaesthetist_block else [])
+    M.requirement("operate", latest=latest, on=["start"], alternatives=[[
+        {"pool": "or_room", "minutes": "60"},
+        {"pool": "anaesthetist", "minutes": "75", "offset": "-15"}]])
+    M.outcome("access", "realized('operate', 'access')", kind="time")
+    M.outcome("failed", "realized('operate', 'failed')", kind="flag")
+    return M
+
+
+def test_d31_an_offset_need_starts_before_the_reference():
+    # anaesthesia at R - 15 >= 0: R = 15; anaesthetist [0, 75), OR [15, 75); access (the reference start) 15
+    m, final = world(staggered())
+    assert m.outcome(final, "p01") == {"access": 15, "failed": False}
+    assert sorted(bookings(final, "p01", "operate")) == [("anaesthetist", 0, 0, 75), ("or_room", 0, 15, 75)]
+
+
+def test_d31_a_block_moves_the_whole_combination():
+    # the OR blocked [20, 40): the OR at 15 for 60 would overlap - its earliest is 40: R = 40; anaesthesia at 25:
+    # anaesthetist [25, 100), OR [40, 100)
+    m, final = world(staggered(or_block={"start": "20", "until": "40"}))
+    assert m.outcome(final, "p01")["access"] == 40
+    assert sorted(bookings(final, "p01", "operate")) == [("anaesthetist", 0, 25, 100), ("or_room", 0, 40, 100)]
+    # the anaesthetist blocked [10, 30): anaesthesia from 0 for 75 would overlap - its earliest is 30, so R = 45;
+    # the OR free at 45: anaesthetist [30, 105), OR [45, 105)
+    m, final = world(staggered(anaesthetist_block={"start": "10", "until": "30"}))
+    assert sorted(bookings(final, "p01", "operate")) == [("anaesthetist", 0, 30, 105), ("or_room", 0, 45, 105)]
+
+
+def test_d31_all_or_none():
+    # latest 10 for the reference start, the OR block makes it 40: refused, nothing booked anywhere
+    m, final = world(staggered(or_block={"start": "20", "until": "40"}, latest="10"))
+    assert m.outcome(final, "p01") == {"access": None, "failed": True}
+    assert all(not p["bookings"] for p in final["resources"].values())
+
+
+def test_d31_canonical():
+    M = staggered()
+    assert M.spec()["requirements"]["operate"]["alternatives"][0][1]["offset"] == "-15"
+    assert "offset" not in M.spec()["requirements"]["operate"]["alternatives"][0][0]     # only when used (D21)
+    assert Model.from_spec(M.spec()).digest() == M.digest()
