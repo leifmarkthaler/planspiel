@@ -164,7 +164,7 @@ CHOICES = ("first", "earliest")                # D18: how a requirement chooses 
 
 
 def requirement_part(alternatives, latest, on, when, choose=None, unavailable=None, retry_every=None,
-                     retries=None) -> Dict:
+                     retries=None, priority=None) -> Dict:
     if not alternatives or not all(isinstance(a, list) and a for a in alternatives):
         raise DeclarationError("requirement: alternatives - a list of combinations, each a list of needs")
     out = {"alternatives": [[need_part(n) for n in alt] for alt in alternatives], "latest": _text(latest),
@@ -187,6 +187,8 @@ def requirement_part(alternatives, latest, on, when, choose=None, unavailable=No
         raise DeclarationError("requirement: retry_every and retries only with unavailable='wait'")
     elif unavailable == "abort":
         out["unavailable"] = "abort"
+    if priority is not None:                   # D23: competing requests of a minute served by it (higher first)
+        out["priority"] = _text(priority)
     return out
 
 
@@ -273,7 +275,7 @@ def expressions(spec: Dict):
                 if b[k]:
                     yield f"pool {name}.blocks[{i}].{k}", b[k], UNIT_NAMES | attrs
     for name, r in (spec.get("requirements") or {}).items():
-        for k in ("latest", "when", "retry_every"):
+        for k in ("latest", "when", "retry_every", "priority"):
             if r.get(k):
                 yield f"requirement {name}.{k}", r[k], set()
         for a, alt in enumerate(r["alternatives"], 1):

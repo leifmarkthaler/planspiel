@@ -165,17 +165,19 @@ class Model:
                                                                    base, returns), self.pools)
 
     def requirement(self, name: str, alternatives, latest=None, on=(), when=None, choose=None, unavailable=None,
-                    retry_every=None, retries: Optional[int] = None) -> "Model":
+                    retry_every=None, retries: Optional[int] = None, priority=None) -> "Model":
         """Alternative combinations of needs ({pool} or {capability, at}; minutes; where), tried in order; the
         needs of one combination start together, no later than `latest` minutes after the request. Requested
         when a trigger in `on` fires (and `when` holds), or by the effect request(). `choose` (D18): 'first' (the
         default - the first combination that can be booked) or 'earliest' (the one with the earliest common start;
         ties by declared order). `unavailable` (D26): 'continue' (the default - go on), 'abort' (the pathway stops)
         or 'wait' (ask again every `retry_every` minutes, at most `retries` more times and never after the first
-        request's deadline, its `latest`)."""
+        request's deadline, its `latest`). `priority` (D23): an expression of the subject - the requests of this
+        requirement made in one minute are served together at its end, the highest value first (ties: the order
+        of the requests); without it, first come, first served."""
         return self._resource("requirement", name, lambda: _res.requirement_part(
-            alternatives, latest, [_trigger(t) for t in on], when, choose, unavailable, retry_every, retries),
-            self.requirements)
+            alternatives, latest, [_trigger(t) for t in on], when, choose, unavailable, retry_every, retries,
+            priority), self.requirements)
 
     def pathway(self, name: str, origin: str, legs, on=(), when=None) -> "Model":
         """Legs to facilities ({to, mode | minutes, vehicle, stop, requirement}); started when a trigger in `on`
@@ -409,7 +411,8 @@ class Model:
                 M.requirement(k, [[{x: v for x, v in n.items() if v is not None} for n in alt]
                                   for alt in rq["alternatives"]], latest=rq["latest"], on=rq["on"], when=rq["when"],
                               choose=rq.get("choose"), unavailable=rq.get("unavailable"),
-                              retry_every=rq.get("retry_every"), retries=rq.get("retries"))
+                              retry_every=rq.get("retry_every"), retries=rq.get("retries"),
+                              priority=rq.get("priority"))
             for k, pw in spec["pathways"].items():
                 M.pathway(k, pw["origin"], [{x: v for x, v in leg.items() if v is not None} for leg in pw["legs"]],
                           on=pw["on"], when=pw["when"])

@@ -280,7 +280,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         return declared.pools_for(spec, need)
 
     def request_now(state: Dict, p: Dict, rname: str, key: List, path_name: Optional[str] = None,
-                    deadline: Optional[int] = None, first: bool = True) -> Dict:
+                    deadline: Optional[int] = None, first: bool = True, rule: Optional[str] = None) -> Dict:
         """The requirement, now: its combinations in order, each all-or-none with a common start
         (resources.allocate_joint(..., together=True)) no later than `latest`; the first that succeeds is booked."""
         r, now = REQUIREMENTS[rname], state["clock"]
@@ -350,7 +350,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                 start, booked = stagger(state, requests, p["id"], rname, book=True)
                 why = None if booked else "the staggered combination no longer fits"
             else:
-                booked, why = resources.allocate_joint(state, requests, f"requirement {rname}", together=True)
+                booked, why = resources.allocate_joint(state, requests, rule or f"requirement {rname}", together=True)
             if why is None:
                 access = start if isinstance(requests, dict) else booked[0]["start"]
                 holds = [n.get("hold") for n in r["alternatives"][a - 1]]
@@ -364,15 +364,41 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         return {"requested": now, "access": None, "combination": None, "failed": True, "bookings": [],
                 "reasons": reasons, "deadline": latest}
 
+    def redo(state: Dict, p: Dict, k: str, ctx: Dict) -> None:
+        """A request asked again (D26 retry) or served in its turn (D23) - where it came from."""
+        if ctx["kind"] == "request":
+            r, _ = attempt(state, p, k, ctx["key"], k, ctx)
+            if r is not None:
+                p["paths"][k] = r
+                own(r["bookings"], {"kind": "request", "name": k})
+        elif ctx["kind"] == "leg":
+            leg_requirement(state, p, k, ctx["n"], ctx)
+        else:
+            step(state, p, k, ctx["n"], ctx["i"], ctx)
+
     def attempt(state: Dict, p: Dict, rname: str, key: List, path_name: str, ctx: Dict):
         """A request of the requirement and its declared consequence (D26): (result, "done" | "abort" | "pending").
         "pending": a retry is scheduled (op retry, with ctx) - the caller resumes when it resolves."""
         now = state["clock"]
-        r = request_now(state, p, rname, key, path_name, deadline=ctx.get("deadline"), first=ctx["attempt"] == 1)
+        req = REQUIREMENTS[rname]
+        if req.get("priority") and ctx.get("served") is None:        # D23: wait for this minute's turn
+            batch = state.setdefault("serve_batch", [])
+            if not batch:
+                core.schedule(state, now, "op", PRIORITIES["decide"], op="serve")
+            batch.append({"subject": p["id"], "path": path_name, "ctx": {**ctx, "key": key},
+                          "priority": evaluate(state, p, req["priority"], f"req:{rname}", key + ["priority"], now),
+                          "order": len(batch)})
+            return None, "pending"
+        rule = None if ctx.get("served") is None else \
+            f"requirement {rname}: priority {req['priority']} (higher first; ties by request)"
+        r = request_now(state, p, rname, ctx.get("key", key), path_name, deadline=ctx.get("deadline"),
+                        first=ctx["attempt"] == 1, rule=rule)
+        if rule:
+            for b in r["bookings"]:
+                b["priority"] = ctx["served"]
         r["attempts"], r["key"] = ctx["attempt"], key
         if ctx["attempt"] > 1:
             r["requested"] = ctx["first"]
-        req = REQUIREMENTS[rname]
         mode = "continue" if ctx.get("divertible") else req.get("unavailable", "continue")    # D20 before D26
         if not r["failed"] or mode == "continue":
             return r, "done"
@@ -802,8 +828,9 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         if (req.get("retries") is not None and ctx["attempt"] > req["retries"] + 1) or \
                 (deadline is not None and nxt > deadline) or nxt > spec["horizon_min"]:
             return False
+        again = {x: v for x, v in ctx.items() if x != "served"}      # a retry competes again in its minute (D23)
         core.schedule(state, nxt, "op", PRIORITIES["hook"], op="retry", subject=p["id"], node=path_name,
-                      ctx={**ctx, "deadline": deadline})
+                      ctx={**again, "deadline": deadline})
         return True
 
     def realized(p: Dict, name: str, what: str) -> Any:
@@ -922,6 +949,11 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         if event.get("op") == "reveal":                       # a world event - no subject
             reveal(state, event["blocks"])
             return None
+        if event.get("op") == "serve":                        # D23: this minute's competing requests, by priority
+            batch = sorted(state.pop("serve_batch", []), key=lambda e: (-e["priority"], e["order"]))
+            for e in batch:
+                redo(state, state["patients"][e["subject"]], e["path"], {**e["ctx"], "served": e["priority"]})
+            return None
         p = state["patients"][event["subject"]]
         op, k, now = event["op"], event.get("node"), state["clock"]
         count = p["ops"].get(str(now), 0) + 1
@@ -986,9 +1018,11 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                                                                        "when", now):
                 return None
             if op == "request":
-                p["paths"][k], _ = attempt(state, p, k, ["request", now], k, {"kind": "request", "attempt": 1,
-                                                                               "key": ["request", now], "first": now})
-                own(p["paths"][k]["bookings"], {"kind": "request", "name": k})
+                r, how = attempt(state, p, k, ["request", now], k, {"kind": "request", "attempt": 1,
+                                                                    "key": ["request", now], "first": now})
+                if r is not None:
+                    p["paths"][k] = r
+                    own(r["bookings"], {"kind": "request", "name": k})
             else:
                 start_pathway(state, p, k)
         elif op == "leg":
@@ -998,14 +1032,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         elif op == "step":
             step(state, p, k, event["n"], event["i"])
         elif op == "retry":                                        # D26: the requirement asked again
-            ctx = event["ctx"]
-            if ctx["kind"] == "request":
-                p["paths"][k], _ = attempt(state, p, k, ctx["key"], k, ctx)
-                own(p["paths"][k]["bookings"], {"kind": "request", "name": k})
-            elif ctx["kind"] == "leg":
-                leg_requirement(state, p, k, ctx["n"], ctx)
-            else:
-                step(state, p, k, ctx["n"], ctx["i"], ctx)
+            redo(state, p, k, event["ctx"])
         elif op == "decide":
             return decide(state, p, k)
         return None
