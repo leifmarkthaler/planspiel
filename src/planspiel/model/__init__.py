@@ -179,7 +179,7 @@ class Model:
 
     def pool(self, name: str, units, at: Optional[str] = None, provides=(), occupied_until=None,
              blocks=(), base: Optional[str] = None, returns: Optional[str] = None,
-             calendar: Optional[str] = None) -> "Model":
+             calendar: Optional[str] = None, observable: Optional[str] = None) -> "Model":
         """Capacity: `units` (a count, or one attribute dict per unit); `at` a facility (None: shared);
         `provides` capabilities. Availability, drawn per world and unit: `occupied_until` (busy from 0 until then)
         and `blocks` ({start, until, when}). Draws may read `unit` and the unit's attributes.
@@ -187,7 +187,7 @@ class Model:
         current location; `returns='base'` - every trip ends with the return to the base (else the unit stays where
         the trip ended)."""
         return self._resource("pool", name, lambda: _res.pool_part(units, at, provides, occupied_until, blocks,
-                                                                   base, returns, calendar), self.pools)
+                                                                   base, returns, calendar, observable), self.pools)
 
     def requirement(self, name: str, alternatives, latest=None, on=(), when=None, choose=None, unavailable=None,
                     retry_every=None, retries: Optional[int] = None, priority=None) -> "Model":
@@ -442,7 +442,8 @@ class Model:
             for k, pl in spec["pools"].items():
                 M.pool(k, pl["attrs"] if pl["attrs"] is not None else pl["units"], at=pl["at"],
                        provides=pl["provides"], occupied_until=pl["occupied_until"], blocks=pl["blocks"],
-                       base=pl.get("base"), returns=pl.get("returns"), calendar=pl.get("calendar"))
+                       base=pl.get("base"), returns=pl.get("returns"), calendar=pl.get("calendar"),
+                       observable=pl.get("observable"))
             for k, rq in spec["requirements"].items():
                 M.requirement(k, [[{x: v for x, v in n.items() if v is not None} for n in alt]
                                   for alt in rq["alternatives"]], latest=rq["latest"], on=rq["on"], when=rq["when"],
@@ -643,9 +644,15 @@ def problems(spec: Dict) -> List[str]:
                             | {f"realized({a!r})" for a, _ in parse(n["available"]).realized})
             if hidden:
                 out.append(f"action {k}: available= reads {hidden}, which {n['role']} cannot see")
-    for where, e in _exprs(spec):
+    observable = {k for k, pl in (spec.get("pools") or {}).items() if pl.get("observable")}
+    texts = [(where, e) for where, e in _exprs(spec)] + \
+        [(f"policy {k}.{f}", parse(x)) for k, pol in (spec.get("policies") or {}).items()
+         for f, x in pol["fields"].items()]
+    for where, e in texts:
         if e.realized:
             out += _res.realized_problems(spec, where, e)
+        for pool in sorted(e.frees - observable):
+            out.append(f"{where}: free('{pool}') - {pool} is no observable pool (declare observable=)")
 
     def trigger_ok(t) -> bool:
         return isinstance(t, dict) or t == "start" or t in events or \

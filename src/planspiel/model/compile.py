@@ -42,7 +42,7 @@ from .. import core, geo, resources
 from . import declared_resources as declared
 from . import (COMPILER_VERSION, POLICY_NAMES, PRIORITIES, Model, ModelError, fields_of, in_declared_order,
                policy_inputs, visible_names)
-from .expr import parse
+from .expr import ExprError, parse
 
 MAX_OPS_PER_MINUTE = 1000
 
@@ -103,6 +103,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
     REQUIREMENTS, PATHWAYS = spec.get("requirements") or {}, spec.get("pathways") or {}
     DEMAND = spec.get("demand") or {}
     CALENDARS = spec.get("calendars") or {}
+    OBSERVABLE = sorted(k for k, pl in POOLS.items() if pl.get("observable"))
     REGION = declared.load(spec.get("region")) if USES_RESOURCES else None
     REGION_SPEC = spec.get("region") or {}
     HELD = spec["horizon_min"] + 1_000_000          # D24: a held booking lasts until here unless its event releases it
@@ -161,6 +162,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         def f(fn: str, name: str, what: Optional[str] = None):
             if fn == "realized":
                 return realized(p, name, what)
+            if fn == "free":
+                return current(state, name)["free"]
             n = nodes[name]
             if fn in ("occurred", "when"):
                 if n["kind"] == "event":
@@ -914,6 +917,20 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         gap = world_value(state, d["interarrival"], "model:demand", [name, i + 1, "interarrival"], now)
         schedule_arrival(state, name, i + 1, now + max(1, int(round(gap))))
 
+    def current(state: Dict, pname: str) -> Dict:
+        """D28: an observable pool now - each unit free or not at this minute (a booking or block covering it), and
+        with 'release' the end of what covers it now (unknown for a hold); never a later booking or block."""
+        now, pool = state["clock"], state["resources"][pname]
+        units = []
+        for u in range(len(pool["next_free"])):
+            covering = [x for x in pool["bookings"] + pool.get("blocks", [])
+                        if x["unit"] == u and x["start"] <= now < x["until"]]
+            until = None
+            if covering and POOLS[pname]["observable"] == "release" and all(x["until"] < HELD for x in covering):
+                until = max(x["until"] for x in covering)
+            units.append({"free": not covering and now >= pool.get("free_from", 0), "until": until})
+        return {"free": sum(u["free"] for u in units), "units": units}
+
     def realized(p: Dict, name: str, what: str) -> Any:
         """A requirement's or pathway's realized value - None until it happened (or when it never did)."""
         rec = (p.get("paths") or {}).get(name)
@@ -1250,6 +1267,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                "known": {k: v for k, v in sorted(p["seen"].items()) if k in seen},
                "own_actions": {k: dict(v) for k, v in sorted(p["actions"].items()) if nodes[k]["role"] == role},
                "decide": sorted(k for k, ok in avail.items() if ok)}
+        if OBSERVABLE:                                        # D28: the current state of the observable pools
+            obs["resources"] = {k: current(state, k) for k in OBSERVABLE}
         return obs
 
     def observations(state: Dict) -> Dict[str, Dict]:
@@ -1294,7 +1313,14 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         exprs = {f: parse(t) for f, t in pol["fields"].items()}
         inputs = sorted(policy_inputs(spec, role) - POLICY_NAMES - set(spec["params"]))
 
+        def observed(fn: str, name: str, *_):
+            if fn == "free":                              # D28: from the observation, never from the state
+                return obs_now["obs"]["resources"][name]["free"]
+            raise ExprError(f"{fn}() in a declared policy")
+        obs_now: Dict = {}
+
         def act(obs: Dict) -> Dict:
+            obs_now["obs"] = obs
             env = dict(spec["params"])
             env.update({n: None for n in inputs})                           # not seen yet: None
             env.update(now=obs["minute"], since_start=obs["since_start"])
@@ -1307,7 +1333,7 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             for k in obs["decide"]:                                          # the actions available now
                 for f, fs in nodes[k]["fields"].items():
                     if f in exprs:
-                        v = exprs[f].evaluate(env)
+                        v = exprs[f].evaluate(env, None, observed)
                         if v is not None:
                             out[f] = CAST.get(fs.get("type"), lambda x: x)(v)
             return out

@@ -124,7 +124,11 @@ def calendar_part(open_windows, clock0=None, weekday0=0) -> Dict:
     return {"open": windows, "clock0": clock0, "weekday0": weekday0}
 
 
-def pool_part(units, at, provides, occupied_until, blocks, base=None, returns=None, calendar=None) -> Dict:
+OBSERVABLE = ("status", "release")              # D28
+
+
+def pool_part(units, at, provides, occupied_until, blocks, base=None, returns=None, calendar=None,
+              observable=None) -> Dict:
     if isinstance(units, int) and not isinstance(units, bool):
         n, attrs = units, None
     elif isinstance(units, list) and all(isinstance(u, dict) for u in units):
@@ -165,6 +169,10 @@ def pool_part(units, at, provides, occupied_until, blocks, base=None, returns=No
         out["returns"] = returns
     if calendar is not None:                   # D27 (only when used - D21)
         out["calendar"] = calendar
+    if observable is not None:                 # D28: what a decider sees of it now
+        if observable not in OBSERVABLE:
+            raise DeclarationError(f"pool: observable - one of {OBSERVABLE}, got {observable!r}")
+        out["observable"] = observable
     return out
 
 

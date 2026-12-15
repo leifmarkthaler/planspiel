@@ -151,7 +151,7 @@ called in the scenario's module as `compile_into(globals(), M)`.
 | `Model.weather(every=60, wind_ms='3', visibility_km='30', area=None, places=None)` | 0.5.5: the weather of each slot, drawn per world; with `area` and `places`: local weather for those places |
 | `Model.facility(name, place, capabilities=(), calendar=None)` | 0.5.5: a facility at a place, with its structural capabilities; `calendar`: its opening times |
 | `Model.calendar(name, open, clock0=None, weekday0=0)` | 0.5.5: recurring opening windows (weekdays, minutes of the day, across midnight) for pools and facilities |
-| `Model.pool(name, units, at=None, provides=(), occupied_until=None, blocks=(), base=None, returns=None, calendar=None)` | 0.5.5: capacity, unit attributes and per-world availability; vehicles: a `base` and `returns='base'` |
+| `Model.pool(name, units, at=None, provides=(), occupied_until=None, blocks=(), base=None, returns=None, calendar=None, observable=None)` | 0.5.5: capacity, unit attributes and per-world availability; vehicles: a `base` and `returns='base'` |
 | `Model.requirement(name, alternatives, latest=None, on=(), when=None, choose=None, unavailable=None, retry_every=None, retries=None, priority=None)` | 0.5.5: alternative combinations of resources needed together; `choose`: `'first'` (default) or `'earliest'`; `unavailable`: `'continue'` (default), `'wait'` or `'abort'`; `priority`: competing requests of a minute by it |
 | `Model.pathway(name, origin, legs, on=(), when=None)` | 0.5.5: transport legs, stops and a requirement at each facility |
 | `Model.demand(name, needs, interarrival, start='0', until=None, latest=None)` | 0.5.5: background demand competing for the pools - arrivals drawn per world, each booking its needs together |

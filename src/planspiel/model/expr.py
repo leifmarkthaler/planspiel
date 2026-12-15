@@ -38,6 +38,7 @@ Functions:
     occurred("event") when("event")           an event of the subject: happened? at which minute (None)
     previous("node") elapsed("node")          a node's value before its last update; minutes since it
     realized("name", "what")                  a requirement's or pathway's realized time (0.5.5; None until then)
+    free("pool")                              the units of an observable pool free now (0.5.5, D28)
 """
 import ast
 import math
@@ -49,13 +50,14 @@ MAX_VALUE = 1e15                                 # the largest magnitude of any 
 RANDOM = {"normal", "lognormal", "uniform", "bernoulli", "exponential"}
 NODE_FUNCTIONS = {"occurred", "when", "previous", "elapsed"}   # their argument is a model name (a string)
 REALIZED = "realized"                     # realized("requirement or pathway", "what") - 0.5.5, two names in quotes
+FREE = "free"                             # free("pool") - D28: the units of an observable pool free now
 PURE = {
     "min": min, "max": max, "abs": abs,
     "exp": math.exp, "log": math.log, "sqrt": math.sqrt,
     "floor": math.floor, "ceil": math.ceil, "round": round,
     "clip": lambda x, lo, hi: max(lo, min(hi, x)),
 }
-FUNCTIONS = set(PURE) | RANDOM | NODE_FUNCTIONS | {REALIZED}
+FUNCTIONS = set(PURE) | RANDOM | NODE_FUNCTIONS | {REALIZED, FREE}
 
 _BIN = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b,
         ast.Div: lambda a, b: a / b, ast.FloorDiv: lambda a, b: a // b, ast.Mod: lambda a, b: a % b,
@@ -130,7 +132,7 @@ def inverse(kind: str, u: float, u2: Optional[float], args: List[float]) -> Any:
 
 
 ARITY = {"normal": 2, "lognormal": 2, "uniform": 2, "bernoulli": 1, "exponential": 1,
-         "occurred": 1, "when": 1, "previous": 1, "elapsed": 1, "clip": 3, "realized": 2}
+         "occurred": 1, "when": 1, "previous": 1, "elapsed": 1, "clip": 3, "realized": 2, "free": 1}
 UNIFORMS = {"normal": 2, "lognormal": 2, "uniform": 1, "bernoulli": 1, "exponential": 1}
 
 
@@ -146,6 +148,7 @@ class Expr:
         self.names: Set[str] = set()
         self.refs: Set[str] = set()              # names given to occurred/when/previous/elapsed
         self.realized: Set[tuple] = set()        # (name, what) given to realized()
+        self.frees: Set[str] = set()             # pools given to free()
         self.draws = 0
         for node in ast.walk(tree):
             count += 1
@@ -170,6 +173,10 @@ class Expr:
                     if not all(isinstance(a, ast.Constant) and isinstance(a.value, str) for a in node.args):
                         raise ExprError(f"{source!r}: realized() takes two names in quotes")
                     self.realized.add((node.args[0].value, node.args[1].value))
+                if f == FREE:
+                    if not (isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
+                        raise ExprError(f"{source!r}: free() takes a pool's name in quotes")
+                    self.frees.add(node.args[0].value)
                 if f in RANDOM:
                     self.draws += 1
         funcs = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
@@ -275,6 +282,10 @@ class Expr:
                     if node_fn is None:
                         raise ExprError(f"{self.text!r}: realized() is not available here")
                     return bounded(node_fn(f, n.args[0].value, n.args[1].value), self.text)
+                if f == FREE:
+                    if node_fn is None:
+                        raise ExprError(f"{self.text!r}: free() is not available here")
+                    return bounded(node_fn(f, n.args[0].value), self.text)
                 args = [ev(a) for a in n.args]
                 if f in RANDOM:
                     u = uni()
