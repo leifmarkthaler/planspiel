@@ -472,9 +472,14 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         return pick_up, pick_up + parts["trip"], extra
 
     def arrive(state: Dict, p: Dict, k: str, n: int) -> None:
-        """At the facility: the leg's requirement requested now; after the stop, the next leg."""
+        """At the facility: the leg's requirement (or the first step of its sequence) requested now; after the
+        stop, the next leg."""
         pw, rec, now = PATHWAYS[k], p["paths"][k], state["clock"]
         L, mine = pw["legs"][n], p["paths"][k]["legs"][n]
+        if L.get("sequence"):
+            mine["steps"] = []
+            step(state, p, k, n, 0)
+            return
         if L["requirement"] is not None:
             r = request_now(state, p, L["requirement"], ["path", k, n], path_name=k)
             mine.update(access=r["access"], combination=r["combination"],
@@ -483,14 +488,51 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             if r["failed"]:
                 rec["failed"] = True
                 mine["reasons"] = r["reasons"]
+        finish_leg(state, p, k, n, now)
+
+    def step(state: Dict, p: Dict, k: str, n: int, i: int) -> None:
+        """D25: step i of leg n's sequence requested now; the next one `minutes` after this one's start or end
+        (after a step that was not available: after its request); the leg finishes with its last step."""
+        L, rec, now = PATHWAYS[k]["legs"][n], p["paths"][k], state["clock"]
+        mine, s = rec["legs"][n], PATHWAYS[k]["legs"][n]["sequence"][i]
+        r = request_now(state, p, s["requirement"], ["path", k, n, "step", i], path_name=k)
+        rec["bookings"] += r["bookings"]
+        mine["steps"].append({"requirement": s["requirement"], "requested": now, "access": r["access"],
+                              "combination": r["combination"], "failed": r["failed"],
+                              "provides": sorted({c for b in r["bookings"] for c in POOLS[b["resource"]]["provides"]})})
+        if r["failed"]:
+            rec["failed"] = True
+        if i + 1 == len(L["sequence"]):
+            last = mine["steps"][-1]
+            mine.update(access=last["access"], combination=last["combination"],
+                        provides=sorted({c for st in mine["steps"] for c in st["provides"]}))
+            finish_leg(state, p, k, n, mine["arrive"], requested_last=now)
+            return
+        nxt = L["sequence"][i + 1]
+        if r["failed"]:
+            base = now
+        elif nxt["after"] == "start":
+            base = r["access"]
+        else:
+            base = max(b["until"] for b in r["bookings"])
+        gap = 0 if nxt["minutes"] is None else \
+            int(round(evaluate(state, p, nxt["minutes"], f"path:{k}", [n, "step", i + 1], now)))
+        core.schedule(state, max(now, base + gap), "op", PRIORITIES["hook"], op="step", subject=p["id"], node=k,
+                      n=n, i=i + 1)
+
+    def finish_leg(state: Dict, p: Dict, k: str, n: int, arrived: int, requested_last: Optional[int] = None) -> None:
+        """After the stop (from the arrival; with a sequence, not before its last step was requested), the next leg;
+        the last leg: ready."""
+        pw, rec, now = PATHWAYS[k], p["paths"][k], state["clock"]
+        L, mine = pw["legs"][n], rec["legs"][n]
         if n + 1 < len(pw["legs"]):
             stop = 0 if L["stop"] is None else int(round(evaluate(state, p, L["stop"], f"path:{k}", [n, "stop"],
                                                                   now)))
-            mine["leaves"] = now + max(0, stop)
-            core.schedule(state, mine["leaves"], "op", PRIORITIES["hook"], op="leg", subject=p["id"], node=k,
-                          n=n + 1)
+            mine["leaves"] = max(arrived + max(0, stop), requested_last if requested_last is not None else arrived)
+            core.schedule(state, max(now, mine["leaves"]), "op", PRIORITIES["hook"], op="leg", subject=p["id"],
+                          node=k, n=n + 1)
         else:
-            rec["ready"] = mine["access"] if L["requirement"] is not None else now
+            rec["ready"] = mine["access"] if (L["requirement"] is not None or L.get("sequence")) else arrived
 
     def realized(p: Dict, name: str, what: str) -> Any:
         """A requirement's or pathway's realized value - None until it happened (or when it never did)."""
@@ -501,11 +543,19 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             return rec.get(what)
         if what.startswith("access@"):
             cap = what[7:]
-            times = [l["access"] for l in rec["legs"] if l.get("access") is not None and cap in l.get("provides", [])
-                     and (l["leaves"] is None or l["access"] <= l["leaves"])]
+            times = []
+            for l in rec["legs"]:                           # a sequence's steps each, a plain leg as a whole
+                for x in (l.get("steps") or [l]):
+                    if x.get("access") is not None and cap in x.get("provides", []) and \
+                            (l["leaves"] is None or x["access"] <= l["leaves"]):
+                        times.append(x["access"])
             return min(times) if times else None
         head, _, n = what.partition(":")
         legs = rec["legs"]
+        if head == "step":                                  # D25: "step:<leg>:<i>" - that step's access
+            leg_n, _, i = n.partition(":")
+            steps = legs[int(leg_n) - 1].get("steps") if leg_n.isdigit() and int(leg_n) <= len(legs) else None
+            return steps[int(i) - 1]["access"] if steps and i.isdigit() and int(i) <= len(steps) else None
         if not n.isdigit() or not 1 <= int(n) <= len(legs):
             return None
         return legs[int(n) - 1].get({"arrival": "arrive"}.get(head, head))
@@ -661,6 +711,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             leg(state, p, k, event["n"])
         elif op == "arrive":
             arrive(state, p, k, event["n"])
+        elif op == "step":
+            step(state, p, k, event["n"], event["i"])
         elif op == "decide":
             return decide(state, p, k)
         return None

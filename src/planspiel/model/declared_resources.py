@@ -162,7 +162,7 @@ def requirement_part(alternatives, latest, on, when, choose=None) -> Dict:
 
 
 def leg_part(leg: Dict) -> Dict:
-    extra = set(leg) - {"to", "mode", "minutes", "vehicle", "stop", "requirement", "return"}
+    extra = set(leg) - {"to", "mode", "minutes", "vehicle", "stop", "requirement", "return", "sequence"}
     if extra:
         raise DeclarationError(f"a leg: unknown keys {sorted(extra)}")
     if not leg.get("to"):
@@ -175,6 +175,21 @@ def leg_part(leg: Dict) -> Dict:
         if leg["return"] != "base":
             raise DeclarationError(f"the leg to {leg['to']}: return - 'base', got {leg['return']!r}")
         out["return"] = "base"
+    if leg.get("sequence") is not None:        # D25: an ordered sequence of requirements (only when used - D21)
+        if leg.get("requirement") is not None:
+            raise DeclarationError(f"the leg to {leg['to']}: a requirement or a sequence, not both")
+        steps = []
+        for s in leg["sequence"]:
+            if set(s) - {"requirement", "after", "minutes"} or not s.get("requirement"):
+                raise DeclarationError(f"the leg to {leg['to']}: a sequence step is {{requirement, after, minutes}}")
+            if s.get("after", "end") not in ("start", "end"):
+                raise DeclarationError(f"the leg to {leg['to']}: a sequence step comes after the previous step's "
+                                       "'start' or 'end'")
+            steps.append({"requirement": s["requirement"], "after": s.get("after", "end"),
+                          "minutes": _text(s.get("minutes"))})
+        if not steps:
+            raise DeclarationError(f"the leg to {leg['to']}: an empty sequence")
+        out["sequence"] = steps
     return out
 
 
@@ -226,6 +241,9 @@ def expressions(spec: Dict):
             for k in ("minutes", "stop"):
                 if leg[k]:
                     yield f"pathway {name}.legs[{i}].{k}", leg[k], set()
+            for s, step in enumerate(leg.get("sequence") or [], 1):
+                if step["minutes"]:
+                    yield f"pathway {name}.legs[{i}].sequence[{s}].minutes", step["minutes"], set()
 
 
 def pools_for(spec: Dict, need: Dict) -> List[str]:
@@ -247,8 +265,11 @@ def realized_problems(spec: Dict, where: str, e) -> List[str]:
             head, _, tail = what.partition(":")
             caps = {c for f in (spec.get("facilities") or {}).values() for c in f["capabilities"]} | \
                 {c for p in (spec.get("pools") or {}).values() for c in p["provides"]}
+            leg_n, _, step_i = tail.partition(":")
             ok = what in PATHWAY_WHATS or (head in PATHWAY_PER_LEG and tail.isdigit() and 1 <= int(tail) <= n) or \
-                (what.startswith("access@") and what[7:] in caps)
+                (what.startswith("access@") and what[7:] in caps) or \
+                (head == "step" and leg_n.isdigit() and 1 <= int(leg_n) <= n and step_i.isdigit() and
+                 1 <= int(step_i) <= len(paths[name]["legs"][int(leg_n) - 1].get("sequence") or []))
         else:
             out.append(f"{where}: realized() of {name!r}, which is no requirement or pathway")
             continue
@@ -345,6 +366,9 @@ def problems(spec: Dict, subject_names: set, triggers_ok) -> List[str]:
                 out.append(f"{label}: return to base needs a vehicle with a base")
             if leg["requirement"] is not None and leg["requirement"] not in requirements:
                 out.append(f"{label}: unknown requirement {leg['requirement']!r}")
+            for s, step in enumerate(leg.get("sequence") or [], 1):
+                if step["requirement"] not in requirements:
+                    out.append(f"{label}.sequence[{s}]: unknown requirement {step['requirement']!r}")
         for t in pw["on"]:
             if not triggers_ok(t):
                 out.append(f"pathway {name}: trigger {t!r} names no start, event, released:<measure> or "

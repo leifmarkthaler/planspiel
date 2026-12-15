@@ -96,6 +96,8 @@ def sequence(or_latest=None, second_after="end", second_minutes="30"):
         {"requirement": "intensive"}]}])
     for i in (1, 2, 3):
         M.outcome(f"step{i}", f"realized('care', 'step:1:{i}')", kind="time")
+    M.outcome("ct_from", "realized('care', 'access@ct')", kind="time")
+    M.outcome("icu_from", "realized('care', 'access@icu')", kind="time")
     M.outcome("ready", "realized('care', 'ready')", kind="time")
     M.outcome("failed", "realized('care', 'failed')", kind="flag")
     M.outcome("leg_access", "realized('care', 'access:1')", kind="time")
@@ -107,7 +109,7 @@ def test_d25_a_three_step_sequence_with_a_gap():
     # busy until 150: [150, 270). ready = the last step's access = 150
     m, final = world(sequence())
     assert m.outcome(final, "p01") == {"step1": 0, "step2": 50, "step3": 150, "ready": 150, "failed": False,
-                                       "leg_access": 150}
+                                       "leg_access": 150, "ct_from": 0, "icu_from": 150}
     steps = final["patients"]["p01"]["paths"]["care"]["legs"][0]["steps"]
     assert [(s["requirement"], s["requested"], s["access"]) for s in steps] == \
         [("scan", 0, 0), ("operate", 50, 50), ("intensive", 110, 150)]
@@ -128,7 +130,7 @@ def test_d25_a_step_that_is_not_available():
     M.pools["or_room"]["occupied_until"] = "100"
     m, final = world(Model.from_spec(M.spec()))
     assert m.outcome(final, "p01") == {"step1": 0, "step2": None, "step3": 150, "ready": 150, "failed": True,
-                                       "leg_access": 150}
+                                       "leg_access": 150, "ct_from": 0, "icu_from": 150}
 
 
 def test_d25_a_sequence_is_canonical_and_checked():
