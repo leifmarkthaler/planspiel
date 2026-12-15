@@ -154,12 +154,15 @@ class Model:
         return self._resource("facility", name, lambda: _res.facility_part(place, capabilities), self.facilities)
 
     def pool(self, name: str, units, at: Optional[str] = None, provides=(), occupied_until=None,
-             blocks=()) -> "Model":
+             blocks=(), base: Optional[str] = None, returns: Optional[str] = None) -> "Model":
         """Capacity: `units` (a count, or one attribute dict per unit); `at` a facility (None: shared);
         `provides` capabilities. Availability, drawn per world and unit: `occupied_until` (busy from 0 until then)
-        and `blocks` ({start, until, when}). Draws may read `unit` and the unit's attributes."""
-        return self._resource("pool", name, lambda: _res.pool_part(units, at, provides, occupied_until, blocks),
-                              self.pools)
+        and `blocks` ({start, until, when}). Draws may read `unit` and the unit's attributes.
+        Vehicles (D17): `base` - the place every unit starts at; a routed leg books the approach from the unit's
+        current location; `returns='base'` - every trip ends with the return to the base (else the unit stays where
+        the trip ended)."""
+        return self._resource("pool", name, lambda: _res.pool_part(units, at, provides, occupied_until, blocks,
+                                                                   base, returns), self.pools)
 
     def requirement(self, name: str, alternatives, latest=None, on=(), when=None) -> "Model":
         """Alternative combinations of needs ({pool} or {capability, at}; minutes; where), tried in order; the
@@ -394,7 +397,8 @@ class Model:
                 M.facility(k, f["place"], f["capabilities"])
             for k, pl in spec["pools"].items():
                 M.pool(k, pl["attrs"] if pl["attrs"] is not None else pl["units"], at=pl["at"],
-                       provides=pl["provides"], occupied_until=pl["occupied_until"], blocks=pl["blocks"])
+                       provides=pl["provides"], occupied_until=pl["occupied_until"], blocks=pl["blocks"],
+                       base=pl.get("base"), returns=pl.get("returns"))
             for k, rq in spec["requirements"].items():
                 M.requirement(k, [[{x: v for x, v in n.items() if v is not None} for n in alt]
                                   for alt in rq["alternatives"]], latest=rq["latest"], on=rq["on"], when=rq["when"])

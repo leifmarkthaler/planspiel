@@ -235,7 +235,10 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         any subject, so every subject and pathway of the world meets the same draws (D6)."""
         for name in sorted(POOLS):
             pl = POOLS[name]
-            state["resources"][name] = resources.pool(pl["units"], attrs=copy.deepcopy(pl["attrs"]))
+            attrs = copy.deepcopy(pl["attrs"])
+            if pl.get("base") is not None:                      # D17: every unit starts at its base
+                attrs = [dict(a, location=pl["base"]) for a in (attrs or [{}] * pl["units"])]
+            state["resources"][name] = resources.pool(pl["units"], attrs=attrs)
             for u in range(pl["units"]):
                 extra = dict((pl["attrs"] or [{}] * pl["units"])[u], unit=u)
                 if pl["occupied_until"]:
@@ -321,9 +324,13 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                 return fixed
             r = geo.route(REGION, L["mode"], frm, to, int(start), REGION_SPEC.get("clock0", 0),
                           lambda minute: weather_at(state, minute), REGION_SPEC.get("night_ok", False))
-            why["reason"] = r["reason"]
+            if not r["ok"]:
+                why["reason"] = r["reason"]
             return r["minutes"] if r["ok"] else 0
-        if L["vehicle"] is not None:
+        located = L["vehicle"] is not None and POOLS[L["vehicle"]].get("base") is not None
+        if located:
+            depart, arrive_at, extra = located_trip(state, p, k, n, L, frm, to, travel, why)
+        elif L["vehicle"] is not None:
             a = resources.allocate(state, L["vehicle"], [p["id"]], f"pathway {k} leg {n + 1}",
                                    lambda pid, unit, start: travel(start))[0]
             rec["bookings"].append(dict(a))
@@ -339,8 +346,59 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                                 "leaves": None, "reason": why["reason"]})
             return
         rec["legs"].append({"depart": depart, "arrive": arrive_at, "access": None, "combination": None,
-                            "leaves": None, "provides": []})
+                            "leaves": None, "provides": [], **(extra if located else {})})
         core.schedule(state, arrive_at, "op", PRIORITIES["hook"], op="arrive", subject=p["id"], node=k, n=n)
+
+    def route_minutes(state: Dict, mode: str, a: str, b: str, at: int, why: Dict) -> int:
+        """Minutes from place a to b leaving at `at` (0 if they are the same place); a failure is noted in `why`."""
+        if a == b:
+            return 0
+        r = geo.route(REGION, mode, a, b, int(at), REGION_SPEC.get("clock0", 0),
+                      lambda minute: weather_at(state, minute), REGION_SPEC.get("night_ok", False))
+        if not r["ok"]:
+            why["reason"] = r["reason"]
+            return 0
+        return r["minutes"]
+
+    def located_trip(state: Dict, p: Dict, k: str, n: int, L: Dict, frm: str, to: str, travel, why: Dict):
+        """D17: a vehicle with a location. The unit that can be at the pick-up first (free from, plus its approach
+        from its current location; ties: the lowest number) is booked for approach + trip (+ the return to its base,
+        when the pool or the leg says so) in one booking; afterwards it is where the trip ended (resources.move) or
+        back at its base."""
+        pname, rec = L["vehicle"], p["paths"][k]
+        pool = state["resources"][pname]
+        returns = L.get("return") == "base" or POOLS[pname].get("returns") == "base"
+        base = POOLS[pname]["base"]
+
+        def approach(u: int, t: float) -> int:
+            return route_minutes(state, L["mode"], pool["units"][u]["location"], frm, t, why)
+        parts: Dict[str, int] = {}
+
+        def length(pid, unit, start) -> int:
+            why.pop("reason", None)                  # only the accepted start's route counts (the last call)
+            a = approach(unit, start)
+            trip = travel(start + a)
+            back = route_minutes(state, L["mode"], to, base, start + a + trip, why) if returns else 0
+            parts.update(approach=a, trip=trip, back=back)
+            return a + trip + back
+        choose = lambda u, nf, now, attrs: (max(now, nf[u]) + approach(u, max(now, nf[u])), u)
+        a = resources.allocate(state, pname, [p["id"]], f"pathway {k} leg {n + 1}", length, choose=choose)[0]
+        unit, before = a["unit"], pool["units"][a["unit"]]["location"]
+        if why.get("reason"):                    # no route: the unit is not held and does not move
+            if a["start"] > state["clock"]:
+                resources.cancel(state, pname, a["booking"], f"pathway {k} leg {n + 1}: {why['reason']}")
+            else:
+                resources.release(state, pname, a["booking"], reason=f"pathway {k} leg {n + 1}: {why['reason']}")
+            return a["start"], None, {"approach": None, "vehicle_unit": unit, "return_minutes": None,
+                                      "vehicle_moves": []}
+        rec["bookings"].append(dict(a))
+        pick_up = a["start"] + parts["approach"]
+        after = base if returns else to
+        if after != before:
+            resources.move(state, pname, unit, after, f"pathway {k} leg {n + 1}")
+        extra = {"approach": parts["approach"], "vehicle_unit": unit, "return_minutes": parts["back"] if returns
+                 else None, "vehicle_moves": [{"unit": unit, "from": before, "to": after}] if after != before else []}
+        return pick_up, pick_up + parts["trip"], extra
 
     def arrive(state: Dict, p: Dict, k: str, n: int) -> None:
         """At the facility: the leg's requirement requested now; after the stop, the next leg."""

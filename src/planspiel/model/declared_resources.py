@@ -96,7 +96,7 @@ def facility_part(place: str, capabilities) -> Dict:
     return {"place": place, "capabilities": caps}
 
 
-def pool_part(units, at, provides, occupied_until, blocks) -> Dict:
+def pool_part(units, at, provides, occupied_until, blocks, base=None, returns=None) -> Dict:
     if isinstance(units, int) and not isinstance(units, bool):
         n, attrs = units, None
     elif isinstance(units, list) and all(isinstance(u, dict) for u in units):
@@ -114,8 +114,17 @@ def pool_part(units, at, provides, occupied_until, blocks) -> Dict:
         if set(b) - {"start", "until", "when"} or b.get("start") is None or b.get("until") is None:
             raise DeclarationError("pool: a block is {start, until, when}")
         out_blocks.append({"start": _text(b["start"]), "until": _text(b["until"]), "when": _text(b.get("when"))})
-    return {"units": n, "attrs": attrs, "at": at, "provides": list(provides or []),
-            "occupied_until": _text(occupied_until), "blocks": out_blocks}
+    out = {"units": n, "attrs": attrs, "at": at, "provides": list(provides or []),
+           "occupied_until": _text(occupied_until), "blocks": out_blocks}
+    if returns is not None and returns != "base":
+        raise DeclarationError(f"pool: returns - 'base' or nothing, got {returns!r}")
+    if returns is not None and base is None:
+        raise DeclarationError("pool: returns='base' needs a base")
+    if base is not None:                       # D17: vehicles with a location (only in the spec when used - D21)
+        out["base"] = base
+    if returns is not None:
+        out["returns"] = returns
+    return out
 
 
 def need_part(need: Dict) -> Dict:
@@ -140,15 +149,20 @@ def requirement_part(alternatives, latest, on, when) -> Dict:
 
 
 def leg_part(leg: Dict) -> Dict:
-    extra = set(leg) - {"to", "mode", "minutes", "vehicle", "stop", "requirement"}
+    extra = set(leg) - {"to", "mode", "minutes", "vehicle", "stop", "requirement", "return"}
     if extra:
         raise DeclarationError(f"a leg: unknown keys {sorted(extra)}")
     if not leg.get("to"):
         raise DeclarationError("a leg goes to a facility (to=)")
     if (leg.get("mode") is None) == (leg.get("minutes") is None):
         raise DeclarationError(f"the leg to {leg['to']}: a mode (routed in the region) or its minutes")
-    return {"to": leg["to"], "mode": leg.get("mode"), "minutes": _text(leg.get("minutes")),
-            "vehicle": leg.get("vehicle"), "stop": _text(leg.get("stop")), "requirement": leg.get("requirement")}
+    out = {"to": leg["to"], "mode": leg.get("mode"), "minutes": _text(leg.get("minutes")),
+           "vehicle": leg.get("vehicle"), "stop": _text(leg.get("stop")), "requirement": leg.get("requirement")}
+    if leg.get("return") is not None:          # D17: this leg's vehicle returns to its base (only when given - D21)
+        if leg["return"] != "base":
+            raise DeclarationError(f"the leg to {leg['to']}: return - 'base', got {leg['return']!r}")
+        out["return"] = "base"
+    return out
 
 
 def pathway_part(origin: str, legs, on, when) -> Dict:
@@ -252,6 +266,9 @@ def problems(spec: Dict, subject_names: set, triggers_ok) -> List[str]:
         if places is not None and f["place"] not in places:
             out.append(f"facility {name}: unknown place {f['place']!r} (not in region {region['name']})")
     for name, p in pools.items():
+        if p.get("base") is not None and (places is None or p["base"] not in places):
+            out.append(f"pool {name}: base {p['base']!r} is no place of the region" if places is not None else
+                       f"pool {name}: a base needs a region (vehicles are routed from their location)")
         if p["at"] is not None and p["at"] not in facilities:
             out.append(f"pool {name}: at {p['at']!r}, which is no facility")
         elif p["at"] is not None:
@@ -303,6 +320,12 @@ def problems(spec: Dict, subject_names: set, triggers_ok) -> List[str]:
                     pass                                          # reported with the facility
             if leg["vehicle"] is not None and leg["vehicle"] not in pools:
                 out.append(f"{label}: unknown vehicle pool {leg['vehicle']!r}")
+            elif leg["vehicle"] is not None and pools[leg["vehicle"]].get("base") is not None and leg["mode"] is None:
+                out.append(f"{label}: vehicle {leg['vehicle']} has a location - its legs must be routed (a mode), "
+                           "so that its approach can be")
+            if leg.get("return") == "base" and (leg["vehicle"] is None or leg["vehicle"] not in pools or
+                                                pools[leg["vehicle"]].get("base") is None):
+                out.append(f"{label}: return to base needs a vehicle with a base")
             if leg["requirement"] is not None and leg["requirement"] not in requirements:
                 out.append(f"{label}: unknown requirement {leg['requirement']!r}")
         for t in pw["on"]:

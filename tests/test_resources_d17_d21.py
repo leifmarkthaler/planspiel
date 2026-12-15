@@ -100,3 +100,25 @@ def test_d17_a_located_vehicle_needs_routed_legs_and_a_known_base():
     assert "nowhere" in found and "routed" in found
     with pytest.raises(ModelError):
         Model("bad2", "0.1", horizon_min=100).pool("x", units=1, returns="home")
+
+
+def test_d17_an_approach_that_cannot_be_travelled_fails_the_leg():
+    # the ambulance is based on the island (inselort); p01 is picked up at kleinfeld on the mainland at 00:00
+    # (clock0 0): the ferries run 06:30-18:30 and the road approach waits for one - but in a storm (wind 25 m/s, above
+    # the ferries' 20) none sails within three days: no approach, the leg fails
+    M = Model("stranded", "0.1", horizon_min=3000, subjects=1)
+    M.region(name="toy", digest=TOY)
+    M.weather(every=60, wind_ms="25", visibility_km="30")
+    M.facility("klinikum", place="altstadt")
+    M.pool("ambulance", units=1, base="inselort")
+    M.pathway("go", origin="kleinfeld", on=["start"], legs=[{"to": "klinikum", "mode": "ambulance",
+                                                             "vehicle": "ambulance"}])
+    M.outcome("failed", "realized('go', 'failed')", kind="flag")
+    M.outcome("arrival", "realized('go', 'arrival:1')", kind="time")
+    m, final = world(M)
+    assert m.outcome(final, "p01") == {"failed": True, "arrival": None}
+    assert "crossing" in final["patients"]["p01"]["paths"]["go"]["legs"][0]["reason"]
+    assert final["resources"]["ambulance"]["units"][0]["location"] == "inselort"      # it did not move
+    assert final["patients"]["p01"]["paths"]["go"]["bookings"] == []                    # and is not held
+    # released at once: held for no time (the kernel keeps the zero-length booking until its next prune)
+    assert all(b["until"] == b["start"] for b in final["resources"]["ambulance"]["bookings"])
