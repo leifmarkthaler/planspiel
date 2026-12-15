@@ -151,7 +151,7 @@ called in the scenario's module as `compile_into(globals(), M)`.
 | `Model.weather(every=60, wind_ms='3', visibility_km='30')` | 0.5.5: the weather of each slot, drawn per world |
 | `Model.facility(name, place, capabilities=())` | 0.5.5: a facility at a place, with its structural capabilities |
 | `Model.pool(name, units, at=None, provides=(), occupied_until=None, blocks=(), base=None, returns=None)` | 0.5.5: capacity, unit attributes and per-world availability; vehicles: a `base` and `returns='base'` |
-| `Model.requirement(name, alternatives, latest=None, on=(), when=None, choose=None)` | 0.5.5: alternative combinations of resources needed together; `choose`: `'first'` (default) or `'earliest'` |
+| `Model.requirement(name, alternatives, latest=None, on=(), when=None, choose=None, unavailable=None, retry_every=None, retries=None)` | 0.5.5: alternative combinations of resources needed together; `choose`: `'first'` (default) or `'earliest'`; `unavailable`: `'continue'` (default), `'wait'` or `'abort'` |
 | `Model.pathway(name, origin, legs, on=(), when=None)` | 0.5.5: transport legs, stops and a requirement at each facility |
 | `Model.reveals(node, field, reason)` | declares an intended revelation (see `REVEALING`) |
 | `Model.spec()`, `Model.digest()`, `Model.problems()` | the canonical model as JSON (model schema 2: with its declaration order), its digest, what is wrong with it |

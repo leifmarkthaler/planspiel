@@ -271,11 +271,12 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
     def need_pools(need: Dict) -> List[str]:
         return declared.pools_for(spec, need)
 
-    def request_now(state: Dict, p: Dict, rname: str, key: List, path_name: Optional[str] = None) -> Dict:
+    def request_now(state: Dict, p: Dict, rname: str, key: List, path_name: Optional[str] = None,
+                    deadline: Optional[int] = None, first: bool = True) -> Dict:
         """The requirement, now: its combinations in order, each all-or-none with a common start
         (resources.allocate_joint(..., together=True)) no later than `latest`; the first that succeeds is booked."""
         r, now = REQUIREMENTS[rname], state["clock"]
-        latest = None if r["latest"] is None else \
+        latest = deadline if not first else None if r["latest"] is None else \
             now + int(round(evaluate(state, p, r["latest"], f"req:{rname}", key + ["latest"], now)))
         reasons, candidates = [], []
         for a, alt in enumerate(r["alternatives"], 1):
@@ -350,10 +351,35 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                         p.setdefault("holds", {}).setdefault(event, []).append(
                             {"pool": b["resource"], "booking": b["booking"], "path": path_name})
                 return {"requested": now, "access": access, "combination": a, "failed": False,
-                        "bookings": [dict(x) for x in booked]}
+                        "bookings": [dict(x) for x in booked], "deadline": latest}
             reasons.append(f"combination {a}: {why} (after its probe succeeded - not expected)")
         return {"requested": now, "access": None, "combination": None, "failed": True, "bookings": [],
-                "reasons": reasons}
+                "reasons": reasons, "deadline": latest}
+
+    def attempt(state: Dict, p: Dict, rname: str, key: List, path_name: str, ctx: Dict):
+        """A request of the requirement and its declared consequence (D26): (result, "done" | "abort" | "pending").
+        "pending": a retry is scheduled (op retry, with ctx) - the caller resumes when it resolves."""
+        now = state["clock"]
+        r = request_now(state, p, rname, key, path_name, deadline=ctx.get("deadline"), first=ctx["attempt"] == 1)
+        r["attempts"] = ctx["attempt"]
+        if ctx["attempt"] > 1:
+            r["requested"] = ctx["first"]
+        req = REQUIREMENTS[rname]
+        mode = req.get("unavailable", "continue")
+        if not r["failed"] or mode == "continue":
+            return r, "done"
+        if mode == "abort":
+            return r, "abort"
+        every = int(round(evaluate(state, p, req["retry_every"], f"req:{rname}", key + ["retry", ctx["attempt"]],
+                                   now)))
+        nxt = now + max(1, every)
+        out_of_tries = req.get("retries") is not None and ctx["attempt"] >= req["retries"] + 1
+        if out_of_tries or (r["deadline"] is not None and nxt > r["deadline"]) or nxt > spec["horizon_min"]:
+            return r, "done"
+        core.schedule(state, nxt, "op", PRIORITIES["hook"], op="retry", subject=p["id"], node=path_name,
+                      ctx={**ctx, "attempt": ctx["attempt"] + 1, "deadline": r["deadline"],
+                           "first": ctx.get("first", now)})
+        return r, "pending"
 
     def only(unit: int):
         """A choice (resources' `choose`) that takes exactly this unit."""
@@ -418,8 +444,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         return FACILITIES[where]["place"] if where in FACILITIES else where
 
     def start_pathway(state: Dict, p: Dict, k: str) -> None:
-        p["paths"][k] = {"started": state["clock"], "departure": None, "ready": None, "failed": False, "legs": [],
-                         "bookings": []}
+        p["paths"][k] = {"started": state["clock"], "departure": None, "ready": None, "failed": False,
+                         "aborted": False, "legs": [], "bookings": []}
         leg(state, p, k, 0)
 
     def leg(state: Dict, p: Dict, k: str, n: int) -> None:
@@ -521,34 +547,51 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
     def arrive(state: Dict, p: Dict, k: str, n: int) -> None:
         """At the facility: the leg's requirement (or the first step of its sequence) requested now; after the
         stop, the next leg."""
-        pw, rec, now = PATHWAYS[k], p["paths"][k], state["clock"]
-        L, mine = pw["legs"][n], p["paths"][k]["legs"][n]
+        L, mine = PATHWAYS[k]["legs"][n], p["paths"][k]["legs"][n]
         if L.get("sequence"):
             mine["steps"] = []
             step(state, p, k, n, 0)
             return
-        if L["requirement"] is not None:
-            r = request_now(state, p, L["requirement"], ["path", k, n], path_name=k)
-            mine.update(access=r["access"], combination=r["combination"],
-                        provides=sorted({c for b in r["bookings"] for c in POOLS[b["resource"]]["provides"]}))
-            rec["bookings"] += r["bookings"]
-            if r["failed"]:
-                rec["failed"] = True
-                mine["reasons"] = r["reasons"]
-        finish_leg(state, p, k, n, now)
+        if L["requirement"] is None:
+            finish_leg(state, p, k, n, mine["arrive"], state["clock"])
+            return
+        leg_requirement(state, p, k, n, {"kind": "leg", "n": n, "attempt": 1, "first": state["clock"]})
 
-    def step(state: Dict, p: Dict, k: str, n: int, i: int) -> None:
+    def leg_requirement(state: Dict, p: Dict, k: str, n: int, ctx: Dict) -> None:
+        """The leg's requirement, asked now (again, when waiting - D26); resolved: the next leg, or the abort."""
+        L, rec, mine = PATHWAYS[k]["legs"][n], p["paths"][k], p["paths"][k]["legs"][n]
+        r, how = attempt(state, p, L["requirement"], ["path", k, n], k, ctx)
+        if how == "pending":
+            return
+        mine.update(access=r["access"], combination=r["combination"], attempts=r["attempts"],
+                    provides=sorted({c for b in r["bookings"] for c in POOLS[b["resource"]]["provides"]}))
+        rec["bookings"] += r["bookings"]
+        if r["failed"]:
+            rec["failed"] = True
+            mine["reasons"] = r["reasons"]
+        if how == "abort":
+            rec["aborted"] = True
+            return
+        finish_leg(state, p, k, n, mine["arrive"], state["clock"])
+
+    def step(state: Dict, p: Dict, k: str, n: int, i: int, ctx: Optional[Dict] = None) -> None:
         """D25: step i of leg n's sequence requested now; the next one `minutes` after this one's start or end
         (after a step that was not available: after its request); the leg finishes with its last step."""
         L, rec, now = PATHWAYS[k]["legs"][n], p["paths"][k], state["clock"]
         mine, s = rec["legs"][n], PATHWAYS[k]["legs"][n]["sequence"][i]
-        r = request_now(state, p, s["requirement"], ["path", k, n, "step", i], path_name=k)
+        ctx = ctx or {"kind": "step", "n": n, "i": i, "attempt": 1, "first": now}
+        r, how = attempt(state, p, s["requirement"], ["path", k, n, "step", i], k, ctx)
+        if how == "pending":
+            return
         rec["bookings"] += r["bookings"]
-        mine["steps"].append({"requirement": s["requirement"], "requested": now, "access": r["access"],
-                              "combination": r["combination"], "failed": r["failed"],
+        mine["steps"].append({"requirement": s["requirement"], "requested": r["requested"], "access": r["access"],
+                              "combination": r["combination"], "failed": r["failed"], "attempts": r["attempts"],
                               "provides": sorted({c for b in r["bookings"] for c in POOLS[b["resource"]]["provides"]})})
         if r["failed"]:
             rec["failed"] = True
+        if how == "abort":
+            rec["aborted"] = True
+            return
         if i + 1 == len(L["sequence"]):
             last = mine["steps"][-1]
             mine.update(access=last["access"], combination=last["combination"],
@@ -751,7 +794,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
                                                                        "when", now):
                 return None
             if op == "request":
-                p["paths"][k] = request_now(state, p, k, ["request", now], path_name=k)
+                p["paths"][k], _ = attempt(state, p, k, ["request", now], k, {"kind": "request", "attempt": 1,
+                                                                               "key": ["request", now], "first": now})
             else:
                 start_pathway(state, p, k)
         elif op == "leg":
@@ -760,6 +804,14 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
             arrive(state, p, k, event["n"])
         elif op == "step":
             step(state, p, k, event["n"], event["i"])
+        elif op == "retry":                                        # D26: the requirement asked again
+            ctx = event["ctx"]
+            if ctx["kind"] == "request":
+                p["paths"][k], _ = attempt(state, p, k, ctx["key"], k, ctx)
+            elif ctx["kind"] == "leg":
+                leg_requirement(state, p, k, ctx["n"], ctx)
+            else:
+                step(state, p, k, ctx["n"], ctx["i"], ctx)
         elif op == "decide":
             return decide(state, p, k)
         return None

@@ -25,9 +25,10 @@ from .expr import parse
 
 RESOURCES_SCHEMA = 1
 PARTS = ("region", "weather", "facilities", "pools", "requirements", "pathways")
-PATHWAY_WHATS = ("departure", "ready", "failed")
+PATHWAY_WHATS = ("departure", "ready", "failed", "aborted")
 PATHWAY_PER_LEG = ("arrival", "access", "combination")
-REQUIREMENT_WHATS = ("access", "combination", "failed")
+REQUIREMENT_WHATS = ("access", "combination", "failed", "attempts")
+CONSEQUENCES = ("continue", "wait", "abort")    # D26
 UNIT_NAMES = {"unit"}                                    # the unit's index, readable in a pool's draws and a `where`
 
 
@@ -151,7 +152,8 @@ def need_part(need: Dict) -> Dict:
 CHOICES = ("first", "earliest")                # D18: how a requirement chooses among its alternatives
 
 
-def requirement_part(alternatives, latest, on, when, choose=None) -> Dict:
+def requirement_part(alternatives, latest, on, when, choose=None, unavailable=None, retry_every=None,
+                     retries=None) -> Dict:
     if not alternatives or not all(isinstance(a, list) and a for a in alternatives):
         raise DeclarationError("requirement: alternatives - a list of combinations, each a list of needs")
     out = {"alternatives": [[need_part(n) for n in alt] for alt in alternatives], "latest": _text(latest),
@@ -160,6 +162,20 @@ def requirement_part(alternatives, latest, on, when, choose=None) -> Dict:
         raise DeclarationError(f"requirement: choose - one of {CHOICES}, got {choose!r}")
     if choose not in (None, "first"):          # the default is not written into the spec (D21)
         out["choose"] = choose
+    if unavailable is not None and unavailable not in CONSEQUENCES:
+        raise DeclarationError(f"requirement: unavailable - one of {CONSEQUENCES}, got {unavailable!r}")
+    if unavailable == "wait":                  # D26: retry every N minutes, until the deadline or `retries`
+        if retry_every is None:
+            raise DeclarationError("requirement: unavailable='wait' needs retry_every (minutes between attempts)")
+        if retries is not None and (not isinstance(retries, int) or isinstance(retries, bool) or retries < 0):
+            raise DeclarationError("requirement: retries - a whole number >= 0")
+        out.update(unavailable="wait", retry_every=_text(retry_every))
+        if retries is not None:
+            out["retries"] = retries
+    elif retry_every is not None or retries is not None:
+        raise DeclarationError("requirement: retry_every and retries only with unavailable='wait'")
+    elif unavailable == "abort":
+        out["unavailable"] = "abort"
     return out
 
 
@@ -229,8 +245,8 @@ def expressions(spec: Dict):
                 if b[k]:
                     yield f"pool {name}.blocks[{i}].{k}", b[k], UNIT_NAMES | attrs
     for name, r in (spec.get("requirements") or {}).items():
-        for k in ("latest", "when"):
-            if r[k]:
+        for k in ("latest", "when", "retry_every"):
+            if r.get(k):
                 yield f"requirement {name}.{k}", r[k], set()
         for a, alt in enumerate(r["alternatives"], 1):
             for n in alt:
