@@ -4,7 +4,7 @@ Gleitzeit - and the result.
 
     python tests/live/check_studio_execution.py OUT_DIR
 
-- the preview completes with every check passed and its results appear under Studio's results folder;
+- the preview completes, the required checks pass and the results appear under Studio's results folder;
 - the results name the snapshot (checks.json, experiment.yaml), and every world's first Gleitzeit run
   carries the snapshot's hash as an input, at the configured address;
 - the approval is used up: a second start is refused and starts nothing."""
@@ -19,6 +19,7 @@ import time
 import yaml
 from fastapi.testclient import TestClient
 
+from experiment_checks import check_problems
 from planspiel import branch
 from planspiel.studio.access import gleitzeit_token
 from planspiel.studio.app import create_app
@@ -86,8 +87,8 @@ def main(out_dir: str) -> int:
         check(False, "checks.json written")
         return 1
     summary = json.load(open(os.path.join(folder, "checks.json")))
-    failed = [x["check"] for x in summary["checks"] if x["status"] not in ("passed", "not applicable")]
-    check(not failed, f"every check passed {failed or ''}")
+    for problem in check_problems(summary):
+        check(False, problem)
     check(summary.get("snapshot") == h, "checks.json names the snapshot")
     check(yaml.safe_load(open(os.path.join(folder, "experiment.yaml"))).get("_snapshot") == h,
           "experiment.yaml names the snapshot")

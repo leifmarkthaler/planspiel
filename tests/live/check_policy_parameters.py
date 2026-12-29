@@ -9,6 +9,8 @@ import sys
 
 import yaml
 
+from experiment_checks import check_problems
+
 
 def main(out: str) -> int:
     problems = []
@@ -28,9 +30,7 @@ def main(out: str) -> int:
         problems.append("a world did not run with threshold 0.5")
     if not all(r["ok"] for r in originals):
         problems.append("a world did not complete")
-    for c in summary.get("checks") or []:
-        if c.get("status") not in ("passed", None) and c.get("passed") is not True:
-            problems.append(f"check {c.get('name')}: {c.get('status')}")
+    problems.extend(check_problems(summary))
     treated = [o for o in summary.get("outcomes") or [] if o.get("agent") == "d_cut" and o.get("metric") == "treated"]
     if not treated:
         problems.append("no 'treated' outcome for d_cut in checks.json")

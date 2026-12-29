@@ -180,3 +180,34 @@ def test_the_report_shows_not_applicable_with_its_reason():
                                   not_applicable("e7_oracle", "the scenario has no closed-form oracle")]))
     assert "| E7 scenario oracle (every complete world against its closed form) | not applicable |" in text
     assert "Not applicable: E7 scenario oracle" in text and "the scenario has no closed-form oracle" in text
+
+
+def test_live_policy_check_uses_experiment_statuses(tmp_path, monkeypatch, capsys):
+    import json
+    monkeypatch.syspath_prepend(os.path.join(os.path.dirname(__file__), "live"))
+    import check_policy_parameters as policy
+
+    # As in ci-policy-parameters, there are no branches and no temporal record.
+    checks = [not_applicable(key, "no branches") if key in BRANCH + ["e3_untouched", "e7_oracle"]
+              else check(key, [None], [None]) for key in ALL]
+    checks[-1].update(status="not executed", blocks="inference", passed=0)
+    summary = {"checks": checks, "parameters": {"threshold": [0.5]}, "fixed_policy_parameters": ["threshold"],
+               "outcomes": [{"agent": "d_cut", "metric": "treated", "mean": 0}]}
+    (tmp_path / "experiment.yaml").write_text("fixed_policy_parameters: [threshold]\n")
+    (tmp_path / "runs.jsonl").write_text(json.dumps({"method": "original", "ok": True, "config": {"threshold": 0.5}}))
+
+    def run(rows):
+        (tmp_path / "checks.json").write_text(json.dumps(dict(summary, checks=rows)))
+        return policy.main(str(tmp_path)), capsys.readouterr().out
+
+    code, output = run(checks)
+    assert code == 0, output
+    assert "not executed" in output
+    for status in ("failed", "not executed", "unknown"):
+        code, output = run([dict(c, status=status) if c["id"] == "e1_playback" else c for c in checks])
+        assert code == 1 and "E1 exact playback" in output
+    assert run(checks[:-1] + [dict(checks[-1], status="failed")])[0] == 1
+    assert run(checks[:-1])[0] == 1
+    assert run([])[0] == 1
+    summary["outcomes"][0]["mean"] = 1
+    assert run(checks)[0] == 1
