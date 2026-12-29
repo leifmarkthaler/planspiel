@@ -1,7 +1,7 @@
 """
 A declarative reference model (planspiel.model) - the static binary treatment
 of causal_reference, written as a model and compiled: a mathematical test of
-the compiler, not a clinical study.
+the compiler, not a study of anything real.
 
     X ~ Bernoulli(p_high)                         the risk group, observed at arrival
     treat                                         the agent's decision on seeing X
@@ -10,7 +10,7 @@ the compiler, not a clinical study.
 
 Known answer: risk difference treat_all - treat_none = -0.15 (risk 0.30 vs
 0.15 with p_high = 0.5). Every draw is keyed [subject, mechanism,
-opportunity, slot] with its effective time, so the outcome disturbance U is
+opportunity] with its family, its static site and its effective time, so the outcome disturbance U is
 the same under every policy - the individual counterfactual is exact.
 """
 from ..model import Model, compile_into, fire, set_

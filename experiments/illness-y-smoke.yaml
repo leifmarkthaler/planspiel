@@ -1,0 +1,15 @@
+# The second scenario through the whole batch pipeline (E1-E5, archive,
+# verification) - a smoke run, not a result.
+name: illness-y-smoke
+scenario: illness_y
+seeds: {start: 0, stop: 3}
+worlds:
+  patients: [1, 2]
+  spacing_min: [30, 0]
+agents: [test_first, scan_all]
+branching:
+  of_agents: [test_first]
+  depths: [0.5]
+  alternatives: [scan_all]
+concurrency: 8
+max_moments: 90

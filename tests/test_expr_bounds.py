@@ -1,4 +1,4 @@
-"""Expression bounds (decision 0029, 0.5.4): the interpreter must not hang, allocate without limit or
+"""Expression bounds (0.5.4): the interpreter must not hang, allocate without limit or
 return values no model needs - checked at the boundaries, statically where the values are constants,
 at run time where they become known only during a simulation."""
 import time

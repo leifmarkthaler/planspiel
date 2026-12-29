@@ -57,16 +57,26 @@ def _runs(folder: str) -> List[Dict]:
 
 
 def _check_status(checks: List[Dict]) -> str:
-    states = {c.get("status") for c in checks}
+    # a check that only blocks inference when it was not executed (the temporal-integrity record) does not make
+    # the run incomplete: its worlds ran; its comparisons are not confirmatory
+    states = {c.get("status") for c in checks
+              if not (c.get("blocks") == "inference" and c.get("status") == "not executed")}
     if not checks:
         return "no checks"
     if None in states:
         return "not recorded"         # an older output format: the runner wrote no status per check
     if "failed" in states:
         return "failed"
-    if states - {"passed"}:
+    if states - {"passed", "not applicable"}:
         return "incomplete"           # a check not executed fails the experiment, like a failed one
-    return "passed"
+    from planspiel.experiment import checks_word
+    return checks_word(checks)        # "passed" - never alone when the temporal-integrity check did not run
+
+
+def badge_class(word: str) -> str:
+    """The style of a one-word check status: its own word, or "partial" for a status that is "passed" with a
+    qualification (the temporal-integrity check not executed)."""
+    return "partial" if ";" in (word or "") else (word or "").replace(" ", "-")
 
 
 def _yaml(folder: str):
@@ -132,7 +142,8 @@ _K = re.compile(r"/(?:full-)?k(\d+)-")
 
 def original_of(r: Dict) -> Optional[str]:
     """The original world a branch, full rerun or intervention belongs to (None for an original).
-    A replay branch names it (`parent`); a full rerun only by its id, '<original>/full-k<k>-<alt>'."""
+    A branch (a checkpoint branch since 0.5.5, a replay branch before) names it (`parent`); a full rerun only by its
+    id, '<original>/full-k<k>-<alt>'."""
     if r.get("method") == "original":
         return None
     return r.get("parent") or (r["id"].split("/", 1)[0] if "/" in r.get("id", "") else None)

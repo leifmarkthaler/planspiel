@@ -55,14 +55,14 @@ def test_the_perturbation_replaces_only_draws_after_the_cut():
 
 
 def test_the_packaged_scenarios_pass_or_say_what_was_not_tested():
-    for name, worlds in [("causal_reference", None), ("triage_desk", None), ("spondylodiscitis", None),
-                         ("cauda_equina", [{"patients": 3, "spacing_min": 60}]), ("ckd_outpatient", None)]:
+    for name, worlds in [("causal_reference", None), ("triage_desk", None), ("illness_x", None),
+                         ("illness_y", [{"patients": 3, "spacing_min": 60}]), ("long_term_monitoring", None)]:
         res = temporal_integrity(load(name), range(2), worlds)
         assert res["status"] == "passed", (name, temporal_report(res))
 
 
 def test_a_world_where_nothing_is_perturbed_is_not_tested_never_passed():
-    res = temporal_integrity(load("cauda_equina"), range(2))  # one patient: its draws are all at setup
+    res = temporal_integrity(load("illness_y"), range(2))  # one patient: its draws are all at setup
     assert res["status"] == "not tested" and "init:p1" in res["undeclared_setup"]
     assert "no evidence either way" in temporal_report(res)
 

@@ -10,11 +10,11 @@ import os
 import pytest
 
 from planspiel import core
-from planspiel.scenarios import spondylodiscitis as engine
-from planspiel.scenarios.spondylodiscitis_policies import POLICIES
+from planspiel.scenarios import illness_x as engine
+from planspiel.scenarios.illness_x_policies import POLICIES
 
 
-def world(policy="mri_now", seed=7, patients=1):
+def world(policy="scan_now", seed=7, patients=1):
     start = engine.initial_state(seed, patients=patients)
     final, records = core.run(start, POLICIES[policy], engine)
     return start, final, records
@@ -37,8 +37,8 @@ def test_same_seed_same_actions_same_final_state():
 def test_step_is_pure():
     state = engine.initial_state(3)
     before = copy.deepcopy(state)
-    first = core.step(state, only({"action": "order_mri"}), engine)
-    second = core.step(state, only({"action": "order_mri"}), engine)    # run twice (at-least-once delivery)
+    first = core.step(state, only({"action": "order_scan_2"}), engine)
+    second = core.step(state, only({"action": "order_scan_2"}), engine)    # run twice (at-least-once delivery)
     assert state == before                             # input untouched
     assert first == second                             # identical result
 
@@ -51,7 +51,7 @@ def test_state_is_plain_json():
 
 def test_hidden_state_never_reaches_an_observation():
     """Across policies and seeds, one and two patients: no hidden key, no
-    unreported abscess, nothing of another patient."""
+    unreported Factor B, nothing of another patient."""
     for patients in (1, 2):
         for policy in POLICIES:
             for seed in range(15):
@@ -60,10 +60,10 @@ def test_hidden_state_never_reaches_an_observation():
                 for _ in range(120):
                     for pid, obs in observations.items():
                         text = json.dumps(obs)
-                        for key in engine.HIDDEN_KEYS + ("hidden", "mri_seen_mm", "queue", "rng", "seed", "bookings"):
+                        for key in engine.HIDDEN_KEYS + ("hidden", "scan_2_seen", "queue", "rng", "seed", "bookings"):
                             assert f'"{key}"' not in text, (policy, seed, key)
-                        if not any(r["what"] == "mri" for r in obs["results"]):
-                            assert "abscess" not in text, (policy, seed)
+                        if not any(r["what"] == "scan_2" for r in obs["results"]):
+                            assert "Factor B" not in text, (policy, seed)
                         others = [p for p in state["patients"] if p != pid]
                         assert obs["patient"] == pid and not any(f'"{o}"' in text for o in others)
                     if state["done"]:
@@ -74,21 +74,21 @@ def test_hidden_state_never_reaches_an_observation():
 
 def test_virtual_time_does_not_wait():
     t0 = time.perf_counter()
-    _, final, _ = world("no_mri", patients=2)
+    _, final, _ = world("no_scan", patients=2)
     assert final["clock"] >= final["horizon"]          # 72 virtual hours
     assert time.perf_counter() - t0 < 2
 
 
-def test_results_only_after_release_and_mri_waits_for_its_slot():
+def test_results_only_after_release_and_scan_2_waits_for_its_slot():
     state = engine.initial_state(5)
-    state, obs, _ = core.step(state, only({"action": "order_mri"}), engine)
-    report = next(r for r in obs["p1"]["results"] if r["what"] == "mri")
-    sc = state["scenario"]["mri"]
+    state, obs, _ = core.step(state, only({"action": "order_scan_2"}), engine)
+    report = next(r for r in obs["p1"]["results"] if r["what"] == "scan_2")
+    sc = state["scenario"]["scan_2"]
     assert report["released_at"] == sc["first_free_h"] * 60 + sc["scan_min"] + sc["report_min"]
-    state, obs, _ = core.step(state, only({"action": "order_labs"}), engine)
-    labs = next(r for r in obs["p1"]["results"] if r["what"] == "labs")
-    ordered = next(o["at"] for o in state["patients"]["p1"]["orders"] if o["what"] == "labs")
-    assert labs["released_at"] == ordered + state["scenario"]["labs_min"]
+    state, obs, _ = core.step(state, only({"action": "order_test_1"}), engine)
+    labs = next(r for r in obs["p1"]["results"] if r["what"] == "test_1")
+    ordered = next(o["at"] for o in state["patients"]["p1"]["orders"] if o["what"] == "test_1")
+    assert labs["released_at"] == ordered + state["scenario"]["test_1_min"]
 
 
 def test_an_invalid_action_is_recorded_not_silently_fixed():
@@ -101,18 +101,18 @@ def test_an_invalid_action_is_recorded_not_silently_fixed():
 
 def test_exact_playback_reproduces_every_state_hash():
     for patients in (1, 2):
-        start, final, records = world("mri_12h", patients=patients)
+        start, final, records = world("scan_12h", patients=patients)
         assert core.digest(core.playback(start, records, engine)) == core.digest(final)
 
 
 def test_a_branch_leaves_the_original_and_differs_only_by_the_decision():
     start = engine.initial_state(21)
-    state, _, _ = core.step(start, only({"action": "order_labs"}), engine)
+    state, _, _ = core.step(start, only({"action": "order_test_1"}), engine)
     digest = core.digest(state)
-    mri, _ = core.run(core.step(state, only({"action": "order_mri"}), engine)[0], POLICIES["mri_now"], engine)
-    none, _ = core.run(core.step(state, only({"action": "wait", "hours": 4}), engine)[0], POLICIES["no_mri"], engine)
+    scanned, _ = core.run(core.step(state, only({"action": "order_scan_2"}), engine)[0], POLICIES["scan_now"], engine)
+    none, _ = core.run(core.step(state, only({"action": "wait", "hours": 4}), engine)[0], POLICIES["no_scan"], engine)
     assert core.digest(state) == digest                                   # untouched
-    assert mri["patients"]["p1"]["hidden"]["decompressed"] and not none["patients"]["p1"]["hidden"]["decompressed"]
+    assert scanned["patients"]["p1"]["hidden"]["procedure_b_done"] and not none["patients"]["p1"]["hidden"]["procedure_b_done"]
 
 
 def test_the_records_trace_every_transition():
@@ -124,11 +124,11 @@ def test_the_records_trace_every_transition():
 
 def test_the_three_policies_differ_in_outcome():
     outcomes = {p: engine.outcome(world(p, seed=7)[1]) for p in POLICIES}
-    assert outcomes["mri_now"]["time_to_mri_report_h"] < outcomes["mri_12h"]["time_to_mri_report_h"]
-    assert outcomes["no_mri"]["time_to_mri_report_h"] is None and not outcomes["no_mri"]["decompressed"]
+    assert outcomes["scan_now"]["time_to_scan_2_report_h"] < outcomes["scan_12h"]["time_to_scan_2_report_h"]
+    assert outcomes["no_scan"]["time_to_scan_2_report_h"] is None and not outcomes["no_scan"]["procedure_b_done"]
 
 
-# ---------------------------------------------------------------- two patients, one MRI
+# ---------------------------------------------------------------- two patients, one scanner
 
 def test_invariants_hold_every_step():
     for patients in (1, 2, 3):
@@ -147,13 +147,13 @@ def test_invariants_hold_every_step():
 
 
 def test_two_patients_ordering_at_once_get_slots_by_the_rule_and_it_is_recorded():
-    """Both decide at the same moment and both order an MRI: the scanner has one
+    """Both decide at the same moment and both order Scan 2: the scanner has one
     slot - the hospital ranks them, records why, and the second waits."""
     state = engine.initial_state(4, patients=2)
     state["pending"] = ["p1", "p2"]                       # a moment both decide (constructed)
     state["patients"]["p2"]["arrived"] = 0
-    state["patients"]["p2"]["hidden"]["neuro_grade"] = 1  # p2 is more urgent
-    state, _, record = core.step(state, {"p1": {"action": "order_mri"}, "p2": {"action": "order_mri"}}, engine)
+    state["patients"]["p2"]["hidden"]["grade_1"] = 1  # p2 is more urgent
+    state, _, record = core.step(state, {"p1": {"action": "order_scan_2"}, "p2": {"action": "order_scan_2"}}, engine)
     alloc = {a["patient"]: a for a in record["allocations"]}
     assert alloc["p2"]["rank"] == 1 and alloc["p1"]["rank"] == 2                # urgency first
     assert alloc["p1"]["start"] - alloc["p2"]["start"] == 3 * 60      # the next slot
@@ -165,19 +165,19 @@ def test_the_answer_order_does_not_matter():
     actions in another order give the same world."""
     state = engine.initial_state(4, patients=2)
     state["pending"] = ["p1", "p2"]
-    a = core.step(state, {"p1": {"action": "order_mri"}, "p2": {"action": "order_mri"}}, engine)
-    b = core.step(state, {"p2": {"action": "order_mri"}, "p1": {"action": "order_mri"}}, engine)
+    a = core.step(state, {"p1": {"action": "order_scan_2"}, "p2": {"action": "order_scan_2"}}, engine)
+    b = core.step(state, {"p2": {"action": "order_scan_2"}, "p1": {"action": "order_scan_2"}}, engine)
     assert a[2]["resulting_state_hash"] == b[2]["resulting_state_hash"]
 
 
 def test_sharing_the_scanner_costs_the_second_patient_time():
     """The same patient (same seed streams), alone vs. with a second one who
-    takes the scanner first - its MRI comes later."""
-    alone = engine.outcome(world("mri_now", seed=9, patients=1)[1], "p1")
-    _, shared, _ = world("mri_now", seed=9, patients=2)
+    takes the scanner first - its scan comes later."""
+    alone = engine.outcome(world("scan_now", seed=9, patients=1)[1], "p1")
+    _, shared, _ = world("scan_now", seed=9, patients=2)
     both = {pid: engine.outcome(shared, pid) for pid in ("p1", "p2")}
-    assert both["p1"]["time_to_mri_report_h"] == alone["time_to_mri_report_h"]   # p1 came first
-    assert both["p2"]["time_to_mri_report_h"] > both["p1"]["time_to_mri_report_h"]
+    assert both["p1"]["time_to_scan_2_report_h"] == alone["time_to_scan_2_report_h"]   # p1 came first
+    assert both["p2"]["time_to_scan_2_report_h"] > both["p1"]["time_to_scan_2_report_h"]
 
 
 # ---------------------------------------------------------------- engine identity
@@ -193,7 +193,7 @@ def test_every_record_names_the_engine_and_scenario():
 def test_playback_refuses_records_of_other_engine_code():
     import pytest
     start, final, records = world()
-    # schema 2 (decision 0028): other simulation code is another engine
+    # schema 2: other simulation code is another engine
     other = [dict(r, engine=dict(r["engine"], simulation_digest="sha256:" + "0" * 64)) for r in records]
     with pytest.raises(ValueError, match="made by engine"):
         core.playback(start, other, engine)
@@ -298,13 +298,13 @@ def test_the_same_engine_needs_evidence():
 def _scanner_invariants(state):
     """Per scanner one scan per slot, slots a full slot apart; never more scans
     at one time than scanners."""
-    mri = state["resources"]["mri"]
-    slot = state["scenario"]["mri"]["slot_every_h"] * 60
-    for unit in range(len(mri["next_free"])):
-        starts = sorted(b["start"] for b in mri["bookings"] if b["unit"] == unit)
+    pool = state["resources"]["scan_2"]
+    slot = state["scenario"]["scan_2"]["slot_every_h"] * 60
+    for unit in range(len(pool["next_free"])):
+        starts = sorted(b["start"] for b in pool["bookings"] if b["unit"] == unit)
         assert all(b - a >= slot for a, b in zip(starts, starts[1:]))
     from collections import Counter
-    assert max(Counter(b["start"] for b in mri["bookings"]).values(), default=0) <= len(mri["next_free"])
+    assert max(Counter(b["start"] for b in pool["bookings"]).values(), default=0) <= len(pool["next_free"])
 
 
 @pytest.mark.parametrize("action, category", [
@@ -322,41 +322,41 @@ def test_an_invalid_proposal_has_a_category(action, category):
 def test_duplicates_are_refused_with_their_reason():
     state = engine.initial_state(2)
     reasons = []
-    for action in ({"action": "order_mri"}, {"action": "order_mri"}, {"action": "start_antibiotics"},
-                   {"action": "start_antibiotics"}):
+    for action in ({"action": "order_scan_2"}, {"action": "order_scan_2"}, {"action": "start_treatment_a"},
+                   {"action": "start_treatment_a"}):
         state, _, record = core.step(state, only(action), engine)
         reasons.append((record["invalid_actions"].get("p1") or {}).get("reason"))
-    assert reasons == [None, None, None, "antibiotics already running"]   # the MRI was reported before the 2nd order
+    assert reasons == [None, None, None, "treatment A already running"]   # Scan 2 was reported before the 2nd order
 
 
-def test_surgery_once_per_indication():
-    """A consult with no imaging yet ends without surgery and may be repeated
-    after the MRI; once scheduled or done, another consult is a duplicate."""
+def test_procedure_b_once_per_indication():
+    """A request with no Scan 2 yet ends without procedure B and may be repeated
+    after Scan 2; once scheduled or done, another request is a duplicate."""
     state = engine.initial_state(3)
-    state, _, _ = core.step(state, only({"action": "consult_surgery"}), engine)       # no imaging: no indication
-    state, _, record = core.step(state, only({"action": "consult_surgery"}), engine)  # scheduled again (new) or not
-    state, _, _ = core.step(state, only({"action": "order_mri"}), engine)
-    while not any(r["what"] == "mri" for r in state["patients"]["p1"]["results"]):
+    state, _, _ = core.step(state, only({"action": "request_procedure_b"}), engine)       # no imaging: no indication
+    state, _, record = core.step(state, only({"action": "request_procedure_b"}), engine)  # scheduled again (new) or not
+    state, _, _ = core.step(state, only({"action": "order_scan_2"}), engine)
+    while not any(r["what"] == "scan_2" for r in state["patients"]["p1"]["results"]):
         state, _, _ = core.step(state, only({"action": "wait", "hours": 1}), engine)
     scheduled = copy.deepcopy(state)
-    scheduled["patients"]["p1"]["surgery"] = "scheduled"
-    assert engine.validate(scheduled, "p1", {"action": "consult_surgery"})[1] == \
-        {"category": "duplicate", "reason": "surgery already scheduled"}
-    state, _, first = core.step(state, only({"action": "consult_surgery"}), engine)
+    scheduled["patients"]["p1"]["procedure_b"] = "scheduled"
+    assert engine.validate(scheduled, "p1", {"action": "request_procedure_b"})[1] == \
+        {"category": "duplicate", "reason": "procedure B already scheduled"}
+    state, _, first = core.step(state, only({"action": "request_procedure_b"}), engine)
     assert not first["invalid_actions"]                  # with imaging: an indication
     for _ in range(6):
-        state, _, last = core.step(state, only({"action": "consult_surgery"}), engine)
-    decompressions = [t for t in state["patients"]["p1"]["treatments"] if t["what"] == "decompression"]
-    assert len(decompressions) == 1
-    assert last["invalid_actions"]["p1"]["reason"] == "already decompressed"
+        state, _, last = core.step(state, only({"action": "request_procedure_b"}), engine)
+    procedures = [t for t in state["patients"]["p1"]["treatments"] if t["what"] == "procedure B"]
+    assert len(procedures) == 1
+    assert last["invalid_actions"]["p1"]["reason"] == "procedure B already done"
 
 
 def test_patients_arriving_together_compete_for_real():
     """Not constructed: two patients arrive together, follow the same policy,
-    order the MRI at the same moment - the record shows two competing."""
+    order Scan 2 at the same moment - the record shows two competing."""
     state = engine.initial_state(5, patients=2, spacing_min=0)
     assert state["pending"] == ["p1", "p2"]
-    final, records = core.run(state, POLICIES["mri_now"], engine)
+    final, records = core.run(state, POLICIES["scan_now"], engine)
     allocations = [a for r in records for a in r["allocations"]]
     assert {a["competing"] for a in allocations} == {2}
     assert sorted(a["rank"] for a in allocations) == [1, 2]
@@ -367,8 +367,8 @@ def test_patients_arriving_together_compete_for_real():
 def test_more_scanners_never_mean_longer_waits(seed):
     waits = []
     for units in (1, 2, 3):
-        state = engine.initial_state(seed, patients=3, spacing_min=0, mri_units=units)
-        final, records = core.run(state, POLICIES["mri_now"], engine)
+        state = engine.initial_state(seed, patients=3, spacing_min=0, scan_2_units=units)
+        final, records = core.run(state, POLICIES["scan_now"], engine)
         _scanner_invariants(final)
         waits.append(sum(a["start"] - a["requested_at"] for r in records for a in r["allocations"]))
     assert waits[0] >= waits[1] >= waits[2]
@@ -381,11 +381,11 @@ def test_the_kernel_does_not_import_gleitzeit():
     record its version - in a separate check)."""
     import subprocess
     import sys
-    code = ("import sys; import planspiel.core, planspiel.scenarios.spondylodiscitis, "
-            "planspiel.scenarios.spondylodiscitis_policies, "
+    code = ("import sys; import planspiel.core, planspiel.scenarios.illness_x, "
+            "planspiel.scenarios.illness_x_policies, "
             "planspiel.agents, planspiel.actions, planspiel.resources, planspiel.dist, planspiel.geo, "
-            "planspiel.stats, planspiel.scenarios.cauda_equina, planspiel.scenarios.triage_desk, "
-            "planspiel.scenarios.ckd_outpatient, "
+            "planspiel.stats, planspiel.scenarios.illness_y, planspiel.scenarios.triage_desk, "
+            "planspiel.scenarios.long_term_monitoring, "
             "planspiel.checks; "
             "print('gleitzeit' in sys.modules)")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
@@ -516,8 +516,8 @@ def test_a_decision_due_when_the_queue_runs_empty_is_still_taken():
 # ---------------------------------------------------------------- the observer (dataset export)
 
 def test_an_observer_changes_nothing_and_sees_every_phase_in_order():
-    from planspiel.scenarios import ckd_outpatient as ckd
-    start = ckd.initial_state(2, months=3)
+    from planspiel.scenarios import long_term_monitoring as monitoring
+    start = monitoring.initial_state(2, months=3)
     seen = []
 
     def watch(phase, info, snapshot):
@@ -529,10 +529,10 @@ def test_an_observer_changes_nothing_and_sees_every_phase_in_order():
 
     a, b = start, start
     while not a["done"]:
-        obs = ckd.observations(a)
-        acts = {k: ckd.POLICIES["usual"](o) for k, o in obs.items()}
-        a, _, ra = core.step(a, acts, ckd)
-        b, _, rb = core.step(b, acts, ckd, observer=watch)
+        obs = monitoring.observations(a)
+        acts = {k: monitoring.POLICIES["usual"](o) for k, o in obs.items()}
+        a, _, ra = core.step(a, acts, monitoring)
+        b, _, rb = core.step(b, acts, monitoring, observer=watch)
         assert ra["resulting_state_hash"] == rb["resulting_state_hash"]
         assert ra["processed_events"] == rb["processed_events"]
     assert seen[0] == "after_action" and "after_event" in seen and seen[-1] == "at_observation"

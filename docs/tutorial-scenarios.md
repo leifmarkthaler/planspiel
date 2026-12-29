@@ -1,23 +1,26 @@
 # Writing a scenario
 
-This tutorial builds a complete scenario - suspected cauda equina syndrome,
-`src/planspiel/scenarios/cauda_equina.py` - checks it, runs it in
-Gleitzeit, and inspects the runs afterwards without Gleitzeit.
+This tutorial builds a complete scenario - Illness Y,
+`src/planspiel/scenarios/illness_y.py` - checks it, runs it in
+Gleitzeit, and inspects the runs afterwards without Gleitzeit. The code and
+the prose use the same neutral names
+([scenarios.md](scenarios.md#display-labels)): the condition, Factor B, the
+function grade, Test 1, Scan 2 and procedure B.
 
-> The clinical content of the example is a placeholder. Its numbers make the
+> The content of the example is a placeholder. Its numbers make the
 > machinery testable (hidden truth, time, a shared scanner, consequences of
 > delay); they are not calibrated or reviewed, and nothing it produces is
-> clinical evidence.
+> evidence about any real condition.
 
 ## Creating scenarios with AI coding agents
 
 When an AI coding agent (or a person) implements a new scenario:
 
-1. Read this tutorial and `src/planspiel/scenarios/cauda_equina.py`.
-2. Write down the clinical assumptions first: hidden state, observable
+1. Read this tutorial and `src/planspiel/scenarios/illness_y.py`.
+2. Write down the domain assumptions first: hidden state, observable
    findings, available actions, shared resources, outcome measures.
 3. Implement the scenario as an independent module with the interface below.
-4. Keep every clinical parameter in `SCENARIO`, with a `version`.
+4. Keep every domain parameter in `SCENARIO`, with a `version`.
 5. Implement at least three scripted policies that represent different
    decision strategies.
 6. Run `python -m planspiel.checks <scenario> --calibrate` across several
@@ -30,7 +33,7 @@ When an AI coding agent (or a person) implements a new scenario:
    followed), plus a test that calls `check_scenario`.
 8. Do not modify the kernel (`core.py`) or other scenarios to accommodate a
    scenario unless explicitly asked to.
-9. Mark every clinical number as illustrative unless it comes from a cited,
+9. Mark every domain number as illustrative unless it comes from a cited,
    reviewed source; say which.
 
 **Done means run, not written.** A scenario is complete when the checks pass
@@ -38,7 +41,7 @@ When an AI coding agent (or a person) implements a new scenario:
 report has been read and its flags answered - all attached to the change as
 the commands' output. Code that has not been executed is a draft. Passing
 establishes computational consistency - determinism, exact playback,
-isolation of hidden state, a state Gleitzeit can afford - not clinical
+isolation of hidden state, a state Gleitzeit can afford - not real-world
 validity, and not that the scenario can tell policies apart.
 
 Declare in `REVEALING` what observations are *meant* to reveal about the
@@ -47,7 +50,7 @@ revelation not declared there.
 
 What the checks cannot judge, so a reviewer reads it:
 
-- **Whether the declared revelations are clinically right** - a reason in
+- **Whether the declared revelations are right for the domain** - a reason in
   `REVEALING` is a claim, not evidence.
 - **Combinations of fields.** The information check looks at one observed
   field at a time; two fields together may still give the truth away.
@@ -117,7 +120,7 @@ unit-tested, not so that worlds run anywhere else.
   `lognormal`, `exponential`, and `arrivals` (a Poisson process whose rate
   may vary by hour of the day - fully keyed, so every branch sees the same
   arrivals).
-- **A sequential draw only where it is needed** - `if compression > 0.7 and
+- **A sequential draw only where it is needed** - `if factor_b > 0.7 and
   core.draw(...) < 0.1` draws only when the guard holds and leaves the stream
   untouched otherwise; but such a guarded stream shifts between policies
   (above) - for a disturbance that should be shared, key it instead.
@@ -138,7 +141,7 @@ unit-tested, not so that worlds run anywhere else.
 - **`observe()` must not change the state** - not even a random counter. The
   kernel checks this on every step and raises if it happens. A noisy
   measurement draws on a copy (`copy.deepcopy(state)`), as the
-  spondylodiscitis scenario does - or, better, keys its noise.
+  Illness X scenario (`illness_x`) does - or, better, keys its noise.
 - **The state is what the next steps need - not a history.** Gleitzeit
   stores the whole state at every decision moment (it is each step's input
   and result). A list that grows by an entry per hour and patient costs
@@ -149,8 +152,8 @@ unit-tested, not so that worlds run anywhere else.
   observation shows. The checks fail a state over 50 kB (section 4).
 - **Ask an agent only when its choice can still change something.** Every
   decision moment is a Gleitzeit task with the whole state; a run holds
-  about 90 moments, a longer world continues in further runs, and a branch
-  can start only within the first run. After an absorbing choice (treated,
+  about 90 moments, and a longer world continues in further runs (a branch
+  starts from the verified state after any moment k). After an absorbing choice (treated,
   discharged, referred), do not return the patient from `handle` for that
   choice again; batch what can be batched (one contact, not one decision per
   lab value).
@@ -172,7 +175,14 @@ outcome(state, pid) -> dict                       # what the evaluation reads
 POLICIES = {name: observation -> action}          # scripted agents
 prompt(observation) -> str                        # for model agents
 HIDDEN_KEYS = (...)                               # checked: never in an observation
+MAX_PENDING(state) -> {role: n}                   # the most pending decision keys per role at any moment
 ```
+
+`MAX_PENDING` (since 0.5.5) bounds how many decision keys a role can have pending at once anywhere in the world the
+state belongs to - for the built-ins, one per patient. It sizes Gleitzeit runs (planspiel.capacity: how many complete
+decision moments fit one run). A scenario without it still runs scripted agents (each map is bounded by its item
+limit, 100); a model agent is refused until it is declared, or given per run (`max_pending`). A moment with more
+pending keys than declared is refused before its map expands.
 
 `core.step(state, actions, engine)` does the rest. It validates and applies
 the actions, then processes events until someone has to decide (or the world
@@ -185,14 +195,14 @@ state is never changed.
 
 ```python
 SCENARIO = {
-    "name": "suspected cauda equina syndrome (tutorial example)",
+    "name": "suspected Illness Y (tutorial example)",
     "version": "0.1.0-illustrative",
     "horizon_h": 48,
     "arrivals_min": [0],
     "prevalence": 0.3,
-    "mri": {"units": 1, "first_free_h": 1.0, "slot_every_h": 2, "scan_min": 30, "report_min": 30},
-    "bladder_scan_min": 15,
-    "surgery_after_h": 2,
+    "scan_2": {"units": 1, "first_free_h": 1.0, "slot_every_h": 2, "scan_min": 30, "report_min": 30},
+    "test_1_min": 15,
+    "procedure_b_after_h": 2,
     "reassess_h": 2,
 }
 ```
@@ -205,21 +215,22 @@ scenario.
 ### The start: `initial_state`
 
 ```python
-def initial_state(seed, patients=1, spacing_min=30, mri_units=None, scenario=None):
+def initial_state(seed, patients=1, spacing_min=30, scan_2_units=None, scenario=None):
     sc = copy.deepcopy(scenario or SCENARIO)
     sc["arrivals_min"] = [i * spacing_min for i in range(patients)]
-    if mri_units:
-        sc["mri"]["units"] = mri_units
+    if scan_2_units:
+        sc["scan_2"]["units"] = scan_2_units
     state = core.new_state(seed, sc, sc["horizon_h"] * 60)        # the fields every world has
-    state["resources"]["mri"] = resources.pool(sc["mri"]["units"], int(sc["mri"]["first_free_h"] * 60))
+    state["resources"]["scan_2"] = resources.pool(sc["scan_2"]["units"], int(sc["scan_2"]["first_free_h"] * 60))
     for i, at in enumerate(sc["arrivals_min"]):
         pid = f"p{i + 1}"
-        ces = core.draw(state, f"init:{pid}") < sc["prevalence"]
-        compression = round(0.3 + 0.4 * core.draw(state, f"init:{pid}"), 4) if ces else 0.0
+        present = core.draw(state, f"init:{pid}") < sc["prevalence"]
+        factor_b = round(0.3 + 0.4 * core.draw(state, f"init:{pid}"), 4) if present else 0.0
         state["patients"][pid] = {
-            "id": pid, "arrived": None, "discharged": None, "token": 0, "surgery": None,
-            "hidden": {"ces": ces, "compression": compression, "bladder": 1 if compression > 0.6 else 0},
-            "symptoms": ["saddle numbness"] if compression > 0.5 else [],
+            "id": pid, "arrived": None, "discharged": None, "token": 0, "procedure_b": None,
+            "hidden": {"condition_present": present, "factor_b": factor_b,
+                       "function_grade": 1 if factor_b > 0.6 else 0},
+            "symptoms": ["sign S"] if factor_b > 0.5 else [],
             "orders": [], "results": [], "events": [],
         }
         core.schedule(state, at, "arrival", priority=0, patient=pid)
@@ -228,7 +239,7 @@ def initial_state(seed, patients=1, spacing_min=30, mri_units=None, scenario=Non
 
 - `core.new_state` sets what `step` relies on: clock, queue, random counters,
   `pending`, `done`, `patients`, `resources`.
-- The keyword arguments (`patients`, `spacing_min`, `mri_units`) are the
+- The keyword arguments (`patients`, `spacing_min`, `scan_2_units`) are the
   scenario's **world arguments**. Gleitzeit passes them on as `world={...}`.
 - `core.first_moment` processes the first events (the arrivals). The world
   therefore starts with everyone who decides at its first moment: patients
@@ -255,7 +266,7 @@ def handle(state, event):
         return None
     if kind == "reassess":                       # obsolete if the patient decided since
         return pid if event["token"] == p["token"] else None
-    if kind == "mri_result":
+    if kind == "scan_2_result":
         ...
         return pid                               # a result: the patient's agent decides again
 ```
@@ -274,14 +285,14 @@ Two patterns worth copying:
 ```python
 def _progress(state, p):
     h, pid, now = p["hidden"], p["id"], state["clock"]
-    if not h["ces"] or p["surgery"] == "done":
+    if not h["condition_present"] or p["procedure_b"] == "done":
         return
     noise = core.gauss(state, f"course:{pid}", 0, 0.005)
-    h["compression"] = round(min(1.0, max(0.0, h["compression"] + 0.02 + noise)), 4)
-    if h["compression"] > 0.5 and "saddle numbness" not in p["symptoms"]:
-        p["symptoms"].append("saddle numbness")          # observable from now on
-    if h["compression"] > 0.7 and h["bladder"] < 2 and core.draw(state, f"bladder:{pid}") < 0.1:
-        h["bladder"] += 1
+    h["factor_b"] = round(min(1.0, max(0.0, h["factor_b"] + 0.02 + noise)), 4)
+    if h["factor_b"] > 0.5 and "sign S" not in p["symptoms"]:
+        p["symptoms"].append("sign S")                   # observable from now on
+    if h["factor_b"] > 0.7 and h["function_grade"] < 2 and core.draw(state, f"function_grade:{pid}") < 0.1:
+        h["function_grade"] += 1
 ```
 
 Rounding is part of the model: it keeps states readable and hashes stable
@@ -300,8 +311,8 @@ def validate(state, pid, action):
     if kind not in ACTION_NAMES:
         return WAIT_ONE_HOUR, {"category": "unknown", "reason": f"unknown action {kind!r}"}
     ...
-    if kind == "refer_surgery" and not _mri_shows_compression(p):
-        return WAIT_ONE_HOUR, {"category": "invalid_parameter", "reason": "no MRI showing compression"}
+    if kind == "request_procedure_b" and not _scan_2_shows_factor_b(p):
+        return WAIT_ONE_HOUR, {"category": "invalid_parameter", "reason": "no Scan 2 showing Factor B"}
     return {"action": kind}, None
 ```
 
@@ -314,14 +325,14 @@ them in patient order. **Shared resources are allocated by a stated rule,
 never by who answered first:**
 
 ```python
-ALLOCATION_RULE = "earliest free scanner; at one moment: reported saddle numbness first, then patient id"
+ALLOCATION_RULE = "earliest free scanner; at one moment: reported sign S first, then patient id"
 
-def _allocate_mri(state, requests):
-    sc = state["scenario"]["mri"]
-    ordered = sorted(requests, key=lambda pid: (not _numb(state["patients"][pid]), pid))
-    for a in resources.allocate(state, "mri", ordered, ALLOCATION_RULE, sc["slot_every_h"] * 60,
+def _allocate_scan_2(state, requests):
+    sc = state["scenario"]["scan_2"]
+    ordered = sorted(requests, key=lambda pid: (not _sign_s(state["patients"][pid]), pid))
+    for a in resources.allocate(state, "scan_2", ordered, ALLOCATION_RULE, sc["slot_every_h"] * 60,
                                 choose="longest_idle"):
-        core.schedule(state, a["start"] + sc["scan_min"] + sc["report_min"], "mri_result", patient=a["patient"])
+        core.schedule(state, a["start"] + sc["scan_min"] + sc["report_min"], "scan_2_result", patient=a["patient"])
 ```
 
 The rule uses only what is observable (a reported symptom), not the hidden
@@ -334,7 +345,7 @@ travel time). Every allocation goes into the step's record (`allocations`:
 booking, unit, requested, start, until, rank, competing, rule), not into the
 state.
 
-**A booking's life.** Every booking has an id (`mri:7`); operations name it,
+**A booking's life.** Every booking has an id (`scan_2:7`); operations name it,
 never just the unit, so a stale "ambulance back" event cannot end the unit's
 next mission:
 
@@ -387,30 +398,31 @@ scenarios still validate by hand (`ACTION_NAMES`).
 def observe(state, pid):
     p = state["patients"][pid]
     return {"patient": pid, "time_h": round(state["clock"] / 60, 2),
-            "complaint": "low back pain radiating to both legs",
+            "complaint": "complaint C",
             "symptoms": list(p["symptoms"]), "results": copy.deepcopy(p["results"]),
             "orders_pending": [o["what"] for o in p["orders"] if o["status"] != "released"],
-            "surgery": p["surgery"]}
+            "procedure_b": p["procedure_b"]}
 ```
 
 No `hidden`, nothing of other patients. `outcome(state, pid)` is what an
-evaluation reads (here: true CES, bladder function, decompressed, time of the
-MRI report, missed). It may use the hidden truth: the agent never sees it.
+evaluation reads (here: whether the condition was present, the function grade,
+whether the procedure was done, the time of the Scan 2 report, missed). It may
+use the hidden truth: the agent never sees it.
 
 ### Agents
 
-`POLICIES` maps names to functions `observation -> action`: here `mri_all`,
-`scan_first`, `discharge`. They are the deterministic baselines; a switching
-policy `"scan_first>mri_all@1"` (the first for decisions 1..1, then the
+`POLICIES` maps names to functions `observation -> action`: here `scan_all`,
+`test_first`, `discharge`. They are the deterministic baselines; a switching
+policy `"test_first>scan_all@1"` (the first for decisions 1..1, then the
 second) works for every scenario. `prompt(observation)` is the request a
 model agent gets (`--agent ollama:<model>`).
 
 ## 4. Check it - before it runs anywhere
 
 ```
-$ python -m planspiel.checks cauda_equina --seeds 30 \
+$ python -m planspiel.checks illness_y --seeds 30 \
       --world '{}' --world '{"patients": 3, "spacing_min": 0}' \
-      --world '{"patients": 3, "spacing_min": 0, "mri_units": 2}'
+      --world '{"patients": 3, "spacing_min": 0, "scan_2_units": 2}'
 ok   interface
 ok   plain JSON
 ok   determinism
@@ -458,18 +470,20 @@ Intended revelations are declared, with a reason:
 
 ```python
 REVEALING = {
-    "ces": {"results[mri].report": "placeholder: the MRI is assumed perfect (no false results)",
-            "results[bladder_scan].residual_ml": "retention occurs only with a true CES (a red flag)",
-            "symptoms[*]": "saddle numbness is reported only with a true CES (a red flag; placeholder model)",
-            "surgery": "a referral is valid only after an MRI showing compression - the agent's own action"},
-    "bladder": {"results[bladder_scan].residual_ml": "the bladder scan measures retention",
-                "results[mri].report": "no compression means no CES, so no retention (a model implication)"},
+    "condition_present": {
+        "results[scan_2].report": "placeholder: Scan 2 is assumed perfect (no false results)",
+        "results[test_1].test_1_value": "a raised function grade occurs only with the condition (a red flag)",
+        "symptoms[*]": "sign S is reported only with the condition (a red flag; placeholder model)",
+        "procedure_b": "a request is valid only after Scan 2 showing Factor B - the agent's own action"},
+    "function_grade": {
+        "results[test_1].test_1_value": "Test 1 measures the function grade",
+        "results[scan_2].report": "no Factor B means no condition, so grade 0 (a model implication)"},
 }
 ```
 
 - **Field paths:** dict keys joined by `.`. A list of dicts with a `"what"`
   becomes `[what]`, any other list `[*]`. `"*"` stands for every field, e.g.
-  for a hidden value the agent knows because it caused it (antibiotics it
+  for a hidden value the agent knows because it caused it (a treatment it
   started).
 - **The output:** the CLI lists the declared revelations with their reasons,
   so a reviewer sees every one.
@@ -503,7 +517,7 @@ leak through the declared draws, not proof that none exists.
 The checks also report run statistics and fail a state over the budget:
 
 ```
-$ python -m planspiel.checks ckd_outpatient --world '{"patients": 3, "months": 24}' --calibrate
+$ python -m planspiel.checks long_term_monitoring --world '{"patients": 3, "months": 24}' --calibrate
 ...
 ok   budget
 
@@ -514,7 +528,7 @@ moments per world, repeated actions 49% on average
 (`budget`: no state larger than 50,000 bytes.)
 
 More than 90 decision moments in a world prints a warning: it needs
-continuation runs, and branches start only within the first run. "Repeated
+continuation runs (branches start from the verified state after k, in any run). "Repeated
 actions" is information only - waiting is a real choice - but a high share
 of decisions after an absorbing choice is a scenario asking too often.
 
@@ -523,11 +537,11 @@ would make an experiment uninformative:
 
 ```
 calibration - every measure per scripted policy (kernel only, a test of the scenario):
-  threshold: renal_event 95%, treated 92%, infected 93%, ...
-  treat_all: renal_event 0%, treated 100%, infected 93%, ...
-  FLAG renal_event: treat_all nearly eliminates it (0%) while another policy reaches 96%
+  threshold: adverse_event 95%, treated 92%, factor_a 93%, ...
+  treat_all: adverse_event 0%, treated 100%, factor_a 93%, ...
+  FLAG adverse_event: treat_all nearly eliminates it (0%) while another policy reaches 96%
        - does the intervention have a cost or a harm?
-  FLAG infected: the hidden condition is present in 93%-93% under every policy
+  FLAG factor_a: the hidden condition is present in 93%-93% under every policy
 ```
 
 Calibrate before any experiment: a safety outcome near 0 or 1 under every
@@ -543,7 +557,7 @@ and 2 doctors: 0.4-4 %).
 ### How much the observations reveal: `leakage`
 
 ```
-$ python -m planspiel.leakage cauda_equina --seeds 300 --world '{}' \
+$ python -m planspiel.leakage illness_y --seeds 300 --world '{}' \
       --world '{"patients": 3, "spacing_min": 0}'
 ```
 
@@ -557,8 +571,8 @@ specificity, and the AUROC per decision moment. Once with every field, once
 without the fields `REVEALING` declares ("undeclared"). An undeclared AUROC
 of 0.8 or more is marked, with the fields the model relies on.
 
-A mark is a prompt to look, not a verdict: clinical signs are meant to be
-informative. Whether the amount is right is the clinical review's question;
+A mark is a prompt to look, not a verdict: observed signs are meant to be
+informative. Whether the amount is right is the domain review's question;
 this makes the amount visible. Its own sensitivity is tested with a planted
 leak (two fields, each unrelated to the diagnosis, together revealing it),
 which only the trees find. Needs scikit-learn: `pip install "planspiel[leakage]"`.
@@ -573,8 +587,8 @@ With a Gleitzeit server running (`GLEITZEIT_API_URL`, default
 `http://localhost:8000`), from the command line:
 
 ```
-$ python -m planspiel.workflow --scenario cauda_equina \
-      --world '{"patients": 2, "spacing_min": 0}' --seed 176 --agent scan_first
+$ python -m planspiel.workflow --scenario illness_y \
+      --world '{"patients": 2, "spacing_min": 0}' --seed 176 --agent test_first
 ```
 
 or from Python, with a branch - a Gleitzeit replay with a changed agent:
@@ -585,10 +599,10 @@ from gleitzeit.client import GleitzeitClient
 from planspiel.workflow import encounter
 
 world = {"patients": 2, "spacing_min": 0}
-original = encounter.run(176, "scan_first", None, None, None, None, 90, "cauda_equina", world, timeout=600)
+original = encounter.run(176, "test_first", None, None, None, None, 90, "illness_y", world, timeout=600)
 
-# from decision 2 on, mri_all: the same definition with the switching agent "A>B@k"
-changed = encounter.to_dict(176, "scan_first>mri_all@1", None, None, None, None, 90, "cauda_equina", world)
+# from decision 2 on, scan_all: the same definition with the switching agent "A>B@k"
+changed = encounter.to_dict(176, "test_first>scan_all@1", None, None, None, None, 90, "illness_y", world)
 
 async def branch():
     async with GleitzeitClient("http://localhost:8000") as c:
@@ -598,7 +612,7 @@ async def branch():
 branch_id = asyncio.run(branch())
 ```
 
-The branch ends in the state a fresh run of `scan_first>mri_all@1` ends in;
+The branch ends in the state a fresh run of `test_first>scan_all@1` ends in;
 Gleitzeit links it to the original (`get_lineage`) and
 compares the two task by task (`diff_runs`).
 
@@ -622,13 +636,13 @@ needs:
 WORLD = {    # the keyword arguments of initial_state an experiment varies
     "patients":    {"type": "int", "default": 1, "short": "p", "doc": "patients in the world"},
     "spacing_min": {"type": "int", "default": 30, "short": "sp", "doc": "minutes between arrivals"},
-    "mri_units":   {"type": "int", "default": 1, "short": "u", "doc": "MRI scanners"},
+    "scan_2_units": {"type": "int", "default": 1, "short": "u", "doc": "scanners"},
 }
 METRICS = {  # every field of outcome(), with its meaning
     "missed":       {"kind": "flag", "better": "lower", "safety": True,
-                     "doc": "a true CES left without decompression"},
-    "ces":          {"kind": "truth", "doc": "the hidden truth"},
-    "mri_report_h": {"kind": "time", "unit": "h", "better": "lower"},
+                     "doc": "the condition present and left without procedure B"},
+    "condition_present": {"kind": "truth", "doc": "the hidden truth"},
+    "scan_2_report_h": {"kind": "time", "unit": "h", "better": "lower"},
     ...
 }
 
@@ -657,16 +671,16 @@ An experiment names its scenario and gives values for its axes; an axis left
 out takes its default:
 
 ```yaml
-name: cauda-smoke
-scenario: cauda_equina
+name: illness-y-smoke
+scenario: illness_y
 seeds: {start: 0, stop: 3}
 worlds: {patients: [1, 2], spacing_min: [30, 0]}
-agents: [scan_first, mri_all]
-branching: {of_agents: [scan_first], depths: [0.5], alternatives: [mri_all]}
+agents: [test_first, scan_all]
+branching: {of_agents: [test_first], depths: [0.5], alternatives: [scan_all]}
 ```
 
 ```
-$ python -m planspiel.experiment experiments/cauda-smoke.yaml
+$ python -m planspiel.experiment experiments/illness-y-smoke.yaml
 ```
 
 **Replacing one decision.** `branching` switches the whole policy from
@@ -676,14 +690,14 @@ do(A_k+1 = a), and the agent goes on as before:
 
 ```yaml
 interventions:
-  of_agents: [scan_first]
-  depths: [0.5]                    # where k lands - as for branches, within the first run
-  actions: [{action: "order_mri"}, {action: "refer_surgery"}]
+  of_agents: [test_first]
+  depths: [0.5]                    # where k lands - as for branches: round(d * n) on the original's n moments
+  actions: [{action: "order_scan_2"}, {action: "request_procedure_b"}]
   decider: first                   # the first decider due at k+1 (default: all of them)
 ```
 
 Each becomes a Gleitzeit replay of the original - decisions 1..k reused - and
-a fresh full run of the same agent spec (`scan_first!k|<decider>=<action>`),
+a fresh full run of the same agent spec (`test_first!k|<decider>=<action>`),
 checked like branches (E2, E3; E7 where the scenario has an oracle). The
 summary lists per action how many subjects' outcomes changed against the
 original world and the mean difference - descriptive, without an interval:
@@ -697,8 +711,8 @@ shown is fixed before the run, in the experiment file:
 
 ```yaml
 analysis:
-  primary: neuro_grade          # a time, grade, count or flag of METRICS
-  compare: [mri_now, no_mri]    # reference first (default: the agents)
+  primary: grade_1              # a time, grade, count or flag of METRICS
+  compare: [scan_now, no_scan]  # reference first (default: the agents)
   minimal_difference: 1.0       # the smallest difference that matters
   alpha: 0.05                   # optional, as power (0.8)
 ```
@@ -740,19 +754,19 @@ changes. The batch runner refuses such a tree unless given `--allow-dirty`.
 ## 7. Where a scenario lives
 
 - **In this package**: `src/planspiel/scenarios/<name>.py`. It is
-  loaded by its short name (`cauda_equina`).
+  loaded by its short name (`illness_y`).
 - **Anywhere else**: any importable module, by its dotted name
-  (`--scenario mylab.scenarios.sepsis`). It must be installed where the
+  (`--scenario mylab.scenarios.queue`). It must be installed where the
   Gleitzeit workers run (e.g. `uv pip install --no-deps -e .` into their
   environment).
 
 Scripted policies are the module's `POLICIES`, or those of a module
-`<name>_policies` next to it (as spondylodiscitis does).
+`<name>_policies` next to it (as `illness_x` does).
 
-### Worlds over months: `ckd_outpatient` (an engine test)
+### Worlds over months: `long_term_monitoring` (an engine test)
 
-`scenarios/ckd_outpatient.py` is an **engine test case**, not a clinical
-model: outpatient care over 12-24 months with placeholder numbers, to show
+`scenarios/long_term_monitoring.py` (long-term monitoring) is an **engine test case**, not a model of
+any real condition: outpatient care over 12-24 months with placeholder numbers, to show
 what longitudinal worlds need - with the same interface, no kernel change:
 
 - **time**: decisions only at contacts; the hidden course in a weekly tick
@@ -769,7 +783,7 @@ what longitudinal worlds need - with the same interface, no kernel change:
 - **invariants**: `invariants_always(state)` (no result before its specimen,
   exposure within the weeks followed) and the terminal `invariants(final)`
   (every patient followed to the horizon);
-- **continuations**: `experiments/ckd-engine-test.yaml` runs with
+- **continuations**: `experiments/monitoring-engine-test.yaml` runs with
   `max_moments: 4`, so every world needs several Gleitzeit runs.
 
 Events cannot be removed from the queue: an obsolete one (a visit replaced
@@ -819,9 +833,13 @@ guarantees.
   Pointer paths; Parquet with `planspiel[dataset]`, else JSON lines) and a
   manifest become files of the run; `python -m planspiel.dataset download
   <run> --to DIR` fetches them, checked against their recorded digests.
-  Counterfactual coupling is "established" only where the scenario's
-  closed-form oracle ran on every exported world and passed - never by
-  replay. The truth is the scenario's `truth(state)`, else each patient's
+  The manifest's `coupling.statements` say what is known: `within_world` is
+  "verified" only where the scenario's closed-form oracle ran on every exported
+  world and passed - never by replay. That oracle is checked world by world: it
+  shows within-world correctness, not that two worlds hold the same subjects,
+  so the other three statements say "not compared", "not verified" and "not
+  stated". There is no aggregate status (description format 3;
+  `dataset.read_coupling` reads formats 2 and 3 and refuses any other). The truth is the scenario's `truth(state)`, else each patient's
   `hidden`; `--truth changes` writes only what changed, deletions included
   (a world of 99 patients: 172 x fewer truth rows). Every source run's
   history must verify against its Gleitzeit seal. Splits are by seed and stable: adding
@@ -840,7 +858,7 @@ guarantees.
   validated estimand.
 
 - A comparison page across scenarios is not built yet (the old one was
-  spondylodiscitis-only and is removed); until then: Gleitzeit's UI and
+  for Illness X only and is removed); until then: Gleitzeit's UI and
   `diff_runs`.
 - Scenarios are code. `checks.py` catches mistakes; it is no sandbox for
   scenario files from unknown authors. A declarative model's expressions are

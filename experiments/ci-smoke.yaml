@@ -1,21 +1,21 @@
-# CI: spondylodiscitis through the whole batch pipeline (E1-E5, archive,
+# CI: Illness X through the whole batch pipeline (E1-E5, archive,
 # verification with replay) - the smallest experiment that exercises every
-# check: two patients arriving together (they compete for the MRI), one
+# check: two patients arriving together (they compete for the scanner), one
 # branch depth. A proof that the pipeline works, not a result.
 name: ci-smoke
-scenario: spondylodiscitis
+scenario: illness_x
 seeds: [0]
 worlds:
   patients: [2]
   spacing_min: [0]
-agents: [mri_now, no_mri]
+agents: [scan_now, no_scan]
 branching:
-  of_agents: [mri_now]
+  of_agents: [scan_now]
   depths: [0.5]
-  alternatives: [no_mri]
+  alternatives: [no_scan]
 concurrency: 8
 max_moments: 90
 analysis:                                # fixed before the run (stats.py)
-  primary: neuro_grade                   # neurological grade at the end - lower is better
-  compare: [mri_now, no_mri]             # reference first: no_mri minus mri_now
+  primary: grade_1                   # Grade 1 at the end - lower is better
+  compare: [scan_now, no_scan]             # reference first: no_scan minus scan_now
   minimal_difference: 1.0                # one grade

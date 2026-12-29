@@ -194,7 +194,7 @@ class Asked(Remote):
 
 
 def test_a_failed_runner_with_an_open_run_and_a_submission_without_an_id(tmp_path):
-    """The auditor's reproduction (failed_runner_demo.py): a full run's runner fails after submitting
+    """The reproduction (failed_runner_demo.py): a full run's runner fails after submitting
     workflow-A (not collected) and sending a second submission with no id. 999bf1e said only 'failed'."""
     folder = ending(tmp_path, [[1, "workflow-A", None], [2, None, None]], code=1)
     gz = Asked({"workflow-A": "running"})
@@ -237,7 +237,7 @@ def test_a_clean_success_needs_no_question(tmp_path):
 
 
 def test_a_resolution_longer_than_the_stale_limit_is_never_shown_unknown(tmp_path, monkeypatch):
-    """The auditor's reproduction (heartbeat_gap_demo.py), shrunk: runs that never end after the cancel, each
+    """The reproduction (heartbeat_gap_demo.py), shrunk: runs that never end after the cancel, each
     remote call slow; the resolution takes far longer than STALE_S. Studio's view must never say the
     supervisor is gone, and the resolution must end at its total limit with the runs unresolved."""
     monkeypatch.setattr(lifecycle, "HEARTBEAT_S", 0.1)
@@ -296,7 +296,7 @@ branch.GleitzeitClient = DiesAfterSending
 class Definition:
     name = "encounter"
     def to_dict(self, *a, **k): return {{"name": "encounter", "tasks": []}}
-exp = experiment.Experiment.model_validate({{"name": "a", "seeds": [1], "agents": ["mri_now"]}})
+exp = experiment.Experiment.model_validate({{"name": "a", "seeds": [1], "agents": ["scan_now"]}})
 runner = experiment.Runner(exp, None, {str(record)!r})
 asyncio.run(runner._submit(Definition(), 1))
 ''')

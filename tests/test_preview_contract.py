@@ -18,11 +18,11 @@ from test_runner import FakeRunner, engine, world_moments  # noqa: E402
 from planspiel import core  # noqa: E402
 from planspiel.experiment import Experiment  # noqa: E402
 
-SEED = 4                                     # spondylodiscitis seed 4, mri_now: more moments than a small run holds
+SEED = 4                                     # illness_x seed 4, scan_now: more moments than a small run holds
 
 
 def needs():
-    _, records = world_moments(SEED, "mri_now")
+    _, records = world_moments(SEED, "scan_now")
     return len(records)
 
 
@@ -37,48 +37,48 @@ def test_a_preview_world_gets_exactly_one_run_whatever_max_runs_was(given):
     n = needs()
     moments = 3
     assert n > moments                                   # the world needs more than the preview allows
-    exp = preview_of({"name": "t", "scenario": "spondylodiscitis", "seeds": [SEED], "agents": ["mri_now"],
+    exp = preview_of({"name": "t", "scenario": "illness_x", "seeds": [SEED], "agents": ["scan_now"],
                       "max_moments": moments, **given})
     assert exp.preview and exp.max_runs == 1
     r = FakeRunner(exp)
     (cfg,) = exp.world_configs()
-    row = asyncio.run(r.world(cfg, "mri_now"))
+    row = asyncio.run(r.world(cfg, "scan_now"))
     assert len(r.submitted) == 1 and len(row["runs"]) == 1          # no continuation
     assert row["moments"] == moments <= exp.max_moments                # never beyond the limit
     assert row["truncated"] and not row["ok"] and row["incomplete"].startswith("truncated")
 
 
 def test_the_preview_limit_is_30_moments_even_when_the_experiment_asks_more():
-    exp = preview_of({"name": "t", "scenario": "spondylodiscitis", "seeds": [SEED], "agents": ["mri_now"],
+    exp = preview_of({"name": "t", "scenario": "illness_x", "seeds": [SEED], "agents": ["scan_now"],
                       "max_moments": 80, "gleitzeit_max_moments": 90})
     assert exp.max_moments == 30 and exp.max_runs == 1
     r = FakeRunner(exp)
     (cfg,) = exp.world_configs()
-    row = asyncio.run(r.world(cfg, "mri_now"))
+    row = asyncio.run(r.world(cfg, "scan_now"))
     assert row["moments"] <= 30 and len(row["runs"]) == 1
     if needs() > 30:
         assert row["truncated"] and not row["ok"]
 
 
 def test_a_preview_world_that_ends_in_its_run_is_complete_not_truncated():
-    exp = preview_of({"name": "t", "scenario": "spondylodiscitis", "seeds": [SEED], "agents": ["mri_now"],
+    exp = preview_of({"name": "t", "scenario": "illness_x", "seeds": [SEED], "agents": ["scan_now"],
                       "max_moments": 30})
     n = needs()
     r = FakeRunner(exp)
     (cfg,) = exp.world_configs()
-    row = asyncio.run(r.world(cfg, "mri_now"))
+    row = asyncio.run(r.world(cfg, "scan_now"))
     if n <= 30:
         assert row["ok"] and not row["truncated"] and row["moments"] == n
 
 
 def test_a_full_run_keeps_its_continuations():
     """Control - unchanged (passes on 5df5f00 too)."""
-    exp = Experiment.model_validate({"name": "t", "scenario": "spondylodiscitis", "seeds": [SEED],
-                                     "agents": ["mri_now"], "max_moments": 2})
-    final, records = world_moments(SEED, "mri_now")
+    exp = Experiment.model_validate({"name": "t", "scenario": "illness_x", "seeds": [SEED],
+                                     "agents": ["scan_now"], "max_moments": 2})
+    final, records = world_moments(SEED, "scan_now")
     r = FakeRunner(exp)
     (cfg,) = exp.world_configs()
-    row = asyncio.run(r.world(cfg, "mri_now"))
+    row = asyncio.run(r.world(cfg, "scan_now"))
     assert row["ok"] and len(row["runs"]) > 1 and row["final_hash"] == core.digest(final)
 
 
@@ -86,20 +86,20 @@ def test_a_full_run_keeps_its_continuations():
     ({"max_runs": 2}, "exactly one Gleitzeit run"),
     ({"seeds": [0, 1, 2]}, "at most 2 seeds"),
     ({"max_moments": 31}, "at most 30 moments"),
-    ({"max_moments": 10, "branching": {"of_agents": ["mri_now"], "alternatives": ["no_mri"]}}, "no branching"),
+    ({"max_moments": 10, "branching": {"of_agents": ["scan_now"], "alternatives": ["no_scan"]}}, "no branching"),
 ])
 def test_the_runner_refuses_a_preview_beyond_its_limits(extra, why):
     with pytest.raises(ValidationError, match=why):
-        Experiment.model_validate({"name": "t", "scenario": "spondylodiscitis", "seeds": [SEED],
-                                   "agents": ["mri_now"], "preview": True, **extra})
+        Experiment.model_validate({"name": "t", "scenario": "illness_x", "seeds": [SEED],
+                                   "agents": ["scan_now"], "preview": True, **extra})
 
 
 def test_a_preview_draws_no_inference():
     """The analysis a preview's summary gets: outcomes, but no comparison, conditions or intervention
     effects - the same worlds analysed as a full run do get their comparison."""
     from planspiel.experiment import analysis_of
-    base = {"name": "t", "scenario": "spondylodiscitis", "seeds": [SEED, 5], "agents": ["mri_now", "no_mri"],
-            "max_moments": 30, "analysis": {"primary": "decompressed", "compare": ["mri_now", "no_mri"]}}
+    base = {"name": "t", "scenario": "illness_x", "seeds": [SEED, 5], "agents": ["scan_now", "no_scan"],
+            "max_moments": 30, "analysis": {"primary": "procedure_b_done", "compare": ["scan_now", "no_scan"]}}
     full = Experiment.model_validate(base)
     preview = preview_of(base)
     r = FakeRunner(full)

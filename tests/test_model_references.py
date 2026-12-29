@@ -1,5 +1,5 @@
 """Reference models of the declarative compiler against independently derived
-solutions (design note §10, items 1-4, 13, 14): closed forms written from the
+solutions: closed forms written from the
 key scheme by hand, sample moments against known values, and a hand-written
 procedural twin of the binary model that must give identical worlds."""
 import math
@@ -20,12 +20,15 @@ def compiled(model, policies=None):
     return mod
 
 
-def U(seed, mechanism, key, at):
-    return core.keyed({"seed": seed}, f"model:{mechanism}", key, at=at)
+def U(seed, mechanism, family, key, at):
+    """The uniform of a model's random call: the internal address of its family, key and site 0."""
+    return core.internal({"seed": seed}, f"model:{mechanism}", "expr", family, key, 0, at)
 
 
-def box_muller(u1, u2):
-    return math.sqrt(-2 * math.log(max(u1, 1e-12))) * math.cos(2 * math.pi * u2)
+def quantile(u):
+    """The standard normal quantile of one uniform, by the library (scipy.special.ndtri) - not through Planspiel."""
+    from scipy import special
+    return float(special.ndtri(u))
 
 
 # ---------------------------------------------------------------- 1: static binary treatment
@@ -37,10 +40,10 @@ def closed_form(seed, patients, policy):
     out = {}
     for i in range(1, patients + 1):
         pid, start = f"p{i:02d}", (i - 1) * 60
-        x = U(seed, "high_risk", [pid, "high_risk", "baseline", 0], start) < sc["p_high"]
+        x = U(seed, "high_risk", "bernoulli", [pid, "high_risk", "baseline"], start) < sc["p_high"]
         treat = ref.POLICIES["patient"][policy]({"known": {"high_risk": x}})["treat"]
         risk = (sc["risk_high"] if x else sc["risk_low"]) * (sc["treated_factor"] if treat else 1)
-        y = U(seed, "adverse", [pid, "adverse", [start + 30, 0], 0], start + 30) < risk
+        y = U(seed, "adverse", "uniform", [pid, "adverse", [start + 30, 0]], start + 30) < risk
         out[pid] = {"high_risk": x, "adverse": y, "treated": treat}
     return out
 
@@ -96,10 +99,10 @@ def test_an_ar1_trajectory_equals_its_hand_recursion_exactly():
     for seed in range(5):
         s = m.initial_state(seed)                             # no decider: the whole world
         for pid, p in s["patients"].items():
-            x = box_muller(U(seed, "x", [pid, "x", "init", 0], 0), U(seed, "x", [pid, "x", "init", 1], 0))
+            x = quantile(U(seed, "x", "normal", [pid, "x", "init"], 0))
             for g in range(11):                               # updates at 0, 60, ..., 600: the observation
                                                               # window includes H (horizon contract 2, 0.5.4)
-                x = 0.5 * x + box_muller(U(seed, "x", [pid, "x", g, 0], 60 * g), U(seed, "x", [pid, "x", g, 1], 60 * g))
+                x = 0.5 * x + quantile(U(seed, "x", "normal", [pid, "x", g], 60 * g))
             assert math.isclose(p["hidden"]["x"], x, rel_tol=0, abs_tol=1e-12)
 
 
@@ -134,11 +137,11 @@ def procedural_twin():
     def handle(s, e):
         p, prm = s["patients"][e["subject"]], s["scenario"]["params"]
         if e["kind"] == "arrive":
-            p["seen"]["high_risk"] = core.keyed(s, "model:high_risk", [p["id"], "high_risk", "baseline", 0],
-                                                at=s["clock"]) < prm["p_high"]
+            p["seen"]["high_risk"] = core.internal(s, "model:high_risk", "expr", "bernoulli", [p["id"], "high_risk", "baseline"], 0,
+                                                   s["clock"]) < prm["p_high"]
             p["hidden"]["treated"], p["hidden"]["adverse"] = False, False
             return f"patient:patient/{p['id']}"
-        u = core.keyed(s, "model:adverse", [p["id"], "adverse", [s["clock"], 0], 0], at=s["clock"])
+        u = core.internal(s, "model:adverse", "expr", "uniform", [p["id"], "adverse", [s["clock"], 0]], 0, s["clock"])
         risk = (prm["risk_high"] if p["seen"]["high_risk"] else prm["risk_low"]) * \
             (prm["treated_factor"] if p["hidden"]["treated"] else 1)
         p["hidden"]["adverse"], p["done"] = u < risk, True

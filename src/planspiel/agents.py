@@ -37,9 +37,9 @@ def parse_action(text: str, declared: bool = False) -> Any:
 
 
 def model_provenance(reply: Any, prompt: str, provider: str = "ollama") -> Dict[str, Any]:
-    """From a Gleitzeit model task's result: the model, its digest, the options
-    sent, the model's default parameters (they apply where the request set
-    nothing), its details, the prompt's and the answer's hashes, the answer."""
+    """The 0.5.4 decision form's summary of a Gleitzeit model task's result (no current decision path calls it -
+    decisions are bound by planspiel.provenance from Gleitzeit's record): the model, its digest, the options sent,
+    the model's default parameters, its details, the prompt's and the answer's hashes. No copy of the answer."""
     reply = reply if isinstance(reply, dict) else {"response": str(reply)}
     text = reply.get("response") or ""
     return {
@@ -52,7 +52,7 @@ def model_provenance(reply: Any, prompt: str, provider: str = "ollama") -> Dict[
         "model_details": reply.get("model_details"),
         "prompt_hash": _sha(prompt),
         "answer_hash": _sha(text),
-        "answer": text[:2000],
+        # no copy of the answer, truncated or not: decisions keep Gleitzeit's record and its hashes
         "tokens": {"prompt": reply.get("prompt_eval_count"), "answer": reply.get("eval_count")},
     }
 

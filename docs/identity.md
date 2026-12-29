@@ -2,7 +2,7 @@
 
 Every step record and every result carries the identity of the code that produced it
 (`planspiel.identity.engine_identity`, `engine` in `checks.json` and in each record). Since 0.5.3 it
-has three fingerprints (decision 0028) - so a change to the application, or to how a result is
+has three fingerprints - so a change to the application, or to how a result is
 reported, no longer makes recorded worlds "another engine".
 
 | Fingerprint | Covers | Decides |

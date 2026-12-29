@@ -1,0 +1,1106 @@
+{
+ "A": {
+  "comparisons": [
+   {
+    "agent": "no_scan",
+    "agent_mean": 2.5166666666666666,
+    "agent_mean_reason": null,
+    "better": "lower",
+    "between_seed_spread": "positive",
+    "bootstrap": {
+     "failed": 0,
+     "requested": 2000
+    },
+    "ci": [
+     2.1353248288004685,
+     2.6646751711995313
+    ],
+    "degenerate": false,
+    "denominators": {
+     "lost_worlds": 0,
+     "matched_worlds": 80,
+     "unmatched_subjects": 0,
+     "worlds": {
+      "no_scan": {
+       "attempted": 80,
+       "complete": 80
+      },
+      "scan_now": {
+       "attempted": 80,
+       "complete": 80
+      }
+     }
+    },
+    "difference": 2.4,
+    "difference_reason": null,
+    "direction": "scan_now",
+    "estimand": "patient_weighted",
+    "few_seeds": false,
+    "incomplete_worlds": 0,
+    "inference": {
+     "alpha": 0.05,
+     "batch": 500,
+     "bootstrap_seed": 0,
+     "generator": "numpy.random.Generator(numpy.random.PCG64)",
+     "implementation": "percentile bootstrap over seeds (scipy.stats.bootstrap)",
+     "method": "cluster t over seeds (Student t, S - 1 df)",
+     "quantile": "SciPy percentile method (linear interpolation between order statistics, Hyndman-Fan type 7)",
+     "reps": 2000,
+     "sensitivity": "percentile bootstrap over seeds"
+    },
+    "interval_available": true,
+    "interval_reason": null,
+    "kind": "grade",
+    "metric": "grade_1",
+    "missingness": {
+     "execution": {
+      "worlds": 0
+     },
+     "outcome": {
+      "subjects": 0
+     },
+     "population_mismatch": {
+      "subjects": 0
+     }
+    },
+    "n": 120,
+    "neither": 0,
+    "only_agent": 0,
+    "only_reference": 0,
+    "patients": 120,
+    "reference": "scan_now",
+    "reference_mean": 0.11666666666666667,
+    "reference_mean_reason": null,
+    "safety": true,
+    "seeds": 40,
+    "sensitivity_ci": [
+     2.15,
+     2.658333333333333
+    ],
+    "sensitivity_reason": null,
+    "spread_basis": "matched differences",
+    "spread_reason": null,
+    "unit": null,
+    "zero_width": false
+   },
+   {
+    "agent": "no_scan",
+    "agent_mean": 0.0,
+    "agent_mean_reason": null,
+    "better": "lower",
+    "between_seed_spread": "zero",
+    "bootstrap": {
+     "failed": 0,
+     "requested": 2000
+    },
+    "ci": [
+     0.0,
+     0.0
+    ],
+    "degenerate": true,
+    "denominators": {
+     "lost_worlds": 0,
+     "matched_worlds": 80,
+     "unmatched_subjects": 0,
+     "worlds": {
+      "no_scan": {
+       "attempted": 80,
+       "complete": 80
+      },
+      "scan_now": {
+       "attempted": 80,
+       "complete": 80
+      }
+     }
+    },
+    "difference": 0.0,
+    "difference_reason": null,
+    "direction": null,
+    "estimand": "patient_weighted",
+    "few_seeds": false,
+    "incomplete_worlds": 0,
+    "inference": {
+     "alpha": 0.05,
+     "batch": 500,
+     "bootstrap_seed": 0,
+     "generator": "numpy.random.Generator(numpy.random.PCG64)",
+     "implementation": "percentile bootstrap over seeds (scipy.stats.bootstrap)",
+     "method": "cluster t over seeds (Student t, S - 1 df)",
+     "quantile": "SciPy percentile method (linear interpolation between order statistics, Hyndman-Fan type 7)",
+     "reps": 2000,
+     "sensitivity": "percentile bootstrap over seeds"
+    },
+    "interval_available": true,
+    "interval_reason": null,
+    "kind": "grade",
+    "metric": "grade_2",
+    "missingness": {
+     "execution": {
+      "worlds": 0
+     },
+     "outcome": {
+      "subjects": 0
+     },
+     "population_mismatch": {
+      "subjects": 0
+     }
+    },
+    "n": 120,
+    "neither": 0,
+    "only_agent": 0,
+    "only_reference": 0,
+    "patients": 120,
+    "reference": "scan_now",
+    "reference_mean": 0.0,
+    "reference_mean_reason": null,
+    "safety": true,
+    "seeds": 40,
+    "sensitivity_ci": [
+     0.0,
+     0.0
+    ],
+    "sensitivity_reason": null,
+    "spread_basis": "matched differences",
+    "spread_reason": null,
+    "unit": null,
+    "zero_width": true
+   },
+   {
+    "agent": "no_scan",
+    "agent_mean": 0.0,
+    "agent_mean_reason": null,
+    "better": null,
+    "between_seed_spread": "zero",
+    "bootstrap": {
+     "failed": 0,
+     "requested": 2000
+    },
+    "ci": [
+     -1.0,
+     -1.0
+    ],
+    "degenerate": true,
+    "denominators": {
+     "lost_worlds": 0,
+     "matched_worlds": 80,
+     "unmatched_subjects": 0,
+     "worlds": {
+      "no_scan": {
+       "attempted": 80,
+       "complete": 80
+      },
+      "scan_now": {
+       "attempted": 80,
+       "complete": 80
+      }
+     }
+    },
+    "difference": -1.0,
+    "difference_reason": null,
+    "direction": null,
+    "estimand": "patient_weighted",
+    "few_seeds": false,
+    "incomplete_worlds": 0,
+    "inference": {
+     "alpha": 0.05,
+     "batch": 500,
+     "bootstrap_seed": 0,
+     "generator": "numpy.random.Generator(numpy.random.PCG64)",
+     "implementation": "percentile bootstrap over seeds (scipy.stats.bootstrap)",
+     "method": "percentile bootstrap over seeds",
+     "quantile": "SciPy percentile method (linear interpolation between order statistics, Hyndman-Fan type 7)",
+     "reps": 2000
+    },
+    "interval_available": true,
+    "interval_caution": "rarity was not prespecified and an arm's observed event rate is extreme with few seeds - coverage may be inadequate in this regime; the prespecified interval method is unchanged",
+    "interval_reason": null,
+    "kind": "flag",
+    "metric": "procedure_b_done",
+    "missingness": {
+     "execution": {
+      "worlds": 0
+     },
+     "outcome": {
+      "subjects": 0
+     },
+     "population_mismatch": {
+      "subjects": 0
+     }
+    },
+    "n": 120,
+    "neither": 0,
+    "only_agent": 0,
+    "only_reference": 0,
+    "patients": 120,
+    "rarity": {
+     "arms": {
+      "no_scan": {
+       "denominator": 120,
+       "events": 0,
+       "rate": 0.0
+      },
+      "scan_now": {
+       "denominator": 120,
+       "events": 120,
+       "rate": 1.0
+      }
+     },
+     "declared_rare": false,
+     "estimand": "patient_weighted",
+     "observed_rare": true,
+     "reasons": [
+      "observed event rate 0.0% in arm no_scan (0 of 120)",
+      "observed event rate 100.0% in arm scan_now (120 of 120)"
+     ],
+     "seeds": 40,
+     "state": "caution",
+     "thresholds": {
+      "above": 0.95,
+      "below": 0.05,
+      "seeds_below": 100
+     }
+    },
+    "reference": "scan_now",
+    "reference_mean": 1.0,
+    "reference_mean_reason": null,
+    "safety": false,
+    "seeds": 40,
+    "spread_basis": "matched differences",
+    "spread_reason": null,
+    "unit": null,
+    "zero_width": true
+   },
+   {
+    "agent": "no_scan",
+    "better": "lower",
+    "ci": null,
+    "conditional": "among the subjects who reached the event under both sides. Who belongs to that group depends on the outcomes under both sides, so this difference is not the effect on all subjects and may depend on how the two sides are coupled",
+    "denominators": {
+     "lost_worlds": 0,
+     "matched_worlds": 80,
+     "unmatched_subjects": 0,
+     "worlds": {
+      "no_scan": {
+       "attempted": 80,
+       "complete": 80
+      },
+      "scan_now": {
+       "attempted": 80,
+       "complete": 80
+      }
+     }
+    },
+    "difference": null,
+    "estimand": "patient_weighted",
+    "few_seeds": true,
+    "incomplete_worlds": 0,
+    "inference": {
+     "alpha": 0.05,
+     "batch": 500,
+     "bootstrap_seed": 0,
+     "generator": "numpy.random.Generator(numpy.random.PCG64)",
+     "implementation": "percentile bootstrap over seeds (scipy.stats.bootstrap)",
+     "method": "percentile bootstrap over seeds",
+     "quantile": "SciPy percentile method (linear interpolation between order statistics, Hyndman-Fan type 7)",
+     "reps": 2000
+    },
+    "interval_available": false,
+    "kind": "time",
+    "metric": "time_to_scan_2_report_h",
+    "missingness": {
+     "execution": {
+      "worlds": 0
+     },
+     "outcome": {
+      "subjects": 0
+     },
+     "population_mismatch": {
+      "subjects": 0
+     }
+    },
+    "n": 0,
+    "neither": 0,
+    "occurrence": {
+     "both": 0,
+     "neither": 0,
+     "only_agent": 0,
+     "only_reference": 120,
+     "status_missing": 0
+    },
+    "only_agent": 0,
+    "only_reference": 120,
+    "patients": 120,
+    "reached": {
+     "no_scan": 0,
+     "scan_now": 120
+    },
+    "reference": "scan_now",
+    "safety": false,
+    "seeds": 0,
+    "unit": "h"
+   },
+   {
+    "agent": "no_scan",
+    "agent_mean": 0.75,
+    "agent_mean_reason": null,
+    "better": "lower",
+    "between_seed_spread": "zero",
+    "bootstrap": {
+     "failed": 0,
+     "requested": 2000
+    },
+    "ci": null,
+    "conditional": "among the subjects who reached the event under both sides. Who belongs to that group depends on the outcomes under both sides, so this difference is not the effect on all subjects and may depend on how the two sides are coupled",
+    "degenerate": true,
+    "denominators": {
+     "lost_worlds": 0,
+     "matched_worlds": 80,
+     "unmatched_subjects": 0,
+     "worlds": {
+      "no_scan": {
+       "attempted": 80,
+       "complete": 80
+      },
+      "scan_now": {
+       "attempted": 80,
+       "complete": 80
+      }
+     }
+    },
+    "difference": 0.0,
+    "difference_reason": null,
+    "direction": null,
+    "estimand": "patient_weighted",
+    "few_seeds": false,
+    "incomplete_worlds": 0,
+    "inference": {
+     "alpha": 0.05,
+     "batch": 500,
+     "bootstrap_seed": 0,
+     "generator": "numpy.random.Generator(numpy.random.PCG64)",
+     "implementation": "percentile bootstrap over seeds (scipy.stats.bootstrap)",
+     "method": "cluster t over seeds (Student t, S - 1 df)",
+     "quantile": "SciPy percentile method (linear interpolation between order statistics, Hyndman-Fan type 7)",
+     "reps": 2000,
+     "sensitivity": "percentile bootstrap over seeds"
+    },
+    "interval_available": true,
+    "interval_reason": null,
+    "kind": "time",
+    "metric": "time_to_treatment_a_h",
+    "missingness": {
+     "execution": {
+      "worlds": 0
+     },
+     "outcome": {
+      "subjects": 0
+     },
+     "population_mismatch": {
+      "subjects": 0
+     }
+    },
+    "n": 120,
+    "neither": 0,
+    "occurrence": {
+     "both": 120,
+     "neither": 0,
+     "only_agent": 0,
+     "only_reference": 0,
+     "status_missing": 0
+    },
+    "only_agent": 0,
+    "only_reference": 0,
+    "patients": 120,
+    "reached": {
+     "no_scan": 120,
+     "scan_now": 120
+    },
+    "reference": "scan_now",
+    "reference_mean": 0.75,
+    "reference_mean_reason": null,
+    "safety": false,
+    "seeds": 40,
+    "spread_basis": "matched differences",
+    "spread_reason": null,
+    "unit": "h",
+    "zero_width": false
+   },
+   {
+    "agent": "no_scan",
+    "better": "lower",
+    "ci": null,
+    "conditional": "among the subjects who reached the event under both sides. Who belongs to that group depends on the outcomes under both sides, so this difference is not the effect on all subjects and may depend on how the two sides are coupled",
+    "denominators": {
+     "lost_worlds": 0,
+     "matched_worlds": 80,
+     "unmatched_subjects": 0,
+     "worlds": {
+      "no_scan": {
+       "attempted": 80,
+       "complete": 80
+      },
+      "scan_now": {
+       "attempted": 80,
+       "complete": 80
+      }
+     }
+    },
+    "difference": null,
+    "estimand": "patient_weighted",
+    "few_seeds": true,
+    "incomplete_worlds": 0,
+    "inference": {
+     "alpha": 0.05,
+     "batch": 500,
+     "bootstrap_seed": 0,
+     "generator": "numpy.random.Generator(numpy.random.PCG64)",
+     "implementation": "percentile bootstrap over seeds (scipy.stats.bootstrap)",
+     "method": "percentile bootstrap over seeds",
+     "quantile": "SciPy percentile method (linear interpolation between order statistics, Hyndman-Fan type 7)",
+     "reps": 2000
+    },
+    "interval_available": false,
+    "kind": "time",
+    "metric": "time_to_procedure_b_h",
+    "missingness": {
+     "execution": {
+      "worlds": 0
+     },
+     "outcome": {
+      "subjects": 0
+     },
+     "population_mismatch": {
+      "subjects": 0
+     }
+    },
+    "n": 0,
+    "neither": 0,
+    "occurrence": {
+     "both": 0,
+     "neither": 0,
+     "only_agent": 0,
+     "only_reference": 120,
+     "status_missing": 0
+    },
+    "only_agent": 0,
+    "only_reference": 120,
+    "patients": 120,
+    "reached": {
+     "no_scan": 0,
+     "scan_now": 120
+    },
+    "reference": "scan_now",
+    "safety": false,
+    "seeds": 0,
+    "unit": "h"
+   },
+   {
+    "agent": "no_scan",
+    "agent_mean": 19.0,
+    "agent_mean_reason": null,
+    "better": null,
+    "between_seed_spread": "zero",
+    "bootstrap": {
+     "failed": 0,
+     "requested": 2000
+    },
+    "ci": [
+     -11.666666666666666,
+     -11.666666666666666
+    ],
+    "degenerate": true,
+    "denominators": {
+     "lost_worlds": 0,
+     "matched_worlds": 80,
+     "unmatched_subjects": 0,
+     "worlds": {
+      "no_scan": {
+       "attempted": 80,
+       "complete": 80
+      },
+      "scan_now": {
+       "attempted": 80,
+       "complete": 80
+      }
+     }
+    },
+    "difference": -11.666666666666666,
+    "difference_reason": null,
+    "direction": null,
+    "estimand": "patient_weighted",
+    "few_seeds": false,
+    "incomplete_worlds": 0,
+    "inference": {
+     "alpha": 0.05,
+     "batch": 500,
+     "bootstrap_seed": 0,
+     "generator": "numpy.random.Generator(numpy.random.PCG64)",
+     "implementation": "percentile bootstrap over seeds (scipy.stats.bootstrap)",
+     "method": "cluster t over seeds (Student t, S - 1 df)",
+     "quantile": "SciPy percentile method (linear interpolation between order statistics, Hyndman-Fan type 7)",
+     "reps": 2000,
+     "sensitivity": "percentile bootstrap over seeds"
+    },
+    "interval_available": true,
+    "interval_reason": null,
+    "kind": "count",
+    "metric": "decisions",
+    "missingness": {
+     "execution": {
+      "worlds": 0
+     },
+     "outcome": {
+      "subjects": 0
+     },
+     "population_mismatch": {
+      "subjects": 0
+     }
+    },
+    "n": 120,
+    "neither": 0,
+    "only_agent": 0,
+    "only_reference": 0,
+    "patients": 120,
+    "reference": "scan_now",
+    "reference_mean": 30.666666666666668,
+    "reference_mean_reason": null,
+    "safety": false,
+    "seeds": 40,
+    "sensitivity_ci": [
+     -11.666666666666666,
+     -11.666666666666666
+    ],
+    "sensitivity_reason": null,
+    "spread_basis": "matched differences",
+    "spread_reason": null,
+    "unit": null,
+    "zero_width": true
+   },
+   {
+    "agent": "no_scan",
+    "agent_mean": 2.625,
+    "agent_mean_reason": null,
+    "better": "lower",
+    "between_seed_spread": "positive",
+    "bootstrap": {
+     "failed": 0,
+     "requested": 2000
+    },
+    "ci": [
+     2.130708852078329,
+     2.869291147921671
+    ],
+    "degenerate": false,
+    "denominators": {
+     "lost_worlds": 0,
+     "matched_worlds": 40,
+     "unmatched_subjects": 0,
+     "worlds": {
+      "no_scan": {
+       "attempted": 40,
+       "complete": 40
+      },
+      "scan_now": {
+       "attempted": 40,
+       "complete": 40
+      }
+     }
+    },
+    "difference": 2.5,
+    "difference_reason": null,
+    "direction": "scan_now",
+    "estimand": "patient_weighted",
+    "few_seeds": false,
+    "incomplete_worlds": 0,
+    "inference": {
+     "alpha": 0.05,
+     "batch": 500,
+     "bootstrap_seed": 0,
+     "generator": "numpy.random.Generator(numpy.random.PCG64)",
+     "implementation": "percentile bootstrap over seeds (scipy.stats.bootstrap)",
+     "method": "cluster t over seeds (Student t, S - 1 df)",
+     "quantile": "SciPy percentile method (linear interpolation between order statistics, Hyndman-Fan type 7)",
+     "reps": 2000,
+     "sensitivity": "percentile bootstrap over seeds"
+    },
+    "interval_available": true,
+    "interval_reason": null,
+    "kind": "grade",
+    "metric": "grade_1",
+    "missingness": {
+     "execution": {
+      "worlds": 0
+     },
+     "outcome": {
+      "subjects": 0
+     },
+     "population_mismatch": {
+      "subjects": 0
+     }
+    },
+    "n": 40,
+    "neither": 0,
+    "only_agent": 0,
+    "only_reference": 0,
+    "patients": 40,
+    "reference": "scan_now",
+    "reference_mean": 0.125,
+    "reference_mean_reason": null,
+    "safety": true,
+    "seeds": 40,
+    "sensitivity_ci": [
+     2.15,
+     2.875
+    ],
+    "sensitivity_reason": null,
+    "spread_basis": "matched differences",
+    "spread_reason": null,
+    "unit": null,
+    "world": {
+     "patients": 1,
+     "scan_2_units": 1,
+     "spacing_min": 30
+    },
+    "zero_width": false
+   },
+   {
+    "agent": "no_scan",
+    "agent_mean": 2.4625,
+    "agent_mean_reason": null,
+    "better": "lower",
+    "between_seed_spread": "positive",
+    "bootstrap": {
+     "failed": 0,
+     "requested": 2000
+    },
+    "ci": [
+     2.0934310561419753,
+     2.606568943858025
+    ],
+    "degenerate": false,
+    "denominators": {
+     "lost_worlds": 0,
+     "matched_worlds": 40,
+     "unmatched_subjects": 0,
+     "worlds": {
+      "no_scan": {
+       "attempted": 40,
+       "complete": 40
+      },
+      "scan_now": {
+       "attempted": 40,
+       "complete": 40
+      }
+     }
+    },
+    "difference": 2.35,
+    "difference_reason": null,
+    "direction": "scan_now",
+    "estimand": "patient_weighted",
+    "few_seeds": false,
+    "incomplete_worlds": 0,
+    "inference": {
+     "alpha": 0.05,
+     "batch": 500,
+     "bootstrap_seed": 0,
+     "generator": "numpy.random.Generator(numpy.random.PCG64)",
+     "implementation": "percentile bootstrap over seeds (scipy.stats.bootstrap)",
+     "method": "cluster t over seeds (Student t, S - 1 df)",
+     "quantile": "SciPy percentile method (linear interpolation between order statistics, Hyndman-Fan type 7)",
+     "reps": 2000,
+     "sensitivity": "percentile bootstrap over seeds"
+    },
+    "interval_available": true,
+    "interval_reason": null,
+    "kind": "grade",
+    "metric": "grade_1",
+    "missingness": {
+     "execution": {
+      "worlds": 0
+     },
+     "outcome": {
+      "subjects": 0
+     },
+     "population_mismatch": {
+      "subjects": 0
+     }
+    },
+    "n": 80,
+    "neither": 0,
+    "only_agent": 0,
+    "only_reference": 0,
+    "patients": 80,
+    "reference": "scan_now",
+    "reference_mean": 0.1125,
+    "reference_mean_reason": null,
+    "safety": true,
+    "seeds": 40,
+    "sensitivity_ci": [
+     2.1125,
+     2.6
+    ],
+    "sensitivity_reason": null,
+    "spread_basis": "matched differences",
+    "spread_reason": null,
+    "unit": null,
+    "world": {
+     "patients": 2,
+     "scan_2_units": 1,
+     "spacing_min": 0
+    },
+    "zero_width": false
+   }
+  ],
+  "outcomes": [
+   {
+    "agent": "scan_now",
+    "better": "lower",
+    "ci95_seeds": [
+     0.0417,
+     0.2167
+    ],
+    "kind": "grade",
+    "max": 2,
+    "mean": 0.117,
+    "metric": "grade_1",
+    "min": 0,
+    "n": 120,
+    "patients": 120,
+    "safety": true,
+    "seeds": 40,
+    "unit": null
+   },
+   {
+    "agent": "scan_now",
+    "better": "lower",
+    "ci95_seeds": [
+     0.0,
+     0.0
+    ],
+    "kind": "grade",
+    "max": 0,
+    "mean": 0.0,
+    "metric": "grade_2",
+    "min": 0,
+    "n": 120,
+    "patients": 120,
+    "safety": true,
+    "seeds": 40,
+    "unit": null
+   },
+   {
+    "agent": "scan_now",
+    "better": null,
+    "ci95_seeds": [
+     1.0,
+     1.0
+    ],
+    "kind": "flag",
+    "metric": "procedure_b_done",
+    "n": 120,
+    "patients": 120,
+    "rate": 1.0,
+    "safety": false,
+    "seeds": 40,
+    "true": 120,
+    "unit": null
+   },
+   {
+    "agent": "scan_now",
+    "better": "lower",
+    "ci95_seeds": [
+     6.75,
+     6.75
+    ],
+    "kind": "time",
+    "max": 8.75,
+    "mean": 6.75,
+    "metric": "time_to_scan_2_report_h",
+    "min": 5.75,
+    "n": 120,
+    "patients": 120,
+    "safety": false,
+    "seeds": 40,
+    "unit": "h"
+   },
+   {
+    "agent": "scan_now",
+    "better": "lower",
+    "ci95_seeds": [
+     0.75,
+     0.75
+    ],
+    "kind": "time",
+    "max": 0.75,
+    "mean": 0.75,
+    "metric": "time_to_treatment_a_h",
+    "min": 0.75,
+    "n": 120,
+    "patients": 120,
+    "safety": false,
+    "seeds": 40,
+    "unit": "h"
+   },
+   {
+    "agent": "scan_now",
+    "better": "lower",
+    "ci95_seeds": [
+     9.75,
+     9.75
+    ],
+    "kind": "time",
+    "max": 11.75,
+    "mean": 9.75,
+    "metric": "time_to_procedure_b_h",
+    "min": 8.75,
+    "n": 120,
+    "patients": 120,
+    "safety": false,
+    "seeds": 40,
+    "unit": "h"
+   },
+   {
+    "agent": "scan_now",
+    "better": null,
+    "ci95_seeds": [
+     30.6667,
+     30.6667
+    ],
+    "kind": "count",
+    "max": 36,
+    "mean": 30.667,
+    "metric": "decisions",
+    "min": 20,
+    "n": 120,
+    "patients": 120,
+    "safety": false,
+    "seeds": 40,
+    "unit": null
+   },
+   {
+    "agent": "no_scan",
+    "better": "lower",
+    "ci95_seeds": [
+     2.2667,
+     2.7667
+    ],
+    "kind": "grade",
+    "max": 4,
+    "mean": 2.517,
+    "metric": "grade_1",
+    "min": 0,
+    "n": 120,
+    "patients": 120,
+    "safety": true,
+    "seeds": 40,
+    "unit": null
+   },
+   {
+    "agent": "no_scan",
+    "better": "lower",
+    "ci95_seeds": [
+     0.0,
+     0.0
+    ],
+    "kind": "grade",
+    "max": 0,
+    "mean": 0.0,
+    "metric": "grade_2",
+    "min": 0,
+    "n": 120,
+    "patients": 120,
+    "safety": true,
+    "seeds": 40,
+    "unit": null
+   },
+   {
+    "agent": "no_scan",
+    "better": null,
+    "ci95_seeds": [
+     0.0,
+     0.0
+    ],
+    "kind": "flag",
+    "metric": "procedure_b_done",
+    "n": 120,
+    "patients": 120,
+    "rate": 0.0,
+    "safety": false,
+    "seeds": 40,
+    "true": 0,
+    "unit": null
+   },
+   {
+    "agent": "no_scan",
+    "better": "lower",
+    "ci95_seeds": null,
+    "kind": "time",
+    "max": null,
+    "mean": null,
+    "metric": "time_to_scan_2_report_h",
+    "min": null,
+    "n": 0,
+    "patients": 120,
+    "safety": false,
+    "seeds": 0,
+    "unit": "h"
+   },
+   {
+    "agent": "no_scan",
+    "better": "lower",
+    "ci95_seeds": [
+     0.75,
+     0.75
+    ],
+    "kind": "time",
+    "max": 0.75,
+    "mean": 0.75,
+    "metric": "time_to_treatment_a_h",
+    "min": 0.75,
+    "n": 120,
+    "patients": 120,
+    "safety": false,
+    "seeds": 40,
+    "unit": "h"
+   },
+   {
+    "agent": "no_scan",
+    "better": "lower",
+    "ci95_seeds": null,
+    "kind": "time",
+    "max": null,
+    "mean": null,
+    "metric": "time_to_procedure_b_h",
+    "min": null,
+    "n": 0,
+    "patients": 120,
+    "safety": false,
+    "seeds": 0,
+    "unit": "h"
+   },
+   {
+    "agent": "no_scan",
+    "better": null,
+    "ci95_seeds": [
+     19.0,
+     19.0
+    ],
+    "kind": "count",
+    "max": 19,
+    "mean": 19.0,
+    "metric": "decisions",
+    "min": 19,
+    "n": 120,
+    "patients": 120,
+    "safety": false,
+    "seeds": 40,
+    "unit": null
+   }
+  ]
+ },
+ "B": {
+  "comparisons": [
+   {
+    "agent": "intervention=low_exposure",
+    "agent_mean": 0.0926,
+    "agent_mean_reason": null,
+    "better": "lower",
+    "between_seed_spread": "positive",
+    "bootstrap": {
+     "failed": 0,
+     "requested": 2000
+    },
+    "ci": [
+     -0.0514,
+     -0.0402
+    ],
+    "degenerate": false,
+    "denominators": {
+     "lost_worlds": 0,
+     "matched_worlds": 100,
+     "unmatched_subjects": 0,
+     "worlds": {
+      "intervention=low_exposure": {
+       "attempted": 100,
+       "complete": 100
+      },
+      "intervention=none": {
+       "attempted": 100,
+       "complete": 100
+      }
+     }
+    },
+    "difference": -0.0454,
+    "difference_reason": null,
+    "direction": "intervention=low_exposure",
+    "estimand": "patient_weighted",
+    "few_seeds": false,
+    "incomplete_worlds": 0,
+    "inference": {
+     "alpha": 0.05,
+     "batch": 500,
+     "bootstrap_seed": 0,
+     "generator": "numpy.random.Generator(numpy.random.PCG64)",
+     "implementation": "percentile bootstrap over seeds (scipy.stats.bootstrap)",
+     "method": "percentile bootstrap over seeds",
+     "quantile": "SciPy percentile method (linear interpolation between order statistics, Hyndman-Fan type 7)",
+     "reps": 2000
+    },
+    "interval_available": true,
+    "interval_reason": null,
+    "kind": "flag",
+    "metric": "revision",
+    "missingness": {
+     "execution": {
+      "worlds": 0
+     },
+     "outcome": {
+      "subjects": 0
+     },
+     "population_mismatch": {
+      "subjects": 0
+     }
+    },
+    "n": 5000,
+    "neither": 0,
+    "only_agent": 0,
+    "only_reference": 0,
+    "patients": 5000,
+    "rarity": {
+     "arms": {
+      "intervention=low_exposure": {
+       "denominator": 5000,
+       "events": 463,
+       "rate": 0.0926
+      },
+      "intervention=none": {
+       "denominator": 5000,
+       "events": 690,
+       "rate": 0.138
+      }
+     },
+     "declared_rare": false,
+     "estimand": "patient_weighted",
+     "observed_rare": false,
+     "reasons": [],
+     "seeds": 100,
+     "state": "none",
+     "thresholds": {
+      "above": 0.95,
+      "below": 0.05,
+      "seeds_below": 100
+     }
+    },
+    "reference": "intervention=none",
+    "reference_mean": 0.138,
+    "reference_mean_reason": null,
+    "safety": true,
+    "seeds": 100,
+    "spread_basis": "matched differences",
+    "spread_reason": null,
+    "unit": null,
+    "zero_width": false
+   }
+  ]
+ }
+}

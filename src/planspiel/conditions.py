@@ -14,7 +14,7 @@ seed counts 10 / 30 / 100. Its "tested from" is the smallest tested seed count
 from which the method was adequate (coverage >= 0.95 - 3 MCSE - 0.01, failures
 and - for nulls - rejection within the limits) at every larger tested count.
 
-Reporting states (decision 0022, design revision):
+Reporting states:
     within      the experiment's conditions match a group and its seeds >= "tested from"
     inadequate  they match a group that was tested at those seeds and found inadequate:
                 descriptive (estimate only) by default
@@ -31,9 +31,10 @@ from typing import Dict, List, Optional
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PACKAGED = os.path.join(HERE, "tested_conditions.json")
-SOURCES = {"ademp1": "ademp-final-9454736.json", "ademp2a": "ademp2a-final-274137f.json",
-           "ademp2b": "ademp2b-final-5968213.json", "ademp2c": "ademp2c-final-5968213.json",
-           "ademp2d": "ademp2d-final-5968213.json", "ademp3": "ademp3-final-c330239.json"}
+# the final runs made again with the code of 0.5.5 (docs/validation: each with a note beside it)
+SOURCES = {"ademp1": "ademp-final-7fbd15a.json", "ademp2a": "ademp2a-final-5ce30b6.json",
+           "ademp2b": "ademp2b-final-5ce30b6.json", "ademp2c": "ademp2c-final-5ce30b6.json",
+           "ademp2d": "ademp2d-final-5ce30b6.json", "ademp3": "ademp3-final-5ce30b6.json"}
 SEEDS = (10, 30, 100)
 
 
@@ -85,8 +86,12 @@ def derive(folder: str) -> Dict:
     for r in d2["rows"]:                                                # a family of primary comparisons
         if r["method"] != "bonferroni":
             continue
-        meta = {"comparison": "family", "outcome": "binary", "rare": False, "clusters": r["clusters"],
+        # labelled by what the study generated and evaluated: jointly normal differences (a continuous outcome),
+        # the percentile interval with Bonferroni levels, its family size, level and resamples - and a family is
+        # within the tested conditions only where all of these are the analysis's own
+        meta = {"comparison": "family", "outcome": "continuous", "rare": False, "clusters": r["clusters"],
                 "estimand": "patient_weighted", "method": "percentile-bonferroni", "missing": r["missing"],
+                "family_size": len(r["coverage"]), "alpha": d2["alpha"], "resamples": d2["bootstrap"],
                 "source": "ademp2d"}
         ok = r["fwer_ok"] and r["simultaneous_adequate"]
         _group(groups, tuple(sorted(meta.items())), meta, r["seeds"], ok, r["setting"])
@@ -161,7 +166,8 @@ def markdown(table: Dict) -> str:
     for g in table["groups"]:
         cells = " / ".join({True: "yes", False: "no"}[g["by_seeds"][str(s)]] if str(s) in g["by_seeds"] else "-"
                            for s in SEEDS)
-        lines.append(f"| {g['comparison']}{' (missing)' if g.get('missing') else ''} | {g['outcome']} | "
+        family = (f" of {g['family_size']}, alpha {g['alpha']}, {g['resamples']} resamples" if "family_size" in g else "")
+        lines.append(f"| {g['comparison']}{family}{' (missing)' if g.get('missing') else ''} | {g['outcome']} | "
                      f"{'yes' if g.get('rare') else ''} | {g['clusters']} | {g.get('mechanism', '')} | {g['estimand']} | "
                      f"{g['method']} | {cells} | {g['tested_from'] or '-'} | {g['source']} |")
     m = table["missingness"]
@@ -169,12 +175,68 @@ def markdown(table: Dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+# ---------------------------------------------------------------- the table of numerical environments
+
+# what a row of tested_environments.json may say was measured on its build (the table explains each word)
+MEASUREMENTS = ("reference_worlds", "analysis_payload", "full_suites", "validation_studies")
+
+
+def environment_problems(table: Optional[Dict] = None) -> List[str]:
+    """What a release must not ship with, in the table of numerical environments: a platform that is meant to be
+    supported (`supported_platforms`) and has no row - a user there gets exploratory results at most, and nothing
+    else says so; a row that names a measurement the table does not explain; this build on the incompatible
+    list. [] when there is none."""
+    from . import identity, stats
+    table = table if table is not None else stats.tested_environments()
+    have = {(r["system"], r["machine"]) for r in table["rows"]}
+    out = [f"{p['system']} {p['machine']}: meant to be supported and no row of the table lists it - a user there "
+           "gets exploratory results at most"
+           for p in table.get("supported_platforms", []) if (p["system"], p["machine"]) not in have]
+    for r in table["rows"]:
+        unknown = [m.get("what") for m in r.get("measured", []) if m.get("what") not in MEASUREMENTS]
+        if unknown or not r.get("measured"):
+            out.append(f"{r['python']} {r['numpy']} {r['scipy']} {r['system']} {r['machine']}: a row says what was "
+                       f"measured on it, in the table's words (found {unknown or 'nothing'})")
+    here = identity.numerical_tuple(identity.environment())
+    if tuple(here[k] for k in stats.ENVIRONMENT_KEYS) in {tuple(r[k] for k in stats.ENVIRONMENT_KEYS)
+                                                          for r in table["incompatible"]}:
+        out.append("this build is on the table's incompatible list")
+    return out
+
+
+def environment_report() -> str:
+    """The table, this build's status in it and the problems - what `--environments` prints."""
+    from . import identity, stats
+    table, here = stats.tested_environments(), identity.environment()
+    t = identity.numerical_tuple(here)
+    lines = ["Numerical environments that were measured (planspiel/tested_environments.json):"]
+    for r in table["rows"]:
+        lines.append(f"  CPython {r['python']} (measured {r['measured_python']}), NumPy {r['numpy']}, SciPy {r['scipy']}, "
+                     f"{r['system']} {r['machine']}: " + "; ".join(f"{m['what']} {m['date']}" for m in r["measured"]))
+    lines.append(f"  known incompatible: {len(table['incompatible'])}")
+    try:
+        status = stats.environment_state([here], here)["status"]
+    except stats.EnvironmentIncompatible:
+        status = "KNOWN INCOMPATIBLE"
+    lines.append(f"this build: CPython {t['python_full']}, NumPy {t['numpy']}, SciPy {t['scipy']}, {t['system']} "
+                 f"{t['machine']}: {status}")
+    return "\n".join(lines + [f"PROBLEM {p}" for p in environment_problems(table)])
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description="The empirically tested operating conditions, from the archived ADEMP results.")
+    p.add_argument("--environments", action="store_true",
+                   help="the table of numerical environments, this build's status in it, and what a release must "
+                        "not ship with (exit 1): a platform meant to be supported without a row, a row that does "
+                        "not say what was measured, this build known incompatible")
     p.add_argument("--write", action="store_true", help="write tested_conditions.json and docs/validation/conditions.md")
     p.add_argument("--folder", default=os.path.join(HERE, "..", "..", "docs", "validation"),
                    help="where the archived results are (default: the repository's docs/validation)")
     args = p.parse_args()
+    if args.environments:
+        import sys
+        print(environment_report())
+        sys.exit(1 if environment_problems() else 0)
     t = derive(args.folder)
     if args.write:
         with open(PACKAGED, "w") as f:

@@ -1,0 +1,17 @@
+# The two-job queue (scenario two_job_queue): which job a single server takes first when both wait. Cost: each job's
+# weight times its completion minute, summed - lower is better. Scripted dispatchers; docs/examples.md.
+# For a published result, after the run (docs/examples.md): read the runs back offline with
+#   python -m planspiel.verify experiments/two-job-queue.yaml --submissions <file> --manifests <dir>
+# and verify the evidence deep with
+#   python -m planspiel.dataset export <output folder> --deep
+name: two-job-queue
+scenario: two_job_queue
+seeds: [0]
+worlds:
+  j1_minutes: [30, 20]
+  j1_weight: [1, 4]
+role: dispatcher
+agents: [first_come, shortest_first, weighted_shortest_first]
+analysis:
+  primary: cost
+  compare: [first_come, shortest_first, weighted_shortest_first]

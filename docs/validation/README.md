@@ -1,6 +1,8 @@
 # Validation of Planspiel's statistics and counterfactual runs
 
-Mathematical verification - no clinical claim, no patient data. How to rerun every result below:
+Mathematical verification - no clinical claim, no patient data. Where the reports and records here
+name one of the three scenarios renamed in 0.5.5, the name was updated to that of 0.5.5 (names only; no number,
+date or finding changed). How to rerun every result below:
 [reproduce.md](reproduce.md). Which random variables stay aligned
 across policies, per scenario: [random-streams.md](../random-streams.md). The planned extension of the
 statistics benchmark: [ademp.md](ademp.md). Three layers, each where it belongs:
@@ -22,7 +24,13 @@ kinds of evidence:
 |---|---|---|
 | **Historical validation evidence** | every result below: made under horizon contract 1, and for statistics before the F10 rule | this page, as recorded |
 | **Current regression evidence** | the test suite at the release commit, the oracles of the corrections (hand-derived and analytical), and the negative controls against `5df5f00` | CI; [0.5.4-remediation/](0.5.4-remediation/) |
-| **Validation awaiting regeneration** | the results below, rerun with the corrected engine and analysis | not yet run - a later release |
+| **Validation run again** | the six ADEMP studies, with the code of 0.5.5 | [below](#the-validation-studies-run-again-for-055) |
+| **Validation awaiting regeneration** | the other results below: the estimator benchmark, the queueing benchmark, and the causal reference through Gleitzeit | no rerun with the corrected engine and analysis is recorded here |
+
+The test suite in this repository does not hold the controls that need a record of an earlier producer or an
+original Gleitzeit archive. The maintainers run a separate regression suite on original recordings from earlier
+producers and on historical Gleitzeit archives, against the same candidate; its result is part of a release's
+checks and is not reproducible from the public tree.
 
 How each historical result relates to the corrections:
 
@@ -36,6 +44,79 @@ How each historical result relates to the corrections:
 Results recorded under contract 1 are labelled "legacy horizon semantics" in Studio, in reports and in dataset
 exports. Whether the defect affected a particular outcome has to be assessed per result: it changes a world
 only when events fall at or after its horizon (see the [CHANGELOG](../../CHANGELOG.md), 0.5.4).
+
+## What the validation studies do not show: coverage given that inference was permitted
+
+The studies estimate the coverage of each interval method over **every** repetition of a setting. Since 0.5.5 a
+comparison shows an interval and a direction only in the confirmatory state: a prespecified primary contrast,
+within the tested conditions, with every check passed, nothing missing and a tested numerical environment. That
+rule selects the comparisons that are reported with inference. **Coverage conditional on the reporting rule
+permitting inference was not estimated; that study was not done.** The figures on this page and in
+`conditions.md` are unconditional and must not be read as the coverage among reported confirmatory comparisons.
+ADEMP 2A's false-superiority figures describe the direction rule of the version that ran it (an interval that
+excludes zero, within the tested conditions), not the three-state rule.
+
+## The validation studies run again for 0.5.5
+
+The six studies below were run again with the code of 0.5.5, each under its own protocol and with a dated note
+in that protocol ([ademp.md](ademp.md), [ademp2.md](ademp2.md), [ademp3.md](ademp3.md)). The tested operating
+conditions ([conditions.md](conditions.md)) are derived from these reruns. The sections further down describe
+the runs of 0.5.4 and stay as their record.
+
+| Study | Rerun | Report, raw, note | Run time (6 workers) |
+|---|---|---|---|
+| ADEMP 1 | 7fbd15a | [report](ademp-final-7fbd15a.md), [raw](ademp-final-7fbd15a.json), [note](ademp-final-7fbd15a-note.md) | 339 s |
+| ADEMP 2, module A | 5ce30b6 | [report](ademp2a-final-5ce30b6.md), [raw](ademp2a-final-5ce30b6.json), [note](ademp2a-final-5ce30b6-note.md) | 770 s |
+| ADEMP 2, module B | 5ce30b6 | [report](ademp2b-final-5ce30b6.md), [raw](ademp2b-final-5ce30b6.json), [note](ademp2b-final-5ce30b6-note.md) | 911 s |
+| ADEMP 2, module C | 5ce30b6 | [report](ademp2c-final-5ce30b6.md), [raw](ademp2c-final-5ce30b6.json), [note](ademp2c-final-5ce30b6-note.md) | 7,861 s |
+| ADEMP 2, module D | 5ce30b6 | [report](ademp2d-final-5ce30b6.md), [raw](ademp2d-final-5ce30b6.json), [note](ademp2d-final-5ce30b6-note.md) | 432 s |
+| ADEMP 3 | 5ce30b6 | [report](ademp3-final-5ce30b6.md), [raw](ademp3-final-5ce30b6.json), [note](ademp3-final-5ce30b6-note.md) | 504 s |
+
+The commits 7fbd15a and 5ce30b6 are development commits that are not in the public repository;
+[reproduce.md](reproduce.md#development-commits) says what a reader can check and rerun without them.
+
+Python 3.12.7, NumPy 2.5.5, SciPy 1.18.1, 5,000 repetitions, 2,000 resamples, the same RNG namespaces as the runs
+of 0.5.4: the generated data are the same, and estimates agree with the earlier runs to 1e-13 or better. What
+changed in the code is the product's percentile interval, now computed through `scipy.stats.bootstrap`; ADEMP 3
+resamples with its own code and its coverage is identical to the earlier run in every row.
+
+**Every decision is the same as in the run of 0.5.4.** Coverage differs by at most 0.005. The table of tested
+conditions derived from the reruns has the same 200 groups with the same verdicts; four groups carry a corrected
+label (below).
+
+Statements of the sections below that read differently in the reruns:
+
+| Section | Run of 0.5.4 | Rerun |
+|---|---|---|
+| ADEMP 1 | decision and all counts | the same (inadequate in 5 of the 16 settings at 30 seeds; BCa and t adequate in 2 of those 5) |
+| Module A, baseline above the limit | seed-weighted at 30 seeds (6.8 %, 8.6 %) and unequal at 100 (6.1 %) | seed-weighted at 30 seeds (6.4 %, 8.3 %); unequal at 100 is no longer above the limit |
+| Module B, percentile at S = 100 | adequate in all 54 settings, lowest coverage 0.932 | adequate in all 54, lowest 0.935 |
+| Module B, percentile at S = 30 and S = 10 | 24 of 54; none | 24 of 54; none |
+| Module B, cluster t | qualifies: 12 of 12 continuous, 18 of 18 counts; adequate in 54 of 54 at S = 30, 39 of 54 at S = 10 | the same |
+| Module C, continuous | alternatives would qualify, 8 of 8 settings | would qualify, 7 of 7 |
+| Module C, counts | both wild bootstraps would qualify, 5 of 5; studentized 2 of 5 | both would qualify, 7 of 7; studentized 4 of 7 |
+| Module C, binary | no alternative qualifies | the same (2 of the 3 settings fixed) |
+| Module D | Bonferroni above the limit in 13 settings | the same 13 settings |
+| ADEMP 3 | a choice per estimand | the same choices |
+
+Where a count moved (module C), a setting at 30 seeds crossed the adequacy threshold of 0.9308 by less than
+0.002 in one direction or the other. Such a single setting is a property of the threshold, not a finding about
+a method; the verdicts and the tested conditions rest on groups of settings and did not move.
+
+**The family evidence, labelled by what was studied.** Module D generates jointly normal differences and
+evaluates the percentile interval with Bonferroni levels for a family of three contrasts at alpha 0.05 with
+2,000 resamples. The table states exactly that (outcome continuous, method percentile-bonferroni, family of 3).
+In 0.5.4 these groups were labelled as binary family evidence. A primary family of an experiment is within the
+tested conditions only when its outcome kind, its interval method, its size, its level and its resamples are
+those of the evidence. A binary family has no evidence, and a continuous family is analysed with the cluster t
+interval, for which there is none: **in 0.5.5 no primary family is within tested conditions.** For a single
+comparison the tested values are alpha 0.05 and 2,000 resamples; the lookup does not use them.
+
+**The functions the studies call.** The reruns record the analysis digest of the commit they ran at. Later
+changes to the analysis move that digest without touching what the studies measured. That is shown function by
+function: [validation-functions.md](validation-functions.md) lists every definition of `stats.py` that
+`validation.py` and `validation3.py` use, directly or through one another, with the SHA-256 of its source at the
+rerun commit, and `tests/test_validation_functions.py` fails when one of them differs.
 
 ## Estimator benchmark - commit c0918fb
 
@@ -64,6 +145,11 @@ Reading it:
   seeds, or a better interval (studentised / BCa) evaluated by this benchmark before it is adopted.
 - Rare events (1 % vs 2 %): unbiased and covering, but 4.6 % of intervals are degenerate and the
   effect is detected in 32 % of repetitions - 30 seeds of 10 patients are too few for such rates.
+  (In this recorded table "degenerate" counts intervals whose two ends coincide. It does not say
+  that every bootstrap replicate was equal. The figure is as recorded and was not recomputed. A
+  default summary made since 0.5.5 gives the two apart: `degenerate` is the share of repetitions
+  with a constant distribution, `zero_width` the share of intervals with coincident ends; a summary
+  without `zero_width` has the earlier meaning.)
 - Both negative controls are exposed: analysing clustered patients as independent narrows the
   interval by a fifth and covers 87.5 %; estimating seed-weighted against a patient-weighted target is
   biased by -0.10 (the difference of the two estimands) and covers 35 %.
@@ -455,3 +541,95 @@ What follows (a proposal - not applied, for review): intervention reports attach
 estimands of decision 1 and only from 30 seeds, the method per estimand as chosen; everything else stays
 descriptive with the reason; refused interventions make the attempted effect the primary one; with fewer
 than 30 seeds no intervention interval at all (ratio bias, under-coverage).
+
+## The temporal-integrity records - a release step (0.5.5)
+
+The packaged temporal-integrity records (`planspiel/evidence/temporal/`) are in no digest of the package: a
+record names the simulation digest, so it cannot be part of it. No digest therefore detects a changed record.
+Before a release, after the last change to any simulation-class file, on every supported Python:
+
+    python -m planspiel.temporal write      # only when a simulation-class file changed since they were made
+    python -m planspiel.temporal compare    # makes every record again and compares; exit 1 on a difference
+    python -m planspiel.temporal digest     # the digest of the records
+
+The digest of the records is stated in the release notes beside the package's digests (simulation, analysis,
+application, source). A record establishes that the configurations it names passed the procedure with the code,
+seeds, cuts and limits it names; it does not establish temporal integrity for every execution. For the packaged
+experiments, a release also checks that none whose result is published has `temporal_integrity` "not executed".
+
+## The table of numerical environments - a release step (0.5.5)
+
+A comparison is confirmatory only on builds that are rows of `planspiel/tested_environments.json`; on any other
+build results are exploratory at most. Before a release:
+
+    python -m planspiel.conditions --environments
+
+prints the table, this build's status in it, and exits 1 when a platform that is meant to be supported
+(`supported_platforms`) has no row, a row does not say what was measured on it, or this build is on the
+incompatible list. The test suite does not show this: it classifies its own environment as a listed build
+(`tests/conftest.py`) and prints the real build's status in its header.
+
+**Adding a row.** On the new build, natively, in this order:
+
+1. *Before the row.* The 700 reference worlds end as recorded (`tests/test_reference_hashes.py`), and the numbers
+   of the fixed regression set equal the saved numbers (`python tests/reference/build_check.py . <out> <label>`,
+   compared by `tests/test_analysis_payload.py` with `tests/data/analysis_payload/numbers.json`). The whole payload
+   cannot be compared yet: on a build that is not listed the states are exploratory at most, so they differ from
+   the saved ones by design.
+2. *The row.* Then one row is added, saying what was measured on it and when (`measured`, in the table's words),
+   with the interpreter that was measured. A build that ran under emulation is not added. A row moves the analysis
+   digest: it is a release.
+3. *After the row.* On the build, now listed, at the commit that holds the row, the whole payload equals the saved
+   payload of the listed builds (`tests/data/analysis_payload/payload.json`; the payload is a result without its
+   provenance, states included). The result is recorded in this document. If it fails, the row is taken out again.
+
+From the commit of step 2 on, the product treats the build as tested: it decides by the presence of a row, not by
+what the row says was measured. A head between steps 2 and 3 is therefore not released.
+A combination found to give other numbers goes on the `incompatible` list with its evidence.
+
+The four rows of 26 December 2026 (macOS arm64 and Linux aarch64) were measured together in one build check at
+one commit, as their evidence text says; the order above is the one used since.
+
+**The two Linux x86-64 rows (28 December 2026).** Two native runs on hosted Linux x86-64 machines (Ubuntu 24.04,
+glibc 2.39), both on 28 December 2026, each with one job per tuple: the first at commit `c56d63b`, before the rows
+existed; the second at commit `52209e9`, which holds the rows. Both are development commits that are not in the
+public repository ([reproduce.md](reproduce.md#development-commits)).
+
+| Tuple | Run | Commit | Processor | Result |
+|---|---|---|---|---|
+| CPython 3.11.18, NumPy 2.4.6, SciPy 1.17.1 | before the rows | `c56d63b` | AMD EPYC 7763 | 700 of 700 reference worlds; the numbers equal the saved numbers byte for byte |
+| CPython 3.12.16, NumPy 2.5.5, SciPy 1.18.1 | before the rows | `c56d63b` | Intel Xeon 6973P-C | the same |
+| CPython 3.11.18, NumPy 2.4.6, SciPy 1.17.1 | after the rows | `52209e9` | Intel Xeon Platinum 8370C | 700 of 700; the numbers and the whole payload equal the saved files byte for byte; both primary comparisons confirmatory |
+| CPython 3.12.16, NumPy 2.5.5, SciPy 1.18.1 | after the rows | `52209e9` | AMD EPYC 7763 | the same |
+
+| | Before the rows | After the rows | In the table |
+|---|---|---|---|
+| The 700 reference worlds end as recorded | yes, on both | yes, on both | `reference_worlds` |
+| The numbers of the fixed analysis equal the saved numbers, byte for byte | yes, on both | yes, on both | in the evidence text of `reference_worlds` |
+| The whole payload with its states equals the saved payload, byte for byte | no: the build was not listed, so its states were exploratory at most | yes, on both: ten comparisons, both primary comparisons confirmatory, status "tested" | not in the table; recorded here |
+| The full offline suite; the validation studies | no | no | not claimed |
+
+- **The table is left as it is.** The two rows say `reference_worlds` and not `analysis_payload`, although the whole
+  payload has since been measured on both builds: an edit of the table moves the analysis digest again and would
+  need the measurement again. The table's own sentence about payload comparison "where `analysis_payload` is
+  listed" therefore does not name these two rows; this section does.
+- **What was run:** in each job the 700 reference worlds, the fixed analysis, and five named tests, all passing.
+  Not the full offline suite and not the validation studies: nothing is claimed for them on Linux x86-64.
+- **Limits:** one job per tuple and run, each on one processor model; each tuple was seen on one AMD and one Intel
+  model across the two runs. A tuple leaves the processor out.
+- The x86-64 runs of 26 December 2026 were under emulation and no row rests on them. The statements about the
+  four rows of 26 December 2026 are those of that date and are unchanged.
+
+## The sampling kernel's distribution checks - a release step (0.5.5)
+
+Before a release whose simulation code changed, the distribution checks of the sampling kernel are run at their
+design size on every supported Python, from the repository root:
+
+    python tests/reference/family_checks.py family-checks.json
+
+It runs the 118 tests listed in `tests/reference/blocking_tests.json` (every family on every route at 200,000
+draws, arrivals over 1,000 seeds with and without thinning, their dispersion, independence) at 0.01/118 each,
+writes every p-value to the file and exits 1 if one fails. It takes about 40 minutes per interpreter. The same
+tests run in the test suite at 5,000 draws (`tests/test_kernel_distribution.py`): at that size they are pins
+that catch gross errors - a wrong family, a shared address, a badly scaled draw - and do not stand for the
+design-size run. A moderate parameter error, or a rare event that no longer occurs, is seen only at design size.

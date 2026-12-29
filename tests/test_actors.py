@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from planspiel import core
 from planspiel.checks import casts, check_scenario
 from planspiel.experiment import Experiment
-from planspiel.scenarios import cast, cauda_equina, deciding, hidden, policies, roles
+from planspiel.scenarios import cast, illness_y, deciding, hidden, policies, roles
 from planspiel.scenarios import triage_desk as td
 
 CAST = {"triage": policies(td, "triage")["by_pain"], "doctor": policies(td, "doctor")["by_exam"]}
@@ -22,8 +22,8 @@ def test_decision_keys():
 
 
 def test_one_role_scenarios_are_the_special_case():
-    assert roles(cauda_equina) == {"patient": {"doc": "the patient's own decider"}}
-    assert deciding(cauda_equina) == ["patient"] and cast(cauda_equina, "scan_first") == {"patient": "scan_first"}
+    assert roles(illness_y) == {"patient": {"doc": "the patient's own decider"}}
+    assert deciding(illness_y) == ["patient"] and cast(illness_y, "test_first") == {"patient": "test_first"}
     assert deciding(td) == ["triage", "doctor"]                                           # the companion decides nothing
 
 
@@ -83,8 +83,8 @@ def test_an_experiment_compares_one_role_with_the_others_cast():
     e = Experiment.model_validate({"name": "x", "scenario": "triage_desk", "seeds": [0], "role": "triage",
                                    "agents": ["by_pain", "all_urgent"], "cast": {"doctor": "by_exam"}})
     assert e.cast_of("all_urgent") == {"doctor": "by_exam", "triage": "all_urgent"}
-    one = Experiment.model_validate({"name": "x", "scenario": "cauda_equina", "seeds": [0], "agents": ["scan_first"]})
-    assert one.role == "patient" and one.cast_of("scan_first") == "scan_first"         # unchanged for one role
+    one = Experiment.model_validate({"name": "x", "scenario": "illness_y", "seeds": [0], "agents": ["test_first"]})
+    assert one.role == "patient" and one.cast_of("test_first") == "test_first"         # unchanged for one role
 
 
 @pytest.mark.parametrize("bad", [

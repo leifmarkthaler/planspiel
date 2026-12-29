@@ -47,9 +47,9 @@ Each row: experiment_id, world_id, seed, split, run_id (the Gleitzeit run its
 step came from), branch_of, decision, time_min, event_index (the order of
 everything that happened in the world - resolves equal times). manifest.json:
 provenance, the worlds and their relations, counterfactual coupling - for
-each world the scenario's closed-form oracle run on it (only worlds that pass
-are coupled; without an oracle coupling is assumed, never established by
-replay), the experiment's E7 result - the splits, per table its columns,
+each world the scenario's closed-form oracle run on it; four coupling statements and no
+aggregate status (the oracle is checked world by world, so it shows within-world
+correctness only - never from replay), the experiment's E7 result - the splits, per table its columns,
 rows and logical digest, the coverage, verification.
 
 Splits are by seed - every world of a seed (configurations, policies,
@@ -77,9 +77,9 @@ except ModuleNotFoundError as e:        # archival environment - assessment revi
 
 from . import core
 from .identity import engine_identity, horizon_contract, same_engine, scenario_identity
-from .scenarios import load, subjects
+from .scenarios import DEFAULT, load, subjects
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3          # 3 (0.5.5): no aggregate coupling status - the four statements (read_coupling)
 BATCH_ROWS = 20_000                  # rows buffered per table before they are written
 ID_COLUMNS = [("experiment_id", "str"), ("world_id", "str"), ("seed", "int"), ("split", "str"), ("run_id", "str"),
               ("branch_of", "str")]
@@ -381,8 +381,13 @@ def export_world(world: Dict, engine, experiment_id: str, split: str, emit, allo
         raise ExportError(f"{wid}: the world did not end - a world is exported complete")
     if world.get("final_hash") and core.digest(state) != world["final_hash"]:
         raise ExportError(f"{wid}: final state differs from the recorded one")
+    from .scenarios import OutcomeDomainError, checked_outcome
     for pid in subjects(engine, state):
-        for measure, v in sorted(engine.outcome(state, pid).items()):
+        try:                                 # the declared kinds first, as every reader of outcomes: a value that
+            reported = checked_outcome(engine, state, pid, f" of world {wid}")   # is not finite is never exported
+        except OutcomeDomainError as e:
+            raise ExportError(f"{wid}: {e}") from e
+        for measure, v in sorted(reported.items()):
             add("outcomes", {**ids, "run_id": ctx["run_id"], "subject": pid, "measure": measure, **encode(v)})
     for t, rows in buf.items():
         if rows:
@@ -405,25 +410,75 @@ def export_world(world: Dict, engine, experiment_id: str, split: str, emit, allo
             "record_fields_not_recorded": sorted(missing_fields)}
 
 
+STATEMENTS = ("within_world", "subject_identifiers", "baseline_state", "disturbances")
+SUPPORTED_SCHEMAS = (2, 3)        # description formats this version reads; it writes SCHEMA_VERSION
+
+
+class UnsupportedDescription(ValueError):
+    """A dataset description of a format this version does not read."""
+
+
 def coupling(engine, summaries: List[Dict], e7: Optional[Dict] = None) -> Dict:
-    """From evidence, never from replay: established only when the scenario's
-    closed-form oracle ran on every exported world and passed (with the
-    experiment's E7 result beside it); otherwise not established (an oracle
-    failed or did not run) or assumed (no oracle)."""
+    """What a dataset says about the coupling of its worlds: four statements and no aggregate word.
+    `within_world` is "verified" only when the scenario's closed-form oracle ran on every exported world and
+    passed - from evidence, never from replay. That oracle is checked world by world and compares no two worlds,
+    so the export says nothing about the other three: whether an identifier names the same subject under two
+    conditions (`subject_identifiers`: not_compared), whether matched subjects have the same baseline
+    (`baseline_state`: not_verified) and which disturbances correspond (`disturbances`: not_stated - see
+    docs/random-streams.md). The experiment's E7 result and the oracle's counts stand beside them."""
     e7_note = ({"check": e7.get("check"), "status": e7.get("status"), "n": e7.get("n"), "passed": e7.get("passed")}
                if e7 else None)
-    if not hasattr(engine, "oracle"):
-        return {"status": "assumed", "experiment_e7": e7_note,
-                "note": "no closed-form oracle - deterministic replay does not establish counterfactual coupling; see "
-                        "docs/random-streams.md for which disturbances of this scenario are shared across policies"}
     ran = [s for s in summaries if s["oracle"] is not None]
     failed = [s["world_id"] for s in ran if s["oracle"] != "passed"]
-    if len(ran) == len(summaries) and not failed and summaries:
-        return {"status": "established", "by": f"the scenario's closed-form oracle - passed for every exported world "
-                                               f"({len(ran)})", "experiment_e7": e7_note}
-    return {"status": "not established", "oracle_ran": len(ran), "oracle_failed": failed[:50],
-            "worlds": len(summaries), "experiment_e7": e7_note,
-            "note": "the oracle failed for some worlds or did not run (no configuration or agent given)"}
+    if not hasattr(engine, "oracle"):
+        reason = "the scenario has no closed-form oracle"
+    elif not summaries:
+        reason = "no world was exported"
+    elif len(ran) != len(summaries):
+        reason = "the oracle did not run on every exported world (no configuration or agent given)"
+    elif failed:
+        reason = "the oracle failed for some worlds"
+    else:
+        reason = None
+    return {"statements": {"within_world": "not_verified" if reason else "verified",
+                           "subject_identifiers": "not_compared", "baseline_state": "not_verified",
+                           "disturbances": "not_stated"},
+            **({"within_world_reason": reason} if reason else {}),
+            "oracle_ran": len(ran), "oracle_failed": failed[:50], "worlds": len(summaries),
+            "experiment_e7": e7_note,
+            "note": "within_world is from the scenario's oracle, which is checked world by world and compares no two "
+                    "worlds: the export does not show that an identifier names the same subject, or has the same "
+                    "baseline, under two conditions; see docs/random-streams.md for which disturbances are keyed"}
+
+
+def read_coupling(description: Dict) -> Dict:
+    """The coupling statements of a dataset description, whatever supported format it has: {"format", "legacy",
+    and the four statements}. A format this version does not read is refused (UnsupportedDescription), never
+    guessed at. Format 2 had one word, `status`: its "established" is read as within-world correctness only -
+    never as correspondence between worlds - and anything else as not verified."""
+    version = description.get("schema_version") if isinstance(description, dict) else None
+    if type(version) is not int or version not in SUPPORTED_SCHEMAS:
+        raise UnsupportedDescription(f"a dataset description of format {version!r}: this version reads formats "
+                                     f"{' and '.join(str(v) for v in SUPPORTED_SCHEMAS)}")
+    found = description.get("coupling")
+    if not isinstance(found, dict):
+        raise ValueError(f"a dataset description of format {version} without a coupling entry")
+    if version == 2:
+        status = found.get("status")
+        if status not in ("established", "not established", "assumed"):
+            raise ValueError(f"a dataset description of format 2 with the coupling status {status!r}")
+        return {"format": 2, "legacy": True, "within_world": "verified" if status == "established" else "not_verified",
+                "subject_identifiers": "not_compared", "baseline_state": "not_verified", "disturbances": "not_stated",
+                "note": f"format 2 recorded the status {status!r}: read as within-world correctness only, never as "
+                        "correspondence between worlds"}
+    statements = found.get("statements")
+    allowed = {"within_world": ("verified", "not_verified"), "subject_identifiers": ("not_compared",),
+               "baseline_state": ("not_verified",), "disturbances": ("not_stated",)}
+    if not isinstance(statements, dict) or any(statements.get(k) not in allowed[k] for k in STATEMENTS):
+        raise ValueError(f"a dataset description of format 3 whose coupling statements are not the four of that "
+                         f"format: {statements!r}")
+    return {"format": 3, "legacy": False, **{k: statements[k] for k in STATEMENTS}}
+
 
 
 def _sources_summary(summaries: List[Dict]) -> Dict:
@@ -440,6 +495,22 @@ def _sources_summary(summaries: List[Dict]) -> Dict:
                       "seals" if not bad else "NOT every source run verified"}
 
 
+def export_protocol(worlds: Iterable[Dict], first: Optional[Tuple[str, Dict]] = None) -> int:
+    """One readable, homogeneous producer over the worlds' step records - with or
+    without an engine override: every protocol readable, the same horizon contract, simulation digest and protocol
+    throughout (and as `first`, the producer already taken). Returns the protocol; ProducerRefused otherwise."""
+    from .identity import ProducerRefused, homogeneous
+    identities = [first] if first else []
+    for w in worlds:                          # the analysis intake's rule (analysis.producer_intake)
+        if w.get("start_producer") is not None:          # a recorded start producer: compared whenever it is there
+            identities.append((f"{w['world_id']} start", w["start_producer"]))
+        elif not w["steps"]:                             # a world without steps: only its recorded start names it
+            raise ProducerRefused(f"export: {w['world_id']}: a world without steps and without a recorded start "
+                                  "producer - nothing names who made it")
+        identities += [(f"{w['world_id']} decision {r.get('decision')}", r.get("engine")) for _run, r in w["steps"]]
+    return homogeneous(identities, "export")
+
+
 def export(worlds: Iterable[Dict], engine, writer, experiment_id: str, splits: Dict[int, str],
            allow_other_engine: bool = False, allow_partial: bool = False, truth_mode: str = "full",
            e7: Optional[Dict] = None, batch_rows: int = BATCH_ROWS) -> Dict:
@@ -454,8 +525,18 @@ def export(worlds: Iterable[Dict], engine, writer, experiment_id: str, splits: D
             digests[table].update(core.canonical(r) + b"\n")
         counts[table] += len(rows)
         writer.write(table, rows)
-    summaries = [export_world(w, engine, experiment_id, splits[w["seed"]], emit, allow_other_engine, allow_partial,
-                              truth_mode, batch_rows) for w in worlds]
+    summaries, first = [], None
+    for w in worlds:                          # each world's producer before its rows: one homogeneous producer
+        from .identity import ProducerRefused
+        try:
+            export_protocol([w], first)
+        except ProducerRefused as e:
+            raise ExportError(str(e)) from None
+        if first is None:
+            first = ((f"{w['world_id']} start", w["start_producer"]) if w.get("start_producer") is not None else
+                     (f"{w['world_id']} decision {w['steps'][0][1].get('decision')}", w["steps"][0][1].get("engine")))
+        summaries.append(export_world(w, engine, experiment_id, splits[w["seed"]], emit, allow_other_engine,
+                                      allow_partial, truth_mode, batch_rows))
     if not summaries:
         raise ExportError("no world to export")
     shared: Dict[str, List[str]] = {}
@@ -491,6 +572,51 @@ def export(worlds: Iterable[Dict], engine, writer, experiment_id: str, splits: D
 
 # ---------------------------------------------------------------- from Gleitzeit
 
+def runs_of(world: Dict) -> List[str]:
+    """Every Gleitzeit run a world's records come from: a checkpoint branch's inherited runs of its original (its
+    moments 1..k) first, then its own runs."""
+    inherited = world.get("inherited") or {}
+    return list(inherited.get("runs") or []) + [r for r in world["runs"] if r not in (inherited.get("runs") or [])]
+
+
+def assemble(inherited: List[Tuple[str, Dict]], through: Optional[int],
+             own: List[Tuple[str, Dict]]) -> Tuple[Dict, List[Tuple[str, Dict]]]:
+    """A world's start and [(run_id, record)] from its runs' task results - for a checkpoint branch (0.5.5) the
+    original's runs through decision `through` (the last of them cut there: its later steps belong to the original
+    only), then the branch's own runs, which continue from that state. Without inherited runs: steps_from_results."""
+    if not inherited:
+        return steps_from_results(own)
+    # the prefix is the original's own chain, and the suffix continues exactly from it: the inherited runs are
+    # linked to each other by their ids, and the branch's first run names the run and state it started from -
+    # identical values under other run ids are not this branch's prefix
+    from .branch import BranchWithheld, verify_chain
+    try:
+        _, entries = verify_chain(inherited)
+    except BranchWithheld as exc:
+        raise ExportError(f"the inherited runs are not one chain: {exc}") from None
+    if len(entries) < (through or 0):
+        raise ExportError(f"the inherited runs hold {len(entries)} decisions, not {through}")
+    at = entries[through - 1] if through else None
+    lineage = (own[0][1].get("lineage") or {}) if own and isinstance(own[0][1], dict) else {}
+    source = lineage.get("source") or {}
+    if at is None or lineage.get("kind") != "branch" or lineage.get("branch_of") != at["run"] \
+            or source.get("run") != at["run"] or source.get("decision") != through \
+            or source.get("state_hash") != core.digest(at["state"]):
+        raise ExportError(f"the branch's first run does not continue from run "
+                          f"{at['run'] if at else None} after decision {through} (its lineage names "
+                          f"{lineage.get('branch_of')!r}, source {source.get('run')!r} at {source.get('decision')!r})")
+    cut = []
+    for rid, results in inherited:
+        kept = {name: value for name, value in results.items() if not (
+            name.startswith("advance#") and isinstance(value, dict) and isinstance(value.get("record"), dict)
+            and value["record"].get("decision", 0) > through)}
+        cut.append((rid, kept))
+    start, steps = steps_from_results(cut + own)
+    if not steps or [r["decision"] for _, r in steps[:through]] != list(range(1, through + 1)):
+        raise ExportError(f"the inherited runs do not hold decisions 1..{through}")
+    return start, steps
+
+
 def steps_from_results(run_results: List[Tuple[str, Dict]]) -> Tuple[Dict, List[Tuple[str, Dict]]]:
     """A world's start state and [(run_id, record)] from its runs' task results
     (an original and its continuations, or a branch), in order - a gap in a
@@ -525,7 +651,9 @@ def read_experiment(out_dir: str) -> Tuple[List[Dict], List[Dict], Dict]:
             r = json.loads(line)
             w = {"world_id": r["id"], "seed": r["config"]["seed"], "config": r["config"], "method": r["method"],
                  "agent": r["agent"], "spec": r.get("spec"), "branch_of": r.get("parent"),
-                 "after_decision": r.get("after_decision"), "runs": r["runs"], "final_hash": r.get("final_hash")}
+                 "after_decision": r.get("after_decision"), "runs": r["runs"], "final_hash": r.get("final_hash"),
+                 # a checkpoint branch (0.5.5): the original's runs its moments 1..k come from
+                 "inherited": r.get("inherited")}
             (worlds if r["ok"] else left).append(w if r["ok"] else {**w, "incomplete": r.get("incomplete")})
     summary = {}
     path = os.path.join(out_dir, "checks.json")
@@ -552,16 +680,22 @@ def load_worlds(worlds: List[Dict], verify_sources: bool = True, deep: bool = Fa
     (verify_sources=False records it as unverified instead)."""
     from .branch import task_results, verification_problem, verify_runs
     for w in worlds:
-        checked = asyncio.run(verify_runs(w["runs"], deep=deep, timeout_s=SOURCE_EVIDENCE_TIMEOUT_S))
+        every = runs_of(w)                        # a checkpoint branch: its inherited runs verified too
+        checked = asyncio.run(verify_runs(every, deep=deep, timeout_s=SOURCE_EVIDENCE_TIMEOUT_S))
         sources = {rid: {"verified": v["verified"], "graph": v["graph"]["verified"],
                          "evidence": v["evidence"]["status"], "depth": v["evidence"].get("depth")}
                    for rid, v in checked.items()}
         for rid, v in checked.items():
             if verify_sources and not v["verified"]:
                 raise ExportError(f"{w['world_id']}: source run {verification_problem(rid, v)}")
+        inherited = w.get("inherited") or {}
+        prefix = [(rid, asyncio.run(task_results(rid))) for rid in inherited.get("runs") or []]
         results = [(rid, asyncio.run(task_results(rid))) for rid in w["runs"]]
-        start, steps = steps_from_results(results)
-        yield {**w, "start": start, "steps": steps, "source_histories": sources}
+        start, steps = assemble(prefix, inherited.get("through_decision"), results)
+        # who made the start (admit's "engine", beside the state): a world without steps is identified by it
+        first = (prefix or results)
+        producer = (first[0][1].get("admit") or {}).get("engine") if first else None
+        yield {**w, "start": start, "steps": steps, "source_histories": sources, "start_producer": producer}
 
 
 def scenario_provenance(engine, recorded: Optional[Dict]) -> Dict:
@@ -720,8 +854,8 @@ if __name__ == "__main__":
         exp = yaml.safe_load(f)
     worlds, left, summary = read_experiment(args.experiment_out)
     keep = {k: summary.get(k) for k in ("checks", "scenario_identity", "engine")}
-    from .branch import API              # the configured Gleitzeit explicitly - 0.5.8's builder ignores it (F12)
-    run = export_dataset.run(worlds, exp.get("scenario", "spondylodiscitis"), exp["name"], parse_split(args.split),
+    from .branch import API              # the configured Gleitzeit explicitly - never a default address (F12)
+    run = export_dataset.run(worlds, exp.get("scenario", DEFAULT), exp["name"], parse_split(args.split),
                              args.format, left, keep, args.truth, args.split_mode, args.split_salt, args.deep,
                              timeout=3600, api_url=API)
     out = {"run": run.workflow_id, "status": run.status}

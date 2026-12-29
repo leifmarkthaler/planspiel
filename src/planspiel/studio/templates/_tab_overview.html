@@ -5,7 +5,7 @@
   <div><span>Worlds</span>{% if e.complete is not none %}{{ e.complete }}/{{ e.worlds }} complete{% else %}{{ e.worlds }}{% endif %}</div>
   <div><span>Lines in runs.jsonl</span>{{ e.lines }}</div>
   <div><span>Gleitzeit runs</span>{{ e.runs }}</div>
-  <div><span>Checks</span><span class="badge {{ e.checks|replace(' ', '-') }}">{{ e.checks }}</span></div>
+  <div><span>Checks</span><span class="badge {{ badge_class(e.checks) }}">{{ e.checks }}</span></div>
   <div><span>Runs verified (E6)</span>{% if v %}{{ v.verified }}/{{ v.runs }}{% if v.evidence_pending %} · {{ v.evidence_pending }} pending{% endif %}{% if v.evidence_mismatch %} · <b class="bad">{{ v.evidence_mismatch }} mismatch</b>{% endif %}{% else %}<span class="muted">not recorded</span>{% endif %}</div>
   <div><span>Source</span>{% if e.dirty %}<span class="badge failed">uncommitted changes (a trial)</span>{% elif e.commit %}<code>{{ e.commit }}</code>{% else %}commit unknown{% endif %}</div>
   {% if s.wall_total_s is not none %}<div><span>Wall time</span>{{ s.wall_total_s }} s</div>{% endif %}
@@ -27,7 +27,7 @@
 {% if c.interventions %}<tr><th>Interventions</th><td><code>{{ c.interventions|tojson }}</code></td></tr>{% endif %}
 {% if c.analysis %}<tr><th>Analysis (fixed before the run)</th><td><code>{{ c.analysis|tojson }}</code></td></tr>{% endif %}
 </table></div>
-{% if s.coupling %}<h2>Counterfactual coupling</h2><p>{{ s.coupling }}</p>{% endif %}
+{% if s.coupling %}<h2>Counterfactual coupling</h2>{% if s.coupling is string %}<p>{{ s.coupling }}</p>{% else %}<p>Four separate statements, each only as far as it was established.</p><ul class="plain">{% for key, label in [("within_world", "Within-world correctness"), ("subject_identifiers", "Subject identifier correspondence"), ("baseline_state", "Baseline-state correspondence"), ("disturbances", "Stochastic disturbance correspondence")] %}{% if s.coupling[key] %}<li><strong>{{ label }}: {{ s.coupling[key].status|replace("_", " ") }}</strong> - {{ s.coupling[key].text }}.</li>{% endif %}{% endfor %}</ul>{% endif %}{% endif %}
 {% set oc = (s.comparisons or {}).operating_conditions %}
 {% if oc %}<h2>Statistical operating conditions</h2><ul class="plain">{% for c in oc %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
 </div>

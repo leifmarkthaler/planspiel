@@ -15,12 +15,12 @@ def test_the_workflow_modules_import():
 import pytest  # noqa: E402
 
 from planspiel import core  # noqa: E402
-from planspiel.scenarios import spondylodiscitis as engine  # noqa: E402
-from planspiel.scenarios.spondylodiscitis_policies import POLICIES  # noqa: E402
+from planspiel.scenarios import illness_x as engine  # noqa: E402
+from planspiel.scenarios.illness_x_policies import POLICIES  # noqa: E402
 
 
 def _ended():
-    final, _ = core.run(engine.initial_state(4), POLICIES["mri_now"], engine)
+    final, _ = core.run(engine.initial_state(4), POLICIES["scan_now"], engine)
     assert final["done"]
     return final
 
@@ -31,7 +31,7 @@ def test_a_world_over_at_its_start_is_admitted_as_over(monkeypatch):
     from planspiel.workflow import admit, advance, records_of
     final = _ended()
     monkeypatch.setattr(engine, "initial_state", lambda seed, **world: final)
-    start = admit.fn(4, "spondylodiscitis", {})
+    start = admit.fn(4, "illness_x", {})
     assert start["done"] is True and start["pending"] == []
     # a loop checks `until` after its first iteration: that iteration changes nothing, records nothing
     after = advance.fn(start, [])
@@ -41,8 +41,8 @@ def test_a_world_over_at_its_start_is_admitted_as_over(monkeypatch):
 
 def test_a_continuation_starts_only_from_the_state_its_lineage_names():
     from planspiel.branch import lineage, resume
-    state = core.run(engine.initial_state(4), POLICIES["mri_now"], engine, max_decisions=2)[0]
-    good = lineage.fn("wf-1", state["decisions"], core.digest(state), "mri_now")
+    state = core.run(engine.initial_state(4), POLICIES["scan_now"], engine, max_decisions=2)[0]
+    good = lineage.fn("wf-1", state["decisions"], core.digest(state), "scan_now")
     assert resume.fn(state, good)["state"] == state
     with pytest.raises(ValueError, match="hash"):
         resume.fn(state, {**good, "checkpoint_hash": "sha256:0"})

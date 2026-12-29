@@ -7,7 +7,7 @@ and asks again until it is confirmed ended. Four kinds are kept apart:
     confirmed      the run is in a final state (it had ended, or it was cancelled and that is confirmed)
     unresolved     a known run whose end could not be confirmed (Gleitzeit unreachable, no final state in time)
     outcome unknown a submission noted as being sent with no run id recorded - Gleitzeit may or may not have
-                   created a run (with Gleitzeit 0.5.8 a timed-out submission may even have created two)
+                   created a run (at most one: Gleitzeit's client sends a submission once)
 A confirmed cancellation means Gleitzeit stopped the run; it does not mean that a model call already under
 way inside it was interrupted."""
 import asyncio
@@ -15,8 +15,9 @@ import json
 import time
 from typing import Callable, Dict, List
 
-# Gleitzeit 0.5.8's final workflow statuses (gleitzeit.core.statuses.WORKFLOW_FINAL) - "timeout" is not one: in
-# the runner's record it means the runner stopped waiting, while the run may still be going
+# Gleitzeit's final workflow statuses - a copy, checked against Gleitzeit 0.6.0's WORKFLOW_FINAL (its
+# core/statuses.py, which no public name exports, so it is not imported). "timeout" is not one: in the runner's
+# record it means the runner stopped waiting, while the run may still be going
 FINAL = {"completed", "completed_with_skips", "completed_with_warnings", "completed_with_failures", "failed",
          "cancelled"}
 

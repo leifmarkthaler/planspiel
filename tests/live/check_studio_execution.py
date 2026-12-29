@@ -86,7 +86,7 @@ def main(out_dir: str) -> int:
         check(False, "checks.json written")
         return 1
     summary = json.load(open(os.path.join(folder, "checks.json")))
-    failed = [x["check"] for x in summary["checks"] if x["status"] != "passed"]
+    failed = [x["check"] for x in summary["checks"] if x["status"] not in ("passed", "not applicable")]
     check(not failed, f"every check passed {failed or ''}")
     check(summary.get("snapshot") == h, "checks.json names the snapshot")
     check(yaml.safe_load(open(os.path.join(folder, "experiment.yaml"))).get("_snapshot") == h,

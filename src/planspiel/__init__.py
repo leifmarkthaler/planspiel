@@ -1,6 +1,6 @@
 """
-Planspiel - reproducible stochastic discrete-event simulation for the
-evaluation of clinical AI agents.
+Planspiel - reproducible discrete-event simulation and counterfactual
+experiments with scripted and AI agents.
 
 A Gleitzeit extension: worlds run, branch and are recorded as Gleitzeit runs
 (`workflow`, `branch`, `export`). The simulation kernel (`core`, `identity`,
@@ -10,4 +10,4 @@ Simulator concept of Luo et al., Nature Medicine 2026
 (doi:10.1038/s41591-026-04252-6); an independent implementation.
 """
 
-__version__ = "0.5.4"
+__version__ = "0.5.5"

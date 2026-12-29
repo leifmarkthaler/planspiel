@@ -1,4 +1,4 @@
-"""Studio's access guard - Gleitzeit's single token (decision 0030).
+"""Studio's access guard - Gleitzeit's single token.
 
 Studio is single-user until Gleitzeit's own authentication exists (Planspiel inherits it then). Like the
 Gleitzeit UI:
@@ -28,8 +28,8 @@ class NoToken(RuntimeError):
 
 
 def gleitzeit_token() -> Tuple[Optional[str], str]:
-    """(token, where it came from) - Gleitzeit's own lookup."""
-    from gleitzeit.core.api_token import find_token
+    """(token, where it came from) - Gleitzeit's own lookup, by its public name (Gleitzeit 0.6.0)."""
+    from gleitzeit.client import find_token
     return find_token()
 
 

@@ -19,6 +19,10 @@ class Seen:
         self.calls.append(kwargs.get("api_url"))
         return self.result
 
+    def to_dict(self, *args, **kwargs):                  # S4b: capacity is counted from the definition built
+        from planspiel.workflow import encounter
+        return getattr(encounter, "__wrapped_real__", None).to_dict(*args, **kwargs)
+
     async def run_async(self, *args, **kwargs):
         self.calls.append(kwargs.get("api_url"))
         return self.result
@@ -68,7 +72,7 @@ def test_the_experiment_runner_submits_to_the_configured_gleitzeit(monkeypatch, 
 
         def to_dict(self, *args, **kwargs):
             return {"name": "encounter", "tasks": [], "args": list(args)}
-    exp = experiment.Experiment.model_validate({"name": "a", "seeds": [1], "agents": ["mri_now"]})
+    exp = experiment.Experiment.model_validate({"name": "a", "seeds": [1], "agents": ["scan_now"]})
     record = tmp_path / "submissions.jsonl"
     runner = experiment.Runner(exp, None, str(record))
     run, _ = asyncio.run(runner._submit(Definition(), 1, 2))
@@ -83,9 +87,12 @@ def test_a_world_run_submits_to_the_configured_gleitzeit(monkeypatch):
         workflow_id, status, result = "wf-1", "failed", None
     monkeypatch.setattr(branch, "API", ADDRESS)
     seen = Seen(result=Run())
+    seen.__class__.__wrapped_real__ = workflow.encounter
+    real = workflow.encounter
     monkeypatch.setattr(workflow, "encounter", seen)
+    monkeypatch.setattr(Seen, "to_dict", lambda self, *a, **k: real.to_dict(*a, **k), raising=False)
     with pytest.raises(RuntimeError, match="failed"):
-        workflow.run_world(1, "mri_now")
+        workflow.run_world(1, "scan_now")
     assert seen.calls == [ADDRESS]
 
 

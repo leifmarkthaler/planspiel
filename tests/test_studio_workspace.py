@@ -1,5 +1,5 @@
 """Studio's drafts workspace: writes stay inside it - also against a symlink placed between the check
-and the write (the auditor's spot-check of 9c90fe5)."""
+and the write (found by a spot-check of 9c90fe5)."""
 import json
 import os
 
@@ -132,7 +132,7 @@ def test_a_symlinked_workspace_or_drafts_folder_is_refused(tmp_path):
 
 
 def test_two_saves_at_the_same_time_cannot_both_pass_the_revision_check(tmp_path, monkeypatch):
-    """Two tabs saving from the same revision at once (the auditor's point on 81b7690): the second
+    """Two tabs saving from the same revision at once (a defect of 81b7690): the second
     waits for the first's lock, then sees revision 2 and is a conflict - never two revisions 2."""
     import threading
     import time

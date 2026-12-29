@@ -1,6 +1,6 @@
 """
 An analytical causal reference with interference - a MATHEMATICAL TEST
-SCENARIO, not a clinical model (docs/validation/causal-reference-shared-spec.md).
+SCENARIO, not a model of any real system (docs/validation/causal-reference-shared-spec.md).
 
 causal_reference's structural model, with patients in pairs that share one
 treatment slot: the first patient's treatment can take the slot from the
@@ -211,3 +211,9 @@ POLICIES = {
     "treat_all": lambda obs: {"treat": True},
     "treat_high": lambda obs: {"treat": obs["risk_group"] == "high"},
 }
+
+
+def MAX_PENDING(state):
+    """At most one pending decision per patient at any moment: the declared maximum of pending decision keys
+    (planspiel.capacity - how many complete moments fit one Gleitzeit run)."""
+    return {"patient": len(state["patients"])}

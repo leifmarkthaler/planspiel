@@ -1,11 +1,11 @@
 {
  "arrival": "(index - 1) * 60",
- "compiler": "0.4.0",
+ "compiler": "0.5.5",
  "doc": "the static binary treatment of causal_reference, declaratively",
  "hooks": {},
  "horizon_min": 1440,
  "interventions": {},
- "key_scheme": "[subject, mechanism, opportunity, slot]; opportunity: baseline | init | [minute, n] | g | do",
+ "key_scheme": "[subject, mechanism, opportunity] with the draw's family and its static site in the expression; opportunity: baseline | init | at | after | [minute, n] | g of a periodic update | ['g', g] of a periodic measure | a measure's declared opportunity | ['do', opportunity] under an intervention on an assignment | ['do', minute] under an intervention on a delayed set effect",
  "model_schema": 2,
  "name": "declarative_reference",
  "nodes": {

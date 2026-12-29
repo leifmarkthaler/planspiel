@@ -1,4 +1,4 @@
-"""Planspiel Studio, stage 1 (decision 0027): a read-only viewer - offline.
+"""Planspiel Studio, stage 1: a read-only viewer - offline.
 
 The fixtures are outputs of real experiment runs (experiments/ci-dataset.yaml through
 Gleitzeit): ci-dataset-054 by the 0.5.4 candidate (horizon contract 2, Gleitzeit 0.5.8; ci-dataset-052 by
@@ -27,7 +27,7 @@ TOKEN = "studio-test-token"
 
 
 def create_app(*args, **kwargs):
-    """Studio with a test token (decision 0030: Gleitzeit's single token guards it) and a workspace of
+    """Studio with a test token (Gleitzeit's single token guards it) and a workspace of
     its own (never the user's ~/.planspiel/studio)."""
     import tempfile
     return _create_app(*args, **{"token": TOKEN, "workspace": tempfile.mkdtemp(prefix="studio-ws-"), **kwargs})
@@ -52,7 +52,8 @@ FIXTURE = os.path.join(HERE, "data", "studio", "ci-dataset-054")      # ci-datas
 # (horizon contract 2, Gleitzeit 0.5.8 - docs/validation/0.5.4-remediation/fixtures.md); the 0.5.2 run stays
 # as the compatibility case (tests/test_legacy_fixture.py)
 OLDER = os.path.join(HERE, "data", "studio", "ci-dataset")             # the same, run by an early 0.5.x
-SRC = os.path.join(os.path.dirname(HERE), "src", "planspiel")
+sys.path.insert(0, os.path.join(HERE, "reference"))
+import tree_under_test  # noqa: E402  the package under test: src/planspiel, or the installed distribution
 
 
 class _NotFound(Exception):
@@ -108,26 +109,25 @@ def _key(client):
 
 
 def test_the_core_never_imports_studio():
-    """Decision 0027: Studio is a layer; nothing outside planspiel/studio imports it."""
-    offenders = []
-    for here, _, files in os.walk(SRC):
-        if os.path.join(SRC, "studio") in here:
+    """Studio is a layer; nothing outside planspiel/studio imports it."""
+    offenders, scanned = [], 0
+    src = tree_under_test.package_dir()
+    for path in tree_under_test.python_files():          # the package under test; never an empty walk
+        rel = path.relative_to(src)
+        if rel.parts[0] == "studio":
             continue
-        for name in files:
-            if not name.endswith(".py"):
-                continue
-            path = os.path.join(here, name)
-            with open(path) as f:
-                tree = ast.parse(f.read())
-            for node in ast.walk(tree):
-                mods = []
-                if isinstance(node, ast.Import):
-                    mods = [a.name for a in node.names]
-                elif isinstance(node, ast.ImportFrom):
-                    mods = [("." * node.level) + (node.module or "")] + \
-                           [f"{node.module}.{a.name}" if node.module else a.name for a in node.names]
-                if any("studio" in m for m in mods):
-                    offenders.append(os.path.relpath(path, SRC))
+        scanned += 1
+        tree = ast.parse(path.read_text())
+        for node in ast.walk(tree):
+            mods = []
+            if isinstance(node, ast.Import):
+                mods = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                mods = [("." * node.level) + (node.module or "")] + \
+                       [f"{node.module}.{a.name}" if node.module else a.name for a in node.names]
+            if any("studio" in m for m in mods):
+                offenders.append(rel.as_posix())
+    assert scanned >= 30, scanned                        # the core's modules were read, not only Studio's
     assert not offenders, offenders
 
 
@@ -282,7 +282,7 @@ def test_records_of_the_legacy_horizon_contract_are_not_replayed():
 def test_scenarios_and_validation_pages(client):
     page = client.get("/scenarios").text
     assert "causal_reference" in page and "treat_all" in page
-    assert {s["module"] for s in packaged_scenarios()} >= {"causal_reference", "spondylodiscitis", "triage_desk"}
+    assert {s["module"] for s in packaged_scenarios()} >= {"causal_reference", "illness_x", "triage_desk"}
     page = client.get("/validation").text
     assert "Tested statistical operating conditions" in page and "<table>" in page
 
@@ -290,7 +290,7 @@ def test_scenarios_and_validation_pages(client):
 def test_only_local_host_headers_are_served(client):
     assert client.get("/", headers={"host": "evil.example"}).status_code == 400
     assert client.get("/", headers={"host": "127.0.0.1:8765"}).status_code == 200
-    # auditor P2: the test client's default name is not a production host
+    # P2: the test client's default name is not a production host
     assert client.get("/", headers={"host": "testserver"}).status_code == 400
 
 
@@ -382,7 +382,7 @@ def test_relative_links_in_saved_markdown_point_at_the_versioned_docs(client):
     assert 'href="https://x/docs/validation/a.json"' in render_markdown("[a](a.json)", "https://x/docs/validation")
     assert 'href="#"' in render_markdown("[a](a.json)")
     page = client.get("/validation").text
-    assert 'href="ademp' not in page and "/docs/validation/ademp3-final-c330239.json" in page
+    assert 'href="ademp' not in page and "/docs/validation/ademp3-final-5ce30b6.json" in page
 
 
 def test_a_branch_world_whose_id_has_a_slash_opens(client):
@@ -560,7 +560,7 @@ def test_an_unavailable_scenario_is_listed_with_its_reason(monkeypatch, client):
     monkeypatch.setattr(scenarios, "load", load)
     rows = {r["module"]: r for r in packaged_scenarios()}
     assert "a dependency of triage_desk is missing" in rows["triage_desk"]["error"]
-    assert "error" not in rows["causal_reference"] and "spondylodiscitis_policies" not in rows
+    assert "error" not in rows["causal_reference"] and "illness_x_policies" not in rows
     page = client.get("/scenarios").text
     assert "Unavailable" in page and "a dependency of triage_desk is missing" in page
 
@@ -851,7 +851,8 @@ def test_interventions_are_shown_as_descriptive(root):
     c = TestClient(create_app([root]), base_url="http://127.0.0.1")
     page = c.get(f"/experiments/{_key(c)}?tab=results").text
     assert "Single-decision interventions" in page and "descriptive" in page and "no interval" in page
-    assert "1/4 changed · mean -0.25" in page and "0/20 changed · mean 0.0" in page
+    assert "1/4 changed (as recorded: missing outcomes not separated) · mean -0.25" in page
+    assert "0/20 changed (as recorded: missing outcomes not separated) · mean 0.0" in page
 
 
 # ---------------------------------------------------------------- stage 1.1: the world timeline
@@ -1062,7 +1063,7 @@ def test_the_overview_says_whose_simulation_and_analysis_code_the_experiment_is(
         assert sim in page and analysis in page, (sim, analysis)
 
 
-# ---------------------------------------------------------------- the auditor's review of 55d2737
+# ---------------------------------------------------------------- corrections to 55d2737
 
 def test_a_result_folder_cannot_make_studio_import_code(root, tmp_path, monkeypatch):
     """P1: the scenario module comes from checks.json; playback imports it. Only packaged scenarios -
@@ -1154,7 +1155,7 @@ def test_protocol_relative_links_are_external():
     assert 'href="//example.org/a"' in html and 'rel="noopener"' in html and 'target="_blank"' in html
 
 
-# ---------------------------------------------------------------- replay is not rerun (decision 0030, register 117a580)
+# ---------------------------------------------------------------- replay is not rerun
 
 def test_each_decision_is_shown_with_the_observations_it_was_made_on():
     """Decision 1 on the start state's observations; decision n on those recorded after step n - 1 - each
@@ -1189,7 +1190,7 @@ def test_the_page_labels_replayed_observations_verified_and_truth_derived(client
     assert page.count('badge state-verified">verified') >= 2
 
 
-# ---------------------------------------------------------------- the access guard (decision 0030)
+# ---------------------------------------------------------------- the access guard
 
 def test_every_page_needs_a_session_and_the_login_page_does_not(root):
     raw = RawClient(create_app([root]), base_url="http://127.0.0.1")

@@ -17,16 +17,20 @@ per-seed sums (A_s, B_s):
 Methods: the percentile cluster bootstrap over seeds (the production method -
 seeds resampled with replacement, type-7 quantiles; numpy here for speed, the
 same algorithm), the cluster t (Student t, S - 1 df; for a ratio the linearised
-SE sqrt(sum (A_s - theta B_s)^2 / (S (S - 1) B-bar^2)) - stats.t_interval's),
+SE sqrt(sum (A_s - theta B_s)^2 / (S (S - 1) B-bar^2)) - the production rule, computed here in this
+module's own exact arithmetic: see t_spread),
 and in DGM M the branch bootstrap (branches as if independent - the negative
 control). Needs numpy (a development tool, not part of the package's runtime).
 """
 import argparse
+import decimal
 import json
 import math
 import os
+import struct
 import sys
 import time
+from fractions import Fraction
 from typing import Dict, List, Optional, Tuple
 
 from . import stats
@@ -163,21 +167,108 @@ def estimate(c: List[Tuple[float, float]], name: str) -> Optional[float]:
     return sum(a for a, _ in c) / den if den else None
 
 
-def t_interval(c, name, alpha) -> Optional[Tuple[float, float]]:
-    """Student t, S - 1 df: a seed mean's SE from the seeds' values; a ratio's the linearised SE."""
+# The cluster t in this module's own arithmetic. The rule is the one the production interval follows - exact
+# seed scores, four states of the spread between seeds - but nothing below uses the production calculation or
+# the standard library's variance: the scores come from this module's own seed-mean and ratio formulas, the
+# variance is the exact pairwise form, and the square root is certified here by exact midpoints.
+
+FEW_SEEDS_REASON = "fewer than two contributing seeds"
+NON_FINITE_REASON = "non-finite supplied total"
+SD_BEYOND, SD_TO_ZERO, SE_TO_ZERO = "SD beyond binary64", "SD rounds to zero in binary64", "SE rounded to zero"
+_LARGEST = Fraction(sys.float_info.max)
+_BEYOND = _LARGEST + Fraction(2) ** 970              # the midpoint above the largest finite value: out of range
+
+
+def _side(v: Fraction, r: float) -> int:
+    """0 when the binary64 r is the correctly rounded square root of v; -1 when r is too large, 1 when too
+    small. Decided by the squares of the exact midpoints to r's two neighbours; at a midpoint only the
+    neighbour whose stored significand is even is correct."""
+    even = struct.unpack(">Q", struct.pack(">d", r))[0] % 2 == 0
+    if r > 0.0:
+        lower = (Fraction(math.nextafter(r, 0.0)) + Fraction(r)) / 2
+        if v < lower * lower or (v == lower * lower and not even):
+            return -1
+    above = math.nextafter(r, math.inf)
+    upper = _BEYOND if math.isinf(above) else (Fraction(r) + Fraction(above)) / 2
+    if v > upper * upper or (v == upper * upper and (not even or math.isinf(above))):
+        return 1
+    return 0
+
+
+def certified_sqrt(v: Fraction) -> Optional[float]:
+    """The correctly rounded binary64 square root of an exact v >= 0; None beyond the binary64 range. A decimal
+    square root to 120 digits is only the candidate - it can fall on the wrong side of a midpoint - and is
+    accepted, or moved to a neighbour, by `_side`."""
+    if v < 0:
+        raise ValueError("a negative variance")
+    if v == 0:
+        return 0.0
+    if v >= _BEYOND * _BEYOND:
+        return None
+    with decimal.localcontext() as ctx:
+        ctx.prec = 120
+        r = float((decimal.Decimal(v.numerator) / decimal.Decimal(v.denominator)).sqrt())
+    r = min(r, sys.float_info.max)
+    for _ in range(6):
+        side = _side(v, r)
+        if side == 0:
+            return r
+        r = math.nextafter(r, 0.0 if side < 0 else math.inf)
+        if math.isinf(r):
+            return None
+    raise ArithmeticError("no certified square root")
+
+
+def t_spread(c, name) -> Dict:
+    """The spread between seeds of the supplied (A_s, B_s), seeds with B_s > 0 only: {state, reason, seeds, sd,
+    se}. state: zero (every exact score equal), positive, undetermined (fewer than two seeds, or a value that is
+    not finite), positive-unrepresentable (the exact variance is > 0 but the SD is beyond binary64 or rounds to
+    0.0, or the SE does). Scores: A_s / B_s for a seed mean; (A_s - theta B_s) / B-bar around the exact ratio
+    theta otherwise. Variance: sum over i < j of (u_i - u_j)^2 / (S (S - 1)), exact."""
     use = [(a, b) for a, b in c if b > 0]
     k = len(use)
+    out = {"state": "undetermined", "reason": None, "seeds": k, "sd": None, "se": None}
+    if any(not math.isfinite(a) or not math.isfinite(b) for a, b in use):
+        return {**out, "reason": NON_FINITE_REASON}
     if k < 2:
-        return None
-    theta = estimate(use, name)
+        return {**out, "reason": FEW_SEEDS_REASON}
+    exact = [(Fraction(a), Fraction(b)) for a, b in use]
     if name in SEED_MEAN:
-        vals = [a / b for a, b in use]
-        m = sum(vals) / k
-        se = math.sqrt(sum((v - m) ** 2 for v in vals) / (k - 1) / k)
+        u = [a / b for a, b in exact]
     else:
-        bbar = sum(b for _, b in use) / k
-        se = math.sqrt(sum((a - theta * b) ** 2 for a, b in use) / (k * (k - 1) * bbar ** 2))
-    h = stats.t_quantile(1 - alpha / 2, k - 1) * se
+        den = sum(b for _, b in exact)
+        theta, bbar = sum(a for a, _ in exact) / den, den / k
+        u = [(a - theta * b) / bbar for a, b in exact]
+    scale = math.lcm(*(x.denominator for x in u))                    # one denominator: the sum is over integers
+    ints = [x.numerator * (scale // x.denominator) for x in u]
+    pairwise = sum((ints[i] - ints[j]) ** 2 for i in range(k) for j in range(i + 1, k))
+    if pairwise == 0:
+        return {**out, "state": "zero", "sd": 0.0, "se": 0.0}
+    sd = certified_sqrt(Fraction(pairwise, scale * scale * k * (k - 1)))
+    if sd is None:
+        return {**out, "state": "positive-unrepresentable", "reason": SD_BEYOND}
+    se = sd / math.sqrt(k)
+    if sd == 0.0:
+        return {**out, "state": "positive-unrepresentable", "reason": SD_TO_ZERO, "sd": sd, "se": se}
+    if se == 0.0:
+        return {**out, "state": "positive-unrepresentable", "reason": SE_TO_ZERO, "sd": sd, "se": se}
+    return {**out, "state": "positive", "sd": sd, "se": se}
+
+
+def t_interval(c, name, alpha) -> Optional[Tuple[float, float]]:
+    """Student t, S - 1 df, around this module's own estimate, with the SE of `t_spread`. Zero spread: both
+    ends are the estimate. None where `t_spread` gives no SE, or where the estimate or an end is not finite."""
+    spread = t_spread(c, name)
+    if spread["state"] not in ("zero", "positive"):
+        return None
+    theta = estimate([(a, b) for a, b in c if b > 0], name)
+    if theta is None or not math.isfinite(theta):
+        return None
+    if spread["state"] == "zero":
+        return (theta, theta)
+    h = stats.t_quantile(1 - alpha / 2, spread["seeds"] - 1) * spread["se"]
+    if not (math.isfinite(theta - h) and math.isfinite(theta + h)):
+        return None
     return (theta - h, theta + h)
 
 
@@ -229,7 +320,8 @@ def _one(job) -> Dict:
     for est_name, c in cl.items():
         e = estimate(c, est_name)
         res = {"est": e, "ci": {"percentile": percentile(c, est_name, alpha, idx, np) if e is not None else None,
-                                "t": t_interval(c, est_name, alpha) if e is not None else None}}
+                                "t": t_interval(c, est_name, alpha) if e is not None else None},
+               "t_spread": t_spread(c, est_name) if e is not None else None}
         if spec["dgm"] == "M" and est_name == "branch_weighted":
             units = [(b[0], 1) for w in worlds for b in w["branches"]]
             bidx = np.random.default_rng(_seed(phase, name, rep, "branch")).integers(
@@ -308,6 +400,17 @@ def _rows(name, spec, est_name, truth, part, reps, threshold, limit) -> List[Dic
                "failure_share": failures / reps, "zero_width": sum(1 for lo, hi in ok if hi == lo),
                "structural_zero": (spec["dgm"], est_name) in STRUCTURAL_ZEROS,
                "stochastic_null": (spec["dgm"], est_name) in STOCHASTIC_NULLS}
+        if m == "t" and any("t_spread" in r for r in part):
+            # a zero SE that is exact, one that was computed and rounded to 0, and the failures by reason - apart
+            spreads = [r.get("t_spread") or {} for r in part]
+            reasons: Dict[str, int] = {}
+            for r, s in zip(part, spreads):
+                if not r["ci"][m]:
+                    why = s.get("reason") or ("no estimate" if r["est"] is None else "estimate or interval end not finite")
+                    reasons[why] = reasons.get(why, 0) + 1
+            row.update(t_zero_se_exact=sum(1 for s in spreads if s.get("state") == "zero"),
+                       t_zero_se_rounded=sum(1 for s in spreads if s.get("state") != "zero" and s.get("se") == 0),
+                       t_failure_reasons=reasons)
         if row["stochastic_null"]:
             row["rejection"] = sum(1 for lo, hi in ok if lo > 0 or hi < 0) / reps
         row["adequate"] = (cov_u >= threshold and row["failure_share"] <= 0.01

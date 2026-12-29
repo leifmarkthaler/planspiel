@@ -1,0 +1,18 @@
+# Information at a cost (scenario information_acquisition): buy Test 1 (it reveals the hidden Factor A), treat, or
+# release. Cost per subject: Test 1 1, treatment 3, and 10 if Factor A is present and not treated - lower is better.
+# Scripted deciders; docs/examples.md.
+# For a published result, after the run (docs/examples.md): read the runs back offline with
+#   python -m planspiel.verify experiments/information-acquisition.yaml --submissions <file> --manifests <dir>
+# and verify the evidence deep with
+#   python -m planspiel.dataset export <output folder> --deep
+name: information-acquisition
+scenario: information_acquisition
+seeds: [0, 1, 2, 3, 4]
+worlds:
+  subjects: [10]
+  prevalence: [0.1, 0.3, 0.6]
+role: decider
+agents: [treat_all, release_all, test_then_act]
+analysis:
+  primary: cost
+  compare: [treat_all, release_all, test_then_act]

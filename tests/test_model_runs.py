@@ -1,4 +1,4 @@
-"""A declarative scenario's canonical model travels with its runs (design note §8):
+"""A declarative scenario's canonical model travels with its runs:
 a declared input of the run's first task, checked against the loaded module."""
 import copy
 

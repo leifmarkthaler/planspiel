@@ -53,18 +53,21 @@ For batch experiments (experiment.py) - the runner knows no clinic, only these:
                                                the scenario (experiment check E7) - causal_reference
     timeline(state, pid) -> [item]             optional: what happened to a patient, for pages and images
 
-    load("spondylodiscitis")                   a scenario of this package
-    load("mylab.scenarios.sepsis")             any importable module
+    load("illness_x")                          a scenario of this package
+    load("mylab.scenarios.queue")              any importable module
     load("treatment")                          a top-level module (treatment.py on the path)
 """
 import importlib
+import math
 import json
 from types import ModuleType
-from typing import Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from ..core import who
 
-DEFAULT = "spondylodiscitis"
+DEFAULT = "illness_x"
+# The one scenario of the runs made before scenarios were selectable: a record without a scenario field.
+EARLIEST = "illness_x"
 REQUIRED = ("initial_state", "validate", "apply", "handle", "observe", "observations", "finished", "outcome",
             "SCENARIO")
 
@@ -149,8 +152,8 @@ def model_file(reference: str) -> Dict:
 
 
 def load(name=DEFAULT) -> ModuleType:
-    """A packaged scenario by its name, else any importable module (`mylab.sepsis`,
-    or a top-level `treatment` - a file treatment.py on the path); or a carried
+    """A packaged scenario by its name, else any importable module
+    (`mylab.scenarios.queue`, or a top-level `treatment` - a file treatment.py on the path); or a carried
     declarative model: its canonical spec as a dict (how Gleitzeit tasks receive
     it), or 'model:<path>' to a JSON file of it (submitting side) - see carried()."""
     if isinstance(name, dict):
@@ -205,11 +208,7 @@ def contract(engine: ModuleType) -> List[str]:
     if not isinstance(metrics, dict) or not metrics:
         problems.append("no METRICS (the meaning of outcome()'s fields)")
     else:
-        for name, m in metrics.items():
-            if m.get("kind") not in KINDS:
-                problems.append(f"METRICS {name}: kind {m.get('kind')!r} - one of {list(KINDS)}")
-            if m.get("better") not in ("lower", "higher", None):
-                problems.append(f"METRICS {name}: better {m.get('better')!r} - lower, higher or None")
+        problems += metric_problems(metrics)
     return problems
 
 
@@ -249,6 +248,109 @@ def policies(engine: ModuleType, role: Optional[str] = None) -> Dict[str, Callab
     return known.get(role, {})
 
 
+def display_label(module) -> Optional[str]:
+    """A packaged scenario's display label (its DISPLAY - what a reader is shown, outside the state and the records)
+    for its full module name `planspiel.scenarios.<name>`, as an experiment records it; None for any other name. Only
+    a module of this package is ever imported here - a user's module (custom.triage_desk) never is: it keeps the name
+    its own records give it."""
+    import importlib
+    import importlib.util
+    prefix = __name__ + "."
+    if not isinstance(module, str) or not module.startswith(prefix) or not module[len(prefix):].isidentifier():
+        return None
+    try:
+        if importlib.util.find_spec(module) is None:
+            return None
+        label = (getattr(importlib.import_module(module), "DISPLAY", None) or {}).get("label")
+    except Exception:                          # noqa: BLE001 - unavailable here: no label, the recorded name stands
+        return None
+    return label if isinstance(label, str) and label else None
+
+
+class OutcomeDomainError(ValueError):
+    """An outcome outside the domain of its declared kind: an error of the analysis, never a result."""
+
+
+def _number(value: Any) -> bool:
+    """An int or a float - never a bool, which is a flag."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _not_finite(value: Any) -> bool:
+    return isinstance(value, float) and not math.isfinite(value)
+
+
+def outcome_problem(kind: str, value: Any, metric: Optional[Dict] = None) -> Optional[str]:
+    """Why `value` is not an outcome of the declared `kind`, or None. Missing (None) is always allowed.
+        flag    0 or 1 - as a bool, an int or a float
+        count   a whole number, not negative; zero is an observed value
+        time    a number, not negative; None means the event was not reached, which is an observed
+                non-occurrence and no error
+        grade   a number, within the `min` and `max` its metric declares (`metric`), where it declares them
+    A bool is a flag only. Truth, category and label metrics are not compared and have no rule. A count, a time
+    or a grade that is not finite (NaN, +inf, -inf) is outside its kind: an analysis error in every reader, never
+    read as missing, as zero or as "not reached"."""
+    if value is None:
+        return None
+    if kind == "flag":
+        if isinstance(value, bool) or (isinstance(value, (int, float)) and value in (0, 1)):
+            return None
+        return f"a flag is 0, 1 or missing, not {value!r}"
+    if kind in ("count", "time", "grade") and _not_finite(value):
+        return f"a non-finite outcome value {value!r}: a {kind} is a finite number"
+    if kind == "count":
+        if _number(value) and not _not_finite(value) and value >= 0 and float(value).is_integer():
+            return None
+        return f"a count is a whole number, not negative, or missing, not {value!r}"
+    if kind == "time":
+        if _number(value) and value >= 0:
+            return None
+        return f"a time is a number, not negative, or None (not reached), not {value!r}"
+    if kind == "grade":
+        if not _number(value):
+            return f"a grade is a number, or missing, not {value!r}"
+        low, high = (metric or {}).get("min"), (metric or {}).get("max")
+        if (low is not None and value < low) or (high is not None and value > high):
+            if low is not None and high is not None:
+                return f"a grade of this metric lies in [{low}, {high}], not {value!r}"
+            return (f"a grade of this metric is at least {low}, not {value!r}" if low is not None else
+                    f"a grade of this metric is at most {high}, not {value!r}")
+    return None
+
+
+def metric_problems(metrics: Dict) -> List[str]:
+    """What is wrong with a scenario's METRICS: a kind that is none of KINDS, a direction that is not lower,
+    higher or None, and a declared range (`min`, `max`) that is not numbers in order or not on a grade."""
+    problems = []
+    for name, m in metrics.items():
+        if m.get("kind") not in KINDS:
+            problems.append(f"METRICS {name}: kind {m.get('kind')!r} - one of {list(KINDS)}")
+        if m.get("better") not in ("lower", "higher", None):
+            problems.append(f"METRICS {name}: better {m.get('better')!r} - lower, higher or None")
+        low, high = m.get("min"), m.get("max")
+        if low is None and high is None:
+            continue
+        if m.get("kind") != "grade":
+            problems.append(f"METRICS {name}: min / max are for a grade, not a {m.get('kind')}")
+        elif any(b is not None and not _number(b) for b in (low, high)):
+            problems.append(f"METRICS {name}: min / max must be numbers")
+        elif low is not None and high is not None and low > high:
+            problems.append(f"METRICS {name}: min {low} above max {high}")
+    return problems
+
+
+def checked_outcome(engine: ModuleType, state: Dict, subject: str, where: str = "") -> Dict:
+    """The scenario's outcome of one subject, every value within the domain of its metric's kind - or
+    OutcomeDomainError naming the metric, the subject and the value. Every statistic reads outcomes through
+    this, whatever its estimand."""
+    out = engine.outcome(state, subject)
+    for metric, m in engine.METRICS.items():
+        problem = outcome_problem(m.get("kind"), out.get(metric), m)
+        if problem:
+            raise OutcomeDomainError(f"metric {metric}: subject {subject}{where}: {problem}")
+    return out
+
+
 def subjects(engine: ModuleType, state: Dict) -> List[str]:
     """What outcomes are reported for - the scenario's subjects(state) (a
     dispatch shift: its calls), else the patients. Sorted."""
@@ -282,19 +384,27 @@ def pending_items(engine: ModuleType, observations: Dict[str, Dict], state: Opti
 
 
 def cast(engine: ModuleType, agent) -> Dict[str, str]:
-    """Who plays every deciding role: an agent spec ("mri_now", "ollama:<model>",
+    """Who plays every deciding role: an agent spec ("scan_now", "ollama:<model>",
     "A>B@k") for a scenario with one deciding role, or {role: spec} covering
     them all."""
     need = deciding(engine)
     if isinstance(agent, str):
         if len(need) != 1:
             raise ValueError(f"name an agent per role - {need} decide")
+        from ..selectors import cast_problems
+        problems = cast_problems({need[0]: agent}, scripted_names(engine))
+        if problems:
+            raise ValueError("; ".join(problems))
         return {need[0]: agent}
     missing = [r for r in need if r not in agent]
     extra = [r for r in agent if r not in need]
     if missing or extra:
         raise ValueError(f"the cast must name an agent for each deciding role {need}"
                          + (f" - missing {missing}" if missing else "") + (f" - not roles: {extra}" if extra else ""))
+    from ..selectors import cast_problems
+    problems = cast_problems(agent, scripted_names(engine))
+    if problems:
+        raise ValueError("; ".join(problems))
     return dict(agent)
 
 
@@ -304,14 +414,19 @@ def intervention(spec: str) -> Optional[Dict]:
         A!k={"treat": true}             A decides at moments 1..k and after k+1; at moment k+1 every
                                         decider due gets the given action (do(A_k+1 = a))
         A!k|<decider>={"treat": true}   ... only that decider (its decision key); the others: A
+        A!k|<d1>|<d2>={"treat": true}   ... exactly these deciders (a bound key set: whoever else is due at
+                                        k+1 decides by A - never a substitute)
 
-    The policy A continues afterwards - unlike the switch A>B@k. {"base", "k", "decider", "action"}."""
+    The policy A continues afterwards - unlike the switch A>B@k. {"base", "k", "decider", "deciders", "action"}
+    ("decider": the first named key, or None; "deciders": every named key). A named key's '%', '|' and '='
+    are written %25, %7C and %3D (encode_key) and read back exactly - decision keys are opaque."""
     if "!" not in spec or spec.startswith(FORCED):
         return None
     base, rest = spec.split("!", 1)
     head, eq, action = rest.partition("=")
-    at, _, decider = head.partition("|")
-    if not eq or not at.isdigit() or int(at) < 0:
+    at, *named = head.split("|")
+    named = [decode_key(d) for d in named]
+    if not eq or not at.isdigit() or int(at) < 0 or any(not d for d in named):
         raise ValueError(f"agent {spec!r}: an intervention is A!k=<action as JSON> or A!k|<decider>=<action>")
     try:
         parsed = json.loads(action)
@@ -319,10 +434,34 @@ def intervention(spec: str) -> Optional[Dict]:
         raise ValueError(f"agent {spec!r}: the action is not JSON ({e.msg})") from None
     if not isinstance(parsed, dict):
         raise ValueError(f"agent {spec!r}: the action is a JSON object")
-    return {"base": base, "k": int(at), "decider": decider or None, "action": parsed}
+    return {"base": base, "k": int(at), "decider": named[0] if named else None, "deciders": named, "action": parsed}
 
 
 FORCED = "do:"                   # an agent that answers with a given action (an intervention's moment)
+
+_KEY_CODES = (("%", "%25"), ("|", "%7C"), ("=", "%3D"))
+
+
+def encode_key(key: str) -> str:
+    """A decision key as an intervention spec names it: its '%', '|' and '=' escaped - an exact round trip."""
+    for raw, code in _KEY_CODES:
+        key = key.replace(raw, code)
+    return key
+
+
+def decode_key(text: str) -> str:
+    """The decision key encode_key wrote."""
+    out, i = [], 0
+    codes = {code: raw for raw, code in _KEY_CODES}
+    while i < len(text):
+        if text.startswith(tuple(codes), i):
+            code = text[i:i + 3]
+            out.append(codes[code])
+            i += 3
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
 
 
 def effective(spec: str, decision: int, actor: Optional[str] = None) -> str:
@@ -334,7 +473,7 @@ def effective(spec: str, decision: int, actor: Optional[str] = None) -> str:
         return spec
     iv = intervention(spec)
     if iv is not None:
-        if decision == iv["k"] + 1 and (iv["decider"] is None or actor is None or actor == iv["decider"]):
+        if decision == iv["k"] + 1 and (not iv["deciders"] or actor is None or actor in iv["deciders"]):
             return FORCED + json.dumps(iv["action"], sort_keys=True)
         return iv["base"]
     if ">" not in spec:
@@ -344,32 +483,24 @@ def effective(spec: str, decision: int, actor: Optional[str] = None) -> str:
     return first if decision <= int(at) else then
 
 
-def switch_problem(spec: str) -> Optional[str]:
-    """Why an agent spec cannot run in one world, or None. A switching spec
-    "A>B@k" may switch between two scripted policies, or keep one model; a
-    switch between a scripted and a model agent, or between two models, is not
-    supported yet (one map per moment decides with one kind of agent)."""
-    if "!" in spec and not spec.startswith(FORCED):
-        try:
-            iv = intervention(spec)
-        except ValueError as e:
-            return str(e)
-        if iv["base"].startswith("ollama:") or ">" in iv["base"]:
-            return (f"agent {spec!r}: an intervention continues a scripted policy (A!k=...) - not a model "
-                    "agent or a switch, yet")
+def scripted_names(engine: ModuleType) -> Dict[str, set]:
+    """The scripted policy names each deciding role declares: {role: names} - a name belongs to its role only."""
+    return {role: set(policies(engine, role)) for role in deciding(engine)}
+
+
+def switch_problem(spec: str, scripted=()) -> Optional[str]:
+    """Why a switching or intervention spec cannot run in one world, or None (a plain spec: None - its
+    identity is judged by selectors.run_problem). A switching spec "A>B@k" may switch between two scripted
+    policies, or keep one model; a switch between a scripted and a model agent, or between two models, is not
+    supported yet (one map per moment decides with one kind of agent). Model agents are recognised by
+    Gleitzeit's selector identity (selectors), whatever their backend."""
+    if spec.startswith(FORCED) or ("!" not in spec and ">" not in spec):
         return None
-    if ">" not in spec:
-        return None
-    first, rest = spec.split(">", 1)
-    then, _, at = rest.rpartition("@")
-    if not then or not at.isdigit():
-        return f"agent {spec!r}: a switching spec is A>B@k (k a decision moment)"
-    models = [s.split(":", 1)[1] for s in (first, then) if s.startswith("ollama:")]
-    if len(models) == 1:
-        return (f"agent {spec!r}: switching between a scripted and a model agent within one world "
-                "is not supported yet")
-    if len(set(models)) > 1:
-        return f"agent {spec!r}: switching between two models within one world is not supported yet"
+    from ..selectors import AgentRefused, classify
+    try:
+        classify(spec, scripted)
+    except AgentRefused as e:
+        return str(e)
     return None
 
 

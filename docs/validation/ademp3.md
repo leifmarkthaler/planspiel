@@ -1,6 +1,6 @@
 # ADEMP 3 - action-level intervention effects - protocol (revision 3, approved and frozen 2026-12-11)
 
-Revision 2 follows the protocol review of 2026-12-11 (audit/planspiel_e6_queue_ademp3_review.md);
+Revision 2 follows the protocol review of 2026-12-11;
 revision 3 its second review: Z made a genuine stochastic null, the ratio estimators' cluster-t standard
 error specified, the negative-control acceptance on one prespecified setting with diagnostics, R's
 applied truths completed. After
@@ -157,3 +157,12 @@ truths and deterministic tests about one day.
 ## 8. Amendments
 
 None yet. Any change after this commit is recorded here, dated, with its reason, before the final run.
+
+**Note - 2026-12-26, before the rerun for 0.5.5.** The benchmark is run again with the code of 0.5.5: the pilot
+on 26 December 2026, the final run after this note. This is a note, not an amendment: no rule changes.
+The module resamples with its own code (NumPy generators seeded per repetition), not through
+`stats.percentile_interval`, so the change of the product's percentile interval to `scipy.stats.bootstrap` does
+not reach it; its pilot gave the earlier pilot's coverage in every row. The data-generating mechanisms and their
+RNG namespaces, the estimands, the performance measures and the decisions of section 6 are unchanged. The 0.5.5
+results replace the 0.5.4 ones as the basis of the tested conditions ([conditions.md](conditions.md)) once that
+table is regenerated from all reruns; the earlier result files stay as the record of 0.5.4.

@@ -109,3 +109,18 @@ amended protocol.
 
 General statistical validity is not claimed from these data-generating mechanisms - they cover the
 designs Planspiel's experiments produce (paired, clustered, binary), nothing more.
+
+## Note - 2026-12-26, the rerun for 0.5.5 (written after the rerun's final run)
+
+The benchmark was run again with the code of 0.5.5: pilot and final run on 26 December 2026, results in
+[ademp-final-7fbd15a.md](ademp-final-7fbd15a.md) with a [note](ademp-final-7fbd15a-note.md). This note was
+written after that final run, not before it; it records what the rerun was run under.
+
+- **What changed in the code:** the percentile and BCa intervals of the product (`stats.percentile_interval`)
+  are now computed through `scipy.stats.bootstrap` with a PCG64 generator; the t interval is unchanged.
+- **What did not change:** the data-generating mechanisms and their RNG namespaces (the rerun reproduces the
+  earlier data), the estimands, the performance measures, the adequacy threshold and the decision rule, all as
+  fixed above and in Amendment 1.
+- **Standing of the results:** the 0.5.5 results replace the 0.5.4 ones (`ademp-final-9454736`) as the basis of
+  the tested conditions ([conditions.md](conditions.md)) once that table is regenerated from all reruns; the
+  earlier files stay as the record of 0.5.4.

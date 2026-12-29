@@ -8,10 +8,10 @@
 {% else %}
 <section class="card">
   <h2><code>{{ s.module }}</code> <span class="muted">{{ s.version or "" }}</span></h2>
-  <p><b>{{ s.name or "" }}</b>{% if not s.decides %} · <span class="tag">agentless</span>{% endif %}</p>
+  <p><b>{{ s.label or "" }}</b>{% if not s.decides %} · <span class="tag">agentless</span>{% endif %}</p>
   {% if s.policies %}<p class="muted">Scripted policies: {% for p in s.policies %}<code>{{ p }}</code> {% endfor %}</p>{% endif %}
   {% if s.roles %}<p class="muted">Roles: {% for r in s.roles %}<code>{{ r }}</code> {% endfor %}</p>{% endif %}
-  {% if s.doc %}<details><summary>Description</summary><pre class="doc">{{ s.doc }}</pre></details>{% endif %}
+  {% if s.description %}<details><summary>Description</summary><pre class="doc">{{ s.description }}</pre></details>{% endif %}
 </section>
 {% endif %}
 {% endfor %}

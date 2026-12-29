@@ -1,5 +1,5 @@
 """Semantics of compiled declarative models - the acceptance tests of
-docs/design/declarative-model.md §10 (items noted per test)."""
+the declarative model's semantics (items noted per test)."""
 import sys
 import types
 
@@ -28,25 +28,25 @@ def ops(records, subject=None):
 
 def async_model():
     M = Model("async", "0.1", horizon_min=10_000, subjects=1)
-    M.state("crp", init="5", update="crp + 100", on=["onset"])
+    M.state("factor_b", init="5", update="factor_b + 100", on=["onset"])
     M.event("onset", after="exponential(300)")
-    M.measure("crp_lab", of="crp + normal(0, 1)", on=["onset"], delay=60)
+    M.measure("test_1", of="factor_b + normal(0, 1)", on=["onset"], delay=60)
     M.state("treated", init="False")
     M.event("recovered", terminal=True)
-    M.action("treat", role="physician", fields={"antibiotics": {"type": "bool"}}, on=["released:crp_lab"],
-             effects=[set_("treated", "antibiotics"), fire("recovered", delay=120, when="antibiotics")])
+    M.action("treat", role="physician", fields={"treatment": {"type": "bool"}}, on=["released:test_1"],
+             effects=[set_("treated", "treatment"), fire("recovered", delay=120, when="treatment")])
     M.outcome("recovered_at", "when('recovered')", kind="time", unit="min")
     return M
 
 
 def test_a_tick_free_world_follows_its_exact_event_trace():
-    m = compiled(async_model(), {"physician": {"treat": lambda o: {"antibiotics": True}}})
+    m = compiled(async_model(), {"physician": {"treat": lambda o: {"treatment": True}}})
     start = m.initial_state(3)
     p = start["patients"]["p01"]
     onset = p["hidden"]["onset"]
-    # up to the first decision (initial_state): onset, crp updated, specimen collected at onset, released
-    assert start["clock"] == onset + 60 and p["hidden"]["crp"] == 105
-    assert p["released"]["crp_lab"]["collected"] == onset and p["released"]["crp_lab"]["released"] == onset + 60
+    # up to the first decision (initial_state): onset, factor_b updated, specimen collected at onset, released
+    assert start["clock"] == onset + 60 and p["hidden"]["factor_b"] == 105
+    assert p["released"]["test_1"]["collected"] == onset and p["released"]["test_1"]["released"] == onset + 60
     assert start["pending"] == ["physician:physician/p01"]
     final, records = core.run(start, m.POLICIES["physician"]["treat"], m)
     assert ops(records) == [(onset + 60, "set", "treated"), (onset + 180, "occur", "recovered")]
@@ -267,15 +267,15 @@ def test_static_checks_refuse_a_wrong_model(build, match):
 
 
 def test_compiled_models_pass_every_kernel_check_and_temporal_integrity_strictly():
-    m = compiled(async_model(), {"physician": {"treat": lambda o: {"antibiotics": True},
-                                               "wait": lambda o: {"antibiotics": False}}})
+    m = compiled(async_model(), {"physician": {"treat": lambda o: {"treatment": True},
+                                               "wait": lambda o: {"treatment": False}}})
     assert not any(check_scenario(m, range(5)).values())
     res = temporal_integrity(m, range(3), strict=True)
     assert res["status"] == "passed" and res["undeclared_setup"] == [] and res["undeclared_later"] == []
 
 
 def test_the_model_digest_is_in_every_record():
-    m = compiled(async_model(), {"physician": {"treat": lambda o: {"antibiotics": True}}})
+    m = compiled(async_model(), {"physician": {"treat": lambda o: {"treatment": True}}})
     _, records = core.run(m.initial_state(3), m.POLICIES["physician"]["treat"], m)
     assert {r["scenario_hash"] for r in records} == {core.digest(m.SCENARIO)}
     assert m.SCENARIO["model_digest"] == core.digest(m.MODEL)

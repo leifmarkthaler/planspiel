@@ -115,7 +115,7 @@ def provenance(identity: Optional[Dict], **facts) -> List[str]:
 
 def renderer_note(calculation: Optional[Dict], renderer: Optional[Dict]) -> List[str]:
     """When a saved result is rendered later by a different Planspiel - and whether its analysis and
-    reporting code is the calculation's (schema 2 analysis digests, decision 0028): the numbers and
+    reporting code is the calculation's (schema 2 analysis digests): the numbers and
     decisions are always the saved ones; with other analysis code the report's wording and layout are
     the renderer's, and the rendering is not a reproduction of the original analysis."""
     from .identity import same_analysis
@@ -154,18 +154,18 @@ def references(identity: Optional[Dict], items: Iterable[tuple]) -> List[str]:
 BLOCKS: Dict[str, tuple] = {
     "estimand_patient": (
         "Patient-weighted effect",
-        "The difference between two agents averaged over all patients - each patient counts once. It answers: "
-        "what changes for the average simulated patient? Worlds with more patients weigh more.",
+        "The difference between two agents averaged over all subjects - each subject counts once. It answers: "
+        "what changes for the average simulated subject? Worlds with more subjects weigh more.",
         [(FOUNDATIONS, "Patient-weighted effect")]),
     "estimand_seed": (
         "Seed-weighted effect",
         "Each world's own mean difference, then the average over worlds - each world counts once. It equals the "
-        "patient-weighted effect when all worlds have the same number of patients, and can differ when they do "
+        "patient-weighted effect when all worlds have the same number of subjects, and can differ when they do "
         "not. Which one is meant is fixed before the experiment.",
         [(FOUNDATIONS, "Seed-weighted effect")]),
     "paired_seeds": (
         "Paired worlds, the seed as the unit",
-        "Every agent meets the same worlds (the same seeds), so differences are taken patient by patient. Patients "
+        "Every agent meets the same worlds (the same seeds), so differences are taken subject by subject. Subjects "
         "of one world share resources and random events - they are not independent. The independent unit is the "
         "seed, and every interval resamples whole seeds.",
         [(FOUNDATIONS, "3. Paired experimental comparisons"), (FOUNDATIONS, "5. Statistical units and clustered observations")]),
@@ -184,23 +184,31 @@ BLOCKS: Dict[str, tuple] = {
         [(VALIDATION, None)]),
     "favours_rule": (
         "'Favours' versus 'excludes zero'",
-        "'Favours' is a decision rule, stricter than an interval excluding zero: at least 10 seeds, an interval "
-        "that is not zero-width, and zero outside it. Otherwise only a direction is shown - descriptive, no "
-        "conclusion.",
+        "Every comparison has one state. Confirmatory: a primary contrast fixed before the run, within the tested "
+        "conditions, every check in scope passed, nothing missing - its interval is shown. Exploratory: an interval "
+        "shown on request, marked, never a direction. Descriptive: the estimate only. 'Favours' is given only in "
+        "the confirmatory state, and is stricter than an interval excluding zero: at least 10 seeds, a positive "
+        "spread between seeds, an interval that is not zero-width, and zero outside it. Otherwise only a direction "
+        "is shown - descriptive, no conclusion.",
         [(STATS_CODE, None)]),
     "degenerate": (
-        "Degenerate and zero-width intervals",
-        "When every resample gives the same value (degenerate), or the interval's ends coincide (zero-width), the "
-        "data had no variation to resample. That is not certainty - typically too few seeds or a rare outcome.",
+        "Degenerate and zero-width intervals, and no variation between seeds",
+        "Three different things: every resample gives the same value (degenerate) - a property of the bootstrap; "
+        "the reported interval's two computed ends coincide (zero-width); the same contrast in every seed, exactly "
+        "(no variation between seeds) - then the uncertainty between seeds cannot be estimated - no seed count and no "
+        "preference follow, and a t interval's ends are the estimate. That is not certainty in any of the three - "
+        "typically too few seeds or a rare outcome. A contrast that differs between seeds at all, even by one floating-point "
+        "step, is real variation and is used as computed.",
         [(FOUNDATIONS, "6. Estimation of statistical uncertainty")]),
     "few_seeds": (
         "Few seeds",
         "With fewer than 10 contributing seeds the interval is unreliable - the bootstrap needs enough independent "
-        "worlds. The benchmarks validated 30 seeds for common outcomes and 100 for rare ones or unequal world sizes.",
+        "worlds. What the validation studies found for a number of seeds is stated with each comparison, from the table of tested "
+        "conditions.",
         [(VALIDATION, None)]),
     "missing": (
         "Missing values and lost worlds",
-        "Comparisons use complete pairs only (complete case): patients with a value under both agents, in worlds "
+        "Comparisons use complete pairs only (complete case): subjects with a value under both agents, in worlds "
         "complete under both. If what goes missing depends on the outcome, this selects - the estimate can be "
         "biased in either direction. More seeds do not remove that bias; they only make the biased estimate more "
         "precise.",
@@ -208,9 +216,9 @@ BLOCKS: Dict[str, tuple] = {
     "bounds": (
         "Worst/best-case bounds",
         "The difference if every missing yes/no outcome were the worst, and then the best, possible. They contain "
-        "the true difference of the patients seen - a logical property, not a probability. They are not a "
+        "the true difference of the subjects seen - a logical property, not a probability. They are not a "
         "confidence interval and say nothing about sampling uncertainty. They are unavailable when a world was "
-        "lost under both agents: its number of patients is unknown.",
+        "lost under both agents: its number of subjects is unknown.",
         [(ADEMP2, "Estimands")]),
     "multiplicity": (
         "Several primary comparisons",
@@ -219,10 +227,10 @@ BLOCKS: Dict[str, tuple] = {
         "them as leads, not findings.",
         [(FOUNDATIONS, "9. Prespecified statistical analysis")]),
     "causal": (
-        "Reproducible is not the same as causal or clinical",
+        "Reproducible is not the same as causal or real-world",
         "Exact replay and paired worlds show the computation is reproducible. Differences are effects of the policy "
         "within this simulation model; how far random events stay coupled across agents is scenario-specific; and "
-        "nothing here is evidence about real patients without external validation.",
+        "nothing here is evidence about any real system without external validation.",
         [(FOUNDATIONS, "11. Statistical and causal validity"), (STREAMS, None)]),
     "ademp_measures": (
         "Bias, coverage, Monte Carlo error",

@@ -7,11 +7,11 @@ from planspiel.model.expr import ExprError, parse
 
 
 def test_canonical_text_names_refs_and_draws():
-    e = parse("0.8+0.01*crp")
-    assert e.text == "0.8 + 0.01 * crp" == parse("0.8 + 0.01 * crp").text
-    assert e.names == {"crp"} and e.draws == 0
+    e = parse("0.8+0.01*factor_b")
+    assert e.text == "0.8 + 0.01 * factor_b" == parse("0.8 + 0.01 * factor_b").text
+    assert e.names == {"factor_b"} and e.draws == 0
     r = parse("x + normal(0, sd) if occurred('onset') else previous('x')")
-    assert r.names == {"x", "sd"} and r.refs == {"onset", "x"} and r.draws == 1 and r.uniforms == 2
+    assert r.names == {"x", "sd"} and r.refs == {"onset", "x"} and r.draws == 1 and r.uniforms == 1
 
 
 def test_evaluation():
@@ -32,7 +32,7 @@ def test_an_unset_value_propagates_and_compares_false():
 def test_draws_come_from_the_caller_in_order():
     seen = []
 
-    def draw(i):
+    def draw(i, family):
         seen.append(i)
         return 0.25
     assert parse("uniform(0, 4) + bernoulli(0.5)").evaluate({}, draw) == 1 + 1
@@ -47,8 +47,8 @@ def test_node_functions_go_to_the_caller():
     def node_fn(f, name):
         calls.append((f, name))
         return 7
-    assert parse("elapsed('crp') + when('onset')").evaluate({}, None, node_fn) == 14
-    assert calls == [("elapsed", "crp"), ("when", "onset")]
+    assert parse("elapsed('factor_b') + when('onset')").evaluate({}, None, node_fn) == 14
+    assert calls == [("elapsed", "factor_b"), ("when", "onset")]
 
 
 @pytest.mark.parametrize("bad,match", [

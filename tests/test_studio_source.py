@@ -1,5 +1,5 @@
-"""Studio's source view: a declarative model as native Python and back - never executed (decision 0029:
-lossless visual/source round trip; decision 0030)."""
+"""Studio's source view: a declarative model as native Python and back - never executed
+(lossless visual/source round trip)."""
 import json
 import os
 import sys
@@ -19,21 +19,21 @@ def _every_feature():
               params={"p": 0.3, "cutoff": 40, "label": "x"}, doc="every element once")
     M.baseline("sick", "bernoulli(p)", doc="hidden")
     M.baseline("age", "uniform(20, 80)", observed=True, visible_to=["clinician"])
-    M.state("crp", init="80 if sick else 5", update="crp * 0.9", on=[every(60, origin=30, until=2000), "review"])
-    M.measure("crp_lab", of="crp + normal(0, 2)", on=["start", every(240)], delay=45, visible_to=["clinician"],
+    M.state("factor_b", init="80 if sick else 5", update="factor_b * 0.9", on=[every(60, origin=30, until=2000), "review"])
+    M.measure("test_1", of="factor_b + normal(0, 2)", on=["start", every(240)], delay=45, visible_to=["clinician"],
               opportunity="0")
     M.event("review", at="120", observed=True)
-    M.event("sepsis", when="crp > 150", mode="rising", refractory=60)
+    M.event("critical", when="factor_b > 150", mode="rising", refractory=60)
     M.event("visit", after="exponential(300)")
     M.event("end", on=["decided:treat"], terminal=True)
-    M.action("treat", role="clinician", fields={"antibiotics": {"type": "bool"}, "dose": {"type": "int"}},
-             on=["review"], available="not antibiotics",
-             effects=[set_("crp", "crp / 2", delay=30, when="antibiotics"), fire("end", delay=60)])
-    M.outcome("crp_end", "crp", kind="count", unit="mg/l", better="lower", safety=True, doc="CRP at the end")
+    M.action("treat", role="clinician", fields={"treatment": {"type": "bool"}, "dose": {"type": "int"}},
+             on=["review"], available="not treatment",
+             effects=[set_("factor_b", "factor_b / 2", delay=30, when="treatment"), fire("end", delay=60)])
+    M.outcome("factor_b_end", "factor_b", kind="count", unit="mg/l", better="lower", safety=True, doc="Factor B at the end")
     M.outcome("sick", "sick", kind="truth")
-    M.intervention("cure", node="sick", value="False", from_min=10, until_min=500, doc="no infection")
-    M.reveals("sick", "measurements.crp_lab.value", "the lab is meant to show the infection")
-    M.policy("threshold", "clinician", {"antibiotics": "crp_lab > cutoff", "dose": "2"}, doc="a rule")
+    M.intervention("cure", node="sick", value="False", from_min=10, until_min=500, doc="Factor A absent")
+    M.reveals("sick", "measurements.test_1.value", "Test 1 is meant to show Factor A")
+    M.policy("threshold", "clinician", {"treatment": "test_1 > cutoff", "dose": "2"}, doc="a rule")
     return M
 
 

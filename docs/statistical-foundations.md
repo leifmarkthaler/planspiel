@@ -113,7 +113,7 @@ This preserves the dependence structure within clusters and the pairing between 
 
 Bootstrap confidence intervals quantify uncertainty arising from sampling simulated worlds under the specified model.
 
-They do not automatically account for uncertainty in the structural assumptions or clinical parameters of the simulation.
+They do not automatically account for uncertainty in the structural assumptions or domain parameters of the simulation.
 
 The reliability of these intervals depends on the number of independent seeds, the distribution of outcomes and the statistical properties of the estimator. Rare events and small numbers of clusters require particular caution.
 
@@ -126,6 +126,10 @@ Which interval is reported, and whether one is reported at all, follows fixed ru
 | Within empirically tested operating conditions | the estimate and the recommended interval |
 | Known inadequate (tested, coverage below the criterion) | the estimate only |
 | Outside the tested conditions | the estimate; an exploratory interval, marked, only on request |
+
+This classification is one of the conditions of a comparison's **state**. A comparison is **confirmatory** only when it is a primary contrast fixed before the run, within the tested conditions, in a defined family, with every check in scope passed or not applicable and nothing missing (no outcome missing among matched subjects, no world lost, no subject under one condition only); then its interval is shown, and a direction when the interval excludes zero. It is **exploratory** when it is not confirmatory, an interval was asked for and no reason forbids one - the interval is shown, marked, without a direction. Otherwise it is **descriptive**: the estimate only. Known inadequacy, anything missing and a failed or unexecuted check forbid every interval. The state is decided once, where the numbers are computed, and an interval that is not shown is in no field of the result. A comparison of times is over the subjects who reached the event under both conditions and is always descriptive; whether the event is reached is a confirmatory question only when the experiment file names `reached:<metric>` as its primary beforehand. The reach flag declares no better direction, and none is inferred from the time: a confirmatory reach comparison shows its interval and no "favours". The report names the mechanisms of missingness that lie outside the tested conditions whenever an outcome is missing among matched subjects or a world is lost. An effect of an intervention that is derived from a branch for which a check failed, or whose checks did not run, is kept and marked "shown as recorded, not established". Temporal integrity is one of the checks a confirmatory comparison needs. It is read from a record of the procedure for the scenario and the world configuration, bound to the code that made it; without a usable record the check is "not executed" and the comparison is not confirmatory. A record establishes that the stated configuration passed that procedure, not temporal integrity for every execution. The numerical environment is a condition too: the worlds a comparison reads and the analysis itself must have been made with a combination of interpreter, NumPy, SciPy and platform that was actually tested together (`tested_environments.json`); on any other build, and for records that do not name the two libraries, results are exploratory at most. That table shows that builds agree numerically; it does not validate a method. The validation studies estimate coverage over every repetition of a setting; coverage conditional on the reporting rule permitting inference was not estimated - that study was not done - so their figures are not the coverage among the comparisons a report shows as confirmatory.
+
+A family of several primary comparisons is looked up with what it is: the outcome kind analysed, the interval method used, the size of the family, its level and its number of resamples. The one family study (ADEMP 2, module D) generated jointly normal differences and evaluated the percentile interval for a family of three at alpha 0.05 with 2,000 resamples. A binary family has no evidence, and a continuous family is analysed with the cluster t interval, for which there is none either: in 0.5.5 no primary family is within the tested conditions. For a single comparison the studies used alpha 0.05 and 2,000 resamples; other values are not refused and were not tested. What the tests say about a number of seeds is stated per comparison, from the table.
 
 For binary outcomes the percentile cluster bootstrap is used. For continuous and count outcomes the cluster t interval is primary and the percentile interval is shown as a sensitivity analysis. Rare outcomes must be declared in advance; declared rarity alone decides the tested conditions and the method, and the observed data never change it.
 
@@ -152,7 +156,7 @@ More comprehensive time-to-event analysis requires explicit definitions of obser
 
 ## 8. Counterfactual experiments
 
-Worlds without decision-makers can be compared in the same way: the conditions of one world axis (for example an exposure level) are compared against a reference condition, paired by seed, separately for every combination of the other axes. Pairing by seed is not the same as counterfactual coupling. The same seed yields the same population and the same disturbances under every condition only where the scenario's keyed draws are aligned. Reports state coupling as established only where a closed-form oracle verified it for every world; otherwise it is reported as assumed.
+Worlds without decision-makers can be compared in the same way: the conditions of one world axis (for example an exposure level) are compared against a reference condition, paired by seed, separately for every combination of the other axes. Pairing by seed is not the same as counterfactual coupling. The same seed yields the same population and the same disturbances under every condition only where the scenario's keyed draws are aligned. Reports make four separate statements, each only as far as it was established: within-world correctness (verified where the scenario's closed-form oracle passed for every complete world - it is checked world by world and compares no two worlds); subject identifier correspondence (the same identifiers under both conditions, or how many exist under one only - matching identifiers are not reported as the same subjects); baseline-state correspondence (not verified: no check compares the baseline of matched subjects across conditions in this version); and stochastic disturbance correspondence (by construction where every draw of the compared worlds is keyed, with the sampling protocol named; not established where a stream is drawn in sequence, since its n-th number corresponds across conditions only if both draw in the same order). Even keyed draws show only that the same key gives the same number, not that the same key is the same scientific event under both conditions.
 
 In addition to comparing complete policies from initialization, Planspiel supports branching from previously recorded simulation trajectories.
 
@@ -207,7 +211,7 @@ where $\sigma_D$ is the standard deviation of seed-level paired differences and 
 
 This approximation depends on the selected estimand and distributional assumptions. Patient-weighted effects, unequal cluster sizes, rare outcomes and complex dependencies may require simulation-based power estimation.
 
-Unlike conventional clinical studies, simulation experiments permit systematic investigation of statistical power under known data-generating mechanisms.
+Unlike conventional empirical studies, simulation experiments permit systematic investigation of statistical power under known data-generating mechanisms.
 
 ## 11. Statistical and causal validity
 
@@ -230,7 +234,7 @@ Statistical validity requires repeated experiments evaluating estimator bias, co
 
 External validity requires independent evidence, calibration and domain-specific validation.
 
-A reproducible simulation is therefore not necessarily a statistically valid experiment, and a statistically valid simulation does not necessarily provide evidence about real-world clinical effectiveness.
+A reproducible simulation is therefore not necessarily a statistically valid experiment, and a statistically valid simulation does not necessarily provide evidence about real-world effectiveness.
 
 ## 12. Reproducible computational experiments
 
@@ -257,6 +261,6 @@ Its statistical framework is intended to support:
 
 The conclusions of an experiment remain conditional on the assumptions of its simulation model.
 
-Planspiel does not establish the clinical validity of a scenario merely by executing it reproducibly. Clinical interpretation requires appropriate population definitions, evidence-based parameters, structural assumptions and independent validation.
+Planspiel does not establish the real-world validity of a scenario merely by executing it reproducibly. Real-world interpretation requires appropriate population definitions, evidence-based parameters, structural assumptions and independent validation.
 
 The central principle is that simulation should make experimental assumptions explicit, interventions controllable, uncertainty measurable and results reproducible.

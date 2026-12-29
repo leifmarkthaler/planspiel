@@ -1,9 +1,13 @@
 # Empirically tested operating conditions
 
-Derived by `python -m planspiel.conditions --write` from the archived final runs ([ademp1](ademp-final-9454736.json), [ademp2a](ademp2a-final-274137f.json), [ademp2b](ademp2b-final-5968213.json), [ademp2c](ademp2c-final-5968213.json), [ademp2d](ademp2d-final-5968213.json), [ademp3](ademp3-final-c330239.json)) - not typed by hand. "Tested from": the smallest tested seed count from which the method was adequate at every larger tested count (coverage >= 0.95 - 3 MCSE - 0.01; failures and, for nulls, rejection within their limits); "-": not adequate at the largest tested count. Within these conditions an analysis is within empirically tested operating conditions - this does not make a scenario one of the tested data-generating mechanisms.
+Derived by `python -m planspiel.conditions --write` from the archived final runs ([ademp1](ademp-final-7fbd15a.json), [ademp2a](ademp2a-final-5ce30b6.json), [ademp2b](ademp2b-final-5ce30b6.json), [ademp2c](ademp2c-final-5ce30b6.json), [ademp2d](ademp2d-final-5ce30b6.json), [ademp3](ademp3-final-5ce30b6.json)) - not typed by hand. "Tested from": the smallest tested seed count from which the method was adequate at every larger tested count (coverage >= 0.95 - 3 MCSE - 0.01; failures and, for nulls, rejection within their limits); "-": not adequate at the largest tested count. Within these conditions an analysis is within empirically tested operating conditions - this does not make a scenario one of the tested data-generating mechanisms.
 
 | Comparison | Outcome | Rare | World sizes | Mechanism | Estimand | Method | Adequate at 10 / 30 / 100 seeds | Tested from | Source |
 |---|---|---|---|---|---|---|---|---|---|
+| family of 3, alpha 0.05, 2000 resamples | continuous |  | equal |  | patient_weighted | percentile-bonferroni | - / no / yes | 100 | ademp2d |
+| family of 3, alpha 0.05, 2000 resamples (missing) | continuous |  | equal |  | patient_weighted | percentile-bonferroni | - / no / yes | 100 | ademp2d |
+| family of 3, alpha 0.05, 2000 resamples | continuous |  | unequal |  | patient_weighted | percentile-bonferroni | - / no / no | - | ademp2d |
+| family of 3, alpha 0.05, 2000 resamples (missing) | continuous |  | unequal |  | patient_weighted | percentile-bonferroni | - / no / yes | 100 | ademp2d |
 | intervention | binary |  | branches K8 (d 0.8) | M | branch_weighted | percentile | no / yes / yes | 30 | ademp3 |
 | intervention | binary |  | branches K8 (d 0.8) | M | branch_weighted | t | no / yes / yes | 30 | ademp3 |
 | intervention | binary |  | branches K8 (d 0.8) | M | seed_weighted | percentile | no / yes / yes | 30 | ademp3 |
@@ -62,8 +66,6 @@ Derived by `python -m planspiel.conditions --write` from the archived final runs
 | agents | continuous |  | equal |  | patient_weighted | wild_webb | yes / yes / - | 10 | ademp2c |
 | agents | count |  | equal |  | patient_weighted | wild_webb | yes / yes / - | 10 | ademp2c |
 | agents | count | yes | equal |  | patient_weighted | wild_webb | yes / yes / - | 10 | ademp2c |
-| family | binary |  | equal |  | patient_weighted | percentile-bonferroni | - / no / yes | 100 | ademp2d |
-| family (missing) | binary |  | equal |  | patient_weighted | percentile-bonferroni | - / no / yes | 100 | ademp2d |
 | intervention | binary |  | equal | R | applied_recipient | percentile | no / no / no | - | ademp3 |
 | intervention | binary |  | equal | R | applied_recipient | t | no / no / no | - | ademp3 |
 | intervention | binary |  | equal | R | applied_sys_patient | percentile | no / no / no | - | ademp3 |
@@ -154,8 +156,6 @@ Derived by `python -m planspiel.conditions --write` from the archived final runs
 | agents | continuous |  | unequal |  | seed_weighted | wild_rademacher | yes / yes / - | 10 | ademp2c |
 | agents | binary |  | unequal |  | seed_weighted | wild_webb | no / no / - | - | ademp2c |
 | agents | continuous |  | unequal |  | seed_weighted | wild_webb | yes / yes / - | 10 | ademp2c |
-| family | binary |  | unequal |  | patient_weighted | percentile-bonferroni | - / no / no | - | ademp2d |
-| family (missing) | binary |  | unequal |  | patient_weighted | percentile-bonferroni | - / no / yes | 100 | ademp2d |
 | intervention | binary |  | unequal | R | applied_recipient | percentile | no / no / no | - | ademp3 |
 | intervention | binary |  | unequal | R | applied_recipient | t | no / no / no | - | ademp3 |
 | intervention | binary |  | unequal | R | applied_sys_patient | percentile | no / no / no | - | ademp3 |

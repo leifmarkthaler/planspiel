@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "planspiel"
-version = "0.5.4"
-description = "Reproducible stochastic discrete-event simulation for the evaluation of clinical AI agents"
+version = "0.5.5"
+description = "Reproducible discrete-event simulation and counterfactual experiments with scripted and AI agents."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -25,8 +25,11 @@ classifiers = [
 # Gleitzeit - tests/test_core.py checks that - so archived experiments can be
 # verified without a running Gleitzeit, Redis or a model.
 # 0.5.1: a loop at its limit ends completed_with_warnings (a long world goes on
-# in a continuation run); 0.5.8: the version this release is tested with
-dependencies = ["gleitzeit>=0.5.8", "pydantic>=2", "pyyaml>=6"]  # 0.5.8: the tested version (R3)
+# in a continuation run); 0.6.0: the version this release is tested with, and the first with the public
+# token lookup gleitzeit.client.find_token that Studio uses
+# numpy, scipy: stats.percentile_interval (PCG64 resampling through scipy.stats.bootstrap); the floors are the
+# design's, not versions this build was run with - loaded when that function is called, not at import
+dependencies = ["gleitzeit>=0.6.0", "pydantic>=2", "pyyaml>=6", "numpy>=1.26.4", "scipy>=1.17.1"]  # 0.6.0: the tested version (R3)
 
 [project.urls]
 Homepage = "https://github.com/leifmarkthaler/planspiel"
@@ -43,8 +46,9 @@ test = ["pytest>=8", "scikit-learn>=1.4", "jsonschema>=4", "simpy>=4", "pyarrow>
 where = ["src"]
 
 [tool.setuptools.package-data]
-"planspiel" = ["regions/*.json", "tested_conditions.json"]
+"planspiel" = ["regions/*.json", "tested_conditions.json", "tested_environments.json", "evidence/temporal/*.json"]
 "planspiel.studio" = ["templates/*.html", "static/*.css", "static/*.js", "static/*.svg", "static/vendor/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["real_environment: uses the machine's real numerical environment (the suite's fixture is off)"]

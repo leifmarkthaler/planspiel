@@ -3,8 +3,8 @@
 How much an agent's observations reveal of the hidden truth - measured, not
 only searched for.
 
-    python -m planspiel.leakage cauda_equina --seeds 300
-    python -m planspiel.leakage spondylodiscitis --world '{}' --world '{"patients": 2, "spacing_min": 0}'
+    python -m planspiel.leakage illness_y --seeds 300
+    python -m planspiel.leakage illness_x --world '{}' --world '{"patients": 2, "spacing_min": 0}'
 
 `checks.information` looks at one observed field at a time. This looks at all
 of them together: the scripted policies drive many worlds (kernel only, no
@@ -34,8 +34,8 @@ second is the leak measure: what the observation gives away beyond what is
 meant to. A hidden value the scenario declares revealed by every field ("*")
 has no undeclared measure.
 
-A high undeclared AUROC is a prompt to look, not a verdict: clinical signs
-are meant to be informative - a fever says something about an infection.
+A high undeclared AUROC is a prompt to look, not a verdict: observed signs
+are meant to be informative - a sign says something about the hidden condition.
 Whether the amount is right is a clinical judgement (the scenario's review);
 this makes the amount visible, per moment. An AUROC at or above FLAG is
 marked.

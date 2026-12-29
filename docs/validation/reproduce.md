@@ -16,7 +16,8 @@ pip install -e ".[test]"                # SimPy, scikit-learn, pyarrow, jsonsche
 **Which code.** Each archived result records the code it ran: the git commit (in its file name) and
 the source digest of the Planspiel package, with the Python version, platform and dependency versions
 (`engine` in the JSON). Rerun a result from **its** commit - a later commit may have changed the
-generator or the statistics. To check that your checkout is the code a result ran:
+generator or the statistics. The commits of the studies run again for 0.5.5 are not public: see
+"Development commits" below. To check that your checkout is the code a result ran:
 
 ```bash
 python -c "from planspiel.identity import engine_identity as e; print(e()['source_digest'])"
@@ -85,6 +86,35 @@ random numbers. Every command takes `--json` and `--markdown` for the output.
 Pilots: the same commands with `--phase pilot` (`pilot2a` ... `pilot2d`) and `--reps 500`; their
 reports are archived next to the finals.
 
+**Run again for 0.5.5** (the basis of the tested conditions; Python 3.12.7, NumPy 2.5.5, SciPy 1.18.1, 6 workers,
+the commands above with `--reps 5000 --bootstrap 2000 --workers 6`):
+
+| Study | Commit | Report | Time |
+|---|---|---|---|
+| ADEMP 1 | 7fbd15a | [report](ademp-final-7fbd15a.md) | 339 s |
+| ADEMP 2A | 5ce30b6 | [report](ademp2a-final-5ce30b6.md) | 770 s |
+| ADEMP 2B | 5ce30b6 | [report](ademp2b-final-5ce30b6.md) | 911 s |
+| ADEMP 2C | 5ce30b6 | [report](ademp2c-final-5ce30b6.md) | 7,861 s |
+| ADEMP 2D | 5ce30b6 | [report](ademp2d-final-5ce30b6.md) | 432 s |
+| ADEMP 3 | 5ce30b6 | [report](ademp3-final-5ce30b6.md) | 504 s |
+
+<a id="development-commits"></a>
+**Development commits.** 7fbd15a and 5ce30b6 are commits of the development of 0.5.5 that are not in the public
+repository, so `git checkout` cannot find them, and their exact package source is not published. They stay in the
+file names and the raw results because they identify what ran. The commits `c56d63b` and `52209e9` (the Linux x86-64
+runs in [README.md](README.md)), `064eecd` and `a28fa22` (the evidence texts of
+`planspiel/tested_environments.json`) are not public either. For the studies, without the two commits:
+
+- **What ran:** all six results record one and the same package source digest,
+  `sha256:01457f3d034d416eee1375553816f77afdb0cf9936c45f366455ce0a5136aa21` (`engine.source_digest`).
+- **What the release holds:** the two study modules, byte for byte, and every definition of `planspiel/stats.py`
+  they use, unchanged ([validation-functions.md](validation-functions.md)). `python -m pytest
+  tests/test_validation_functions.py` checks both. The rest of the package has changed since, so the source digest
+  of the release is another one.
+- **Rerunning:** run the commands above from the tag `v0.5.5`, with the options and the versions of Python, NumPy and
+  SciPy given above the table. This runs the same study code, but it is a new run of the release, not a rerun of the
+  recorded commit. No such run is recorded here; compare its numbers with the archived ones and report a difference.
+
 **ADEMP 2D records `dirty: true`**: it ran with an uncommitted change on top of 5968213 - documentation
 only (the validation README). Its package source digest equals that of ADEMP 2B and 2C, which ran on the
 clean 5968213, so the calculation's code is 5968213; check it with the digest as above.
@@ -105,3 +135,7 @@ record behind an intact history and expects verification to reject it.
 environment and runs that release's own tests against it - `pinned` with the dependency versions it
 was released with (`ci/constraints/<version>.txt`). CI runs it weekly and on every release. It needs a
 package index (or a mirror via `PIP_INDEX_URL`); nothing else on this page does.
+The release's tests come from its tag (`git archive`: the tests, docs, experiments and `pyproject.toml`, the
+script too where the tag has it, never `src/`). With `PLANSPIEL_INSTALLED_CHECK=1`, which the script sets, the tests that read the package's
+files read the installed distribution. The analysis payload's separate interpreter confirms that it imported that
+distribution (`tests/reference/tree_under_test.py`, `tests/reference/build_check.py`).

@@ -403,3 +403,18 @@ non-null contrast (partial); failures (no estimate).
 Afterwards (own designs): a simulation-based power tool with the exact planned estimand, seed unit,
 cluster sizes, missingness, multiplicity and production decision rule; survival / RMST with an
 event, censoring and competing-event contract.
+
+## Note - 2026-12-26, before the reruns for 0.5.5
+
+Modules A to D are run again with the code of 0.5.5: the pilots on 26 December 2026, the final runs after this
+note. This is a note, not an amendment: no rule changes.
+
+- **What changed in the code:** the percentile interval of the product (`stats.percentile_interval`), which
+  every module uses, is now computed through `scipy.stats.bootstrap` with a PCG64 generator. The alternative
+  methods of module C and the bounds of module A are the modules' own code, as before.
+- **What did not change:** the data-generating mechanisms and their RNG namespaces (the reruns reproduce the
+  earlier data), the estimands, the performance measures, and each module's decisions and thresholds, with the
+  amendments recorded above.
+- **Standing of the results:** the 0.5.5 results replace the 0.5.4 ones as the basis of the tested conditions
+  ([conditions.md](conditions.md)) once that table is regenerated from all reruns; the earlier result files stay
+  as the record of 0.5.4.

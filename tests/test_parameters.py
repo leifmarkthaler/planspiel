@@ -1,4 +1,4 @@
-"""Parameter variation and experiment metadata (decision 0029, 0.5.4).
+"""Parameter variation and experiment metadata (0.5.4).
 
 Acceptance: correct parameter variation, pairing and stratification - checked against the independent
 oracle (tests/reference/independent_declarative.py, no Planspiel code): each world gets its parameter

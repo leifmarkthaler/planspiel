@@ -1,6 +1,6 @@
 # Planspiel Studio
 
-A local, read-only view of Planspiel's results in the browser (decision 0027). Studio is a layer: it
+A local, read-only view of Planspiel's results in the browser. Studio is a layer: it
 reads result folders and calls existing Planspiel functions; it computes no statistic, runs no
 simulation and never writes into a result folder. The core never imports it.
 
@@ -55,7 +55,7 @@ or not; a check whose input changed since is marked out of date. **Saved revisio
 experiment and whether it can be snapshot - exactly the checks *Snapshot* makes, run by Studio on every
 save. *Snapshot* is off while anything is not saved, since it freezes the saved revision, not the page.
 
-Studio runs nothing new itself (decision 0030): a preview or an experiment of a draft is a Gleitzeit run.
+Studio runs nothing new itself: a preview or an experiment of a draft is a Gleitzeit run.
 
 ## Running a draft (snapshot, approval, start)
 
@@ -75,22 +75,32 @@ with the session's CSRF token - never a link or a GET):
    Each plan names the agents, seeds, subjects per world, parameter combinations, the worlds, the Gleitzeit
    address and the results folder. It also gives **upper bounds** of what the runner may do
    (`experiment.execution_bound`):
-   - the submitted Gleitzeit runs, counting every job: originals, replay branches and full reruns (the
+   - the submitted Gleitzeit runs, counting every job: originals, checkpoint branches and full reruns (the
      convergence branch included), and intervention jobs, each with its continuations up to `max_runs`;
-   - the logical decisions: per run up to `max_moments` moments, and per moment one decision per subject
-     and deciding role, with each configuration's own population;
-   - the provider requests: the decisions made by model agents, each a model call.
+   - the logical decisions: per run up to `max_moments` moments, and per moment at most the declared pending
+     decision keys of every map (the scenario's `MAX_PENDING` for each configuration's own initial state, or
+     `max_pending`);
+   - the model decisions: those of them made by model agents - bounded;
+   - the model-call attempts: what those decisions' model tasks may try under Gleitzeit's default retry policy
+     (3 attempts per task: the first and up to 2 retries) - *conditional*: a task's or the workflow's retry
+     settings at runtime can change it, and the plan states that assumption;
+   - the provider requests: *not bounded* whenever a model agent is in the plan - an attempt can send more than
+     one HTTP request (e.g. following a redirect), delivery is at-least-once and retries are configurable; zero
+     only for a plan with no model at all. Metadata requests (e.g. `/api/show`) are separate and not bounded.
 
-   Where no bound can be given, the plan says "unknown" and why. With Gleitzeit 0.5.8 these numbers
-   describe *intended* execution: its client may resend a submission that timed out, so a workflow can run
-   twice, and the numbers are not a guaranteed maximum under submission failures.
+   The page and the approval say which quantity is bounded, which conditional and which not bounded, never
+   "at most unknown". Where no bound can be given, the plan says "unknown" and why. (Before 0.5.5's S4b
+   follow-up the plan showed the model decisions as "model calls (provider requests)".) These numbers
+   describe *intended* execution: what the runner intends to submit. A submission is sent at most once; one
+   whose answer is lost has an unknown outcome, so the numbers do not say what ran under submission failures.
 
    The approve form carries the digest of the plan the page showed. The plan is computed again at the
    approval, and when it is no longer that one (the Gleitzeit address, the code or the installation
    changed), nothing is approved: reload the page and approve what it shows.
 
    **The frozen code is enforced.** A snapshot freezes the identity of the code that will run it: the
-   Planspiel version, the horizon contract, and the simulation, analysis and application fingerprints. It is
+   Planspiel version, the horizon contract, the sampling protocol (since 0.5.5 - a snapshot from before it needs
+   to be taken again), and the simulation, analysis and application fingerprints. It is
    compared with the running code:
    - on the snapshot's page;
    - at the approval;
@@ -154,7 +164,7 @@ CLI does. Results are written under Studio's first results folder (`create_app(r
 
 ## Access
 
-Studio is single-user and uses **Gleitzeit's single token** (decision 0030) - found as Gleitzeit finds
+Studio is single-user and uses **Gleitzeit's single token** - found as Gleitzeit finds
 it: `GLEITZEIT_API_TOKEN`, `auth.token` in `gleitzeit.yaml`, or the token file `gleitzeit serve`
 writes (`~/.gleitzeit/api_token`). Without one Studio does not start. A browser logs in once with it;
 the cookie holds a random session id signed with the token - never the token - (HttpOnly,
@@ -236,11 +246,11 @@ the world is shown:
    with the observations it was made on - decision 1 with the start state's, decision n with those recorded
    after step n - 1 - marked verified; the hidden truth at the end is marked "derived by replay, not
    recorded". New executions - experiments, previews, branches, changed models or parameters - are never
-   run by Studio itself; they go through Gleitzeit (decision 0030).
+   run by Studio itself; they go through Gleitzeit.
 
 **Playback runs scenario code.** The scenario a result folder names is imported only when it is one of
 Planspiel's packaged scenarios, or a module named when Studio was started
-(`--scenario-module mylab.sepsis`, repeatable). Anything else is not imported - the world's steps are
+(`--scenario-module mylab.scenarios.queue`, repeatable). Anything else is not imported - the world's steps are
 shown, its observations and hidden truth are not ("scenario module ... not allowed"). A result folder
 never chooses what code runs. Records in a format Studio does not read (a field missing) are a stated
 problem, not an error page.
@@ -255,8 +265,9 @@ it is kept.
 
 Studio shows the saved results: the reports as the runner wrote them (an educational report not
 saved is rendered from `checks.json` by `planspiel.report`, labelled as such). Intervals are the
-reported ones (`ci`): an interval Planspiel suppressed - outside or known inadequate for the tested
-operating conditions - is not drawn, even though the computed one is stored (`interval_computed`).
+reported ones (`ci`), which is where the comparison's state shows one: an interval that is not shown is not
+drawn and is in no field of the saved result. Each comparison's row begins with its state (confirmatory,
+exploratory or descriptive only) and the reasons.
 
 Figures draw the saved numbers only, with every annotation the report gives the same comparison
 (tested-conditions state and reason, CAUTION, few seeds, degenerate or zero-width intervals, favours
@@ -266,15 +277,16 @@ statistical comparison.
 
 ## Known limitations
 
-- **Gleitzeit 0.5.8 may run a submission twice.** Its client sends a request again after a timeout, a
-  connection error or a server error, so a submission can create a run more than once. Exactly-once
-  submission is not guaranteed with that version.
+- **A submission can have an unknown outcome.** Gleitzeit's client sends a submission at most once (required
+  version 0.6.0; in Gleitzeit since 0.5.9). When the answer is lost - no answer in time, the connection lost
+  after sending, a server error - the run may exist or not. At-most-once is not exactly-once.
   - Planspiel adds no retry of its own.
   - A failed submission is recorded as of **unknown outcome** and reported as "outcome unknown - check
     Gleitzeit before resubmitting". It is never presented as "not created" and never sent again.
-  - Gleitzeit 0.5.9 says so itself (`OutcomeUnknownError`, recognised by name). Planspiel 0.5.4 does not
-    depend on it.
-  - An approval plan's counts are therefore intended execution, not a guaranteed maximum.
+  - Gleitzeit says so itself (`gleitzeit.client.OutcomeUnknownError`, recognised by its class). Any other
+    failure of a submission is reported the same way.
+  - An approval plan's counts are therefore intended execution: they do not say what ran under submission
+    failures.
 
 - **Records from before 0.5.3** are compared by the legacy fingerprint, which covers every package file:
   after any change - Studio included - their observations and hidden truth are not replayed (their

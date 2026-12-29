@@ -1,6 +1,6 @@
 """Resource lifecycle (0.3.0): booking ids, release, cancel, block, move,
 available, joint bookings, pruning, runtime and historical invariants -
-the acceptance tests of docs/design/0.3.0-resources-and-time.md."""
+the acceptance tests of the 0.3.0 resources and time design."""
 import copy
 import json
 
@@ -44,13 +44,13 @@ def test_release_never_pulls_later_bookings_forward():
 
 
 def test_cancel_removes_a_future_booking_and_refuses_a_started_one():
-    s = world(mri=resources.pool(1))
-    a, b = resources.allocate(s, "mri", ["p1", "p2"], "r", 60)
-    op = resources.cancel(s, "mri", b["booking"], reason="no longer needed")
-    assert op["result"] == "done" and [x["id"] for x in s["resources"]["mri"]["bookings"]] == [a["booking"]]
-    assert s["resources"]["mri"]["next_free"] == [60]
-    refused = resources.cancel(s, "mri", a["booking"])          # starts at 0 = now: started
-    assert refused["result"].startswith("refused") and len(s["resources"]["mri"]["bookings"]) == 1
+    s = world(scanner=resources.pool(1))
+    a, b = resources.allocate(s, "scanner", ["p1", "p2"], "r", 60)
+    op = resources.cancel(s, "scanner", b["booking"], reason="no longer needed")
+    assert op["result"] == "done" and [x["id"] for x in s["resources"]["scanner"]["bookings"]] == [a["booking"]]
+    assert s["resources"]["scanner"]["next_free"] == [60]
+    refused = resources.cancel(s, "scanner", a["booking"])          # starts at 0 = now: started
+    assert refused["result"].startswith("refused") and len(s["resources"]["scanner"]["bookings"]) == 1
 
 
 def test_a_stale_release_leaves_the_next_mission_alone():
@@ -92,19 +92,19 @@ def test_a_breakdown_prevents_allocation_and_reports_conflicts():
 
 
 def test_a_block_over_future_bookings_leaves_them_as_conflicts():
-    s = world(mri=resources.pool(1))
-    a, b = resources.allocate(s, "mri", ["p1", "p2"], "r", 60)
-    op = resources.block(s, "mri", 0, 90, 150, reason="maintenance")
+    s = world(scanner=resources.pool(1))
+    a, b = resources.allocate(s, "scanner", ["p1", "p2"], "r", 60)
+    op = resources.block(s, "scanner", 0, 90, 150, reason="maintenance")
     assert op["conflicts"] == [{"booking": b["booking"], "kind": "future"}]
-    assert len(s["resources"]["mri"]["bookings"]) == 2          # nothing moved or cancelled implicitly
-    resources.cancel(s, "mri", b["booking"], reason="maintenance")
-    assert resources.allocate(s, "mri", ["p2"], "r", 60)[0]["start"] == 150   # never into the block
+    assert len(s["resources"]["scanner"]["bookings"]) == 2          # nothing moved or cancelled implicitly
+    resources.cancel(s, "scanner", b["booking"], reason="maintenance")
+    assert resources.allocate(s, "scanner", ["p2"], "r", 60)[0]["start"] == 150   # never into the block
 
 
 def test_a_booking_that_would_run_into_a_block_starts_after_it():
-    s = world(mri=resources.pool(1))
-    resources.block(s, "mri", 0, 50, 80)
-    assert resources.allocate(s, "mri", ["p1"], "r", 60)[0]["start"] == 80   # 0-60 would cross the block
+    s = world(scanner=resources.pool(1))
+    resources.block(s, "scanner", 0, 50, 80)
+    assert resources.allocate(s, "scanner", ["p1"], "r", 60)[0]["start"] == 80   # 0-60 would cross the block
 
 
 def test_relocation_changes_the_next_nearest_unit_choice():
@@ -154,13 +154,13 @@ def test_a_joint_booking_together_moves_past_a_block():
 # ---------------------------------------------------------------- bounded state, records, history
 
 def test_finished_bookings_leave_the_state_and_stay_in_the_records():
-    from planspiel.scenarios import spondylodiscitis as engine
-    from planspiel.scenarios.spondylodiscitis_policies import POLICIES
-    final, records = core.run(engine.initial_state(5, patients=3, spacing_min=0), POLICIES["mri_now"], engine)
+    from planspiel.scenarios import illness_x as engine
+    from planspiel.scenarios.illness_x_policies import POLICIES
+    final, records = core.run(engine.initial_state(5, patients=3, spacing_min=0), POLICIES["scan_now"], engine)
     allocs = [a for r in records for a in r["allocations"]]
-    assert allocs and all(a["booking"].startswith("mri:") for a in allocs)
-    assert all(b["until"] > final["clock"] for b in final["resources"]["mri"]["bookings"])
-    rebuilt = resources.history(engine.initial_state(5, patients=3, spacing_min=0), records)["mri"]
+    assert allocs and all(a["booking"].startswith("scan_2:") for a in allocs)
+    assert all(b["until"] > final["clock"] for b in final["resources"]["scan_2"]["bookings"])
+    rebuilt = resources.history(engine.initial_state(5, patients=3, spacing_min=0), records)["scan_2"]
     assert sorted(rebuilt["bookings"]) == sorted(a["booking"] for a in allocs)
     assert resources.history_problems(engine.initial_state(5, patients=3, spacing_min=0), records) == []
 

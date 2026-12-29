@@ -1,4 +1,4 @@
-"""Authoring: what the draft editor shows and does - static only (decision 0030: Studio runs no model).
+"""Authoring: what the draft editor shows and does - static only (Studio runs no model).
 
 The source is the single text a draft is; the visual view is the model that text describes
 (studio/source.py: read with ast, never executed). A visual edit changes values in that model's

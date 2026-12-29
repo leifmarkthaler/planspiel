@@ -1,14 +1,18 @@
 # Reference hashes under the horizon contract 2 (F9, 0.5.4)
 
+*Names updated in 0.5.5: three scenarios, a policy id and a test are written here under the names they have
+since 0.5.5, also inside quoted output. No date or finding was changed, and one number: the count of worlds in
+the first paragraph read 740 and is corrected to 700, the sum of the table below and the size of the file.*
+
 `tests/data/reference_hashes.json` pins the final state of every packaged scenario's reference worlds:
-740 worlds, made by seeds × world shapes × scripted policies. The horizon contract changes the course of
+700 worlds, made by seeds × world shapes × scripted policies. The horizon contract changes the course of
 some of them. This records which changed, and why.
 
 | Scenario | Changed | Of |
 |---|---|---|
-| ckd_outpatient | 125 | 180 |
-| spondylodiscitis | 120 | 180 |
-| cauda_equina | 0 | 180 |
+| long_term_monitoring | 125 | 180 |
+| illness_x | 120 | 180 |
+| illness_y | 0 | 180 |
 | triage_desk | 0 | 160 |
 
 ## How each change was explained
@@ -25,8 +29,8 @@ the two recorded trajectories were compared:
 processes further events at exactly H that contract 1 left in the queue, after the first event at H had
 ended the world. No world changed for any other reason.
 
-In the pinned `spondylodiscitis` world of `tests/test_scenarios.py` (seed 7, two patients arriving
-together, `mri_now`), the second patient's tick at minute 4320 (= H) is now processed. The clock, end,
+In the pinned `illness_x` world of `tests/test_scenarios.py` (seed 7, two patients arriving
+together, `scan_now`), the second patient's tick at minute 4320 (= H) is now processed. The clock, end,
 decisions and discharges are otherwise identical.
 
 The contract-1 file is kept as `tests/data/reference_hashes.json` in commit `5df5f00` (git history).

@@ -87,7 +87,7 @@ def _state_of(rid: str, v: Dict) -> Dict:
 async def _load(line: Dict, sources: Dict) -> Optional[Dict]:
     import asyncio
     from planspiel import branch, dataset
-    runs = list(line["runs"])
+    runs = dataset.runs_of(line)                       # a checkpoint branch: its original's inherited runs too
 
     async def first(rid):
         """Read and verified against the seals, once; the result is kept as soon as it is in, so a
@@ -110,8 +110,16 @@ async def _load(line: Dict, sources: Dict) -> Optional[Dict]:
             sources[rid] = _state_of(rid, v)
     if _worst([v["state"] for v in sources.values()]) != "verified":
         return None
+    inherited = line.get("inherited") or {}
+    own = [r for r in runs if r not in (inherited.get("runs") or [])]
     results = [(rid, await branch.task_results(rid)) for rid in runs]
-    start, steps = dataset.steps_from_results(results)
+    try:
+        start, steps = dataset.assemble(results[:len(runs) - len(own)], inherited.get("through_decision"),
+                                        results[len(runs) - len(own):])
+    except dataset.ExportError as exc:       # a prefix that is not this branch's own: not shown as verified
+        for rid in runs:
+            sources[rid] = {**sources[rid], "state": "mismatch", "reason": str(exc)}
+        return None
     problem = binding_problem(line, start, [r for _, r in steps])
     if problem:
         for rid in runs:
@@ -175,7 +183,8 @@ def load_world_from_gleitzeit(line: Dict) -> Dict:
     steps are then read with the same functions load_worlds uses
     (branch.task_results, dataset.steps_from_results)."""
     import asyncio
-    sources = {rid: {"state": "not checked", "reason": None} for rid in line["runs"]}
+    from planspiel import dataset
+    sources = {rid: {"state": "not checked", "reason": None} for rid in dataset.runs_of(line)}
     reason = None
     try:
         world = asyncio.run(asyncio.wait_for(_load(line, sources), LOAD_LIMIT_S))
@@ -224,7 +233,7 @@ def play(module, start: Dict, steps: List[Dict], allowed: Optional[List[str]] = 
         if not core.same_engine(record.get("engine"), here):
             return {"played": False, "reason": f"decision {record.get('decision')} was recorded by other "
                     "engine code than this installation - observations and hidden truth are not replayed"}
-    # replay, not rerun (decision 0030, register 117a580): the recorded actions again, every step checked -
+    # replay, not rerun: the recorded actions again, every step checked -
     # its resulting state hash and its observations' hashes against the record; any divergence refuses
     # the whole replay. Nothing is written; no branch, no intervention.
     state, after = start, []
@@ -268,7 +277,7 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
     @app.middleware("http")
     async def guard(request: Request, call_next):
         """A session for every page; for anything that changes something, Studio's own origin and the
-        session's CSRF token (decision 0030 - the Gleitzeit UI's model, plus the token)."""
+        session's CSRF token (the Gleitzeit UI's model, plus the token)."""
         path = request.url.path
         sid = access.session(request.cookies.get(SESSION_COOKIE))
         unsafe = request.method not in SAFE_METHODS
@@ -294,6 +303,7 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
     from planspiel.stats import FEW_SEEDS
     from . import plots, timeline
     templates.env.globals.update(version=_version(), htmx=HTMX, gleitzeit=gleitzeit_ui, docs_url=docs_url,
+                                 scenario_label=scenario_label, badge_class=results.badge_class,
                                  comparison_sets=plots.comparison_sets, outcomes=plots.outcomes, few_seeds=FEW_SEEDS,
                                  timeline=timeline.build)
     load_world = world_loader or load_world_from_gleitzeit
@@ -584,7 +594,7 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
 
     @app.post("/drafts/{draft_id}/validate", response_class=HTMLResponse)
     async def validate(request: Request, draft_id: str):
-        """Static only: the model's constructors and checks - no world is created (decision 0030)."""
+        """Static only: the model's constructors and checks - no world is created."""
         draft_or_404(draft_id)
         f = form_of(await request.form())
         return page(request, "_validated.html", state=authoring.state(f.get("source", ""), validated=True))
@@ -629,7 +639,7 @@ def create_app(roots: List[str], world_loader: Optional[Callable[[Dict], Dict]] 
         return page(request, "_draft_saved.html", conflict=None, revision=revision, valid=model is not None,
                     ready=readiness(ws.read(draft_id)))
 
-    # ------------------------------------------------------------ execution (decision 0030; design note 8)
+    # ------------------------------------------------------------ execution
 
     from . import execution
     from .workspace import WorkspaceError
@@ -852,6 +862,15 @@ def reports_of(e: Dict) -> Dict[str, Dict]:
     return out
 
 
+def scenario_label(scenario: Optional[Dict]) -> str:
+    """An experiment's scenario as a reader sees it: a packaged scenario's display label (DISPLAY, outside the state
+    and the records), else the name the summary recorded, else its module. The recorded name is never rewritten."""
+    from planspiel.scenarios import display_label
+    scenario = scenario or {}
+    module = str(scenario.get("module") or "")
+    return display_label(module) or scenario.get("name") or module
+
+
 def packaged_scenarios() -> List[Dict]:
     """The scenarios shipped with Planspiel - what each declares about itself."""
     import importlib
@@ -868,7 +887,10 @@ def packaged_scenarios() -> List[Dict]:
             rows.append({"module": info.name, "error": f"{type(exc).__name__}: {exc}"})
             continue
         meta = getattr(engine, "SCENARIO", {}) or {}
+        display = getattr(engine, "DISPLAY", None) or {}       # a reader's label, outside the state
         rows.append({"module": info.name, "name": meta.get("name"), "version": meta.get("version"),
+                     "label": display.get("label") or meta.get("name"),
+                     "description": display.get("summary") or (engine.__doc__ or "").strip(),
                      "doc": (engine.__doc__ or "").strip(), "decides": getattr(engine, "DECIDES", True),
                      "policies": sorted(getattr(engine, "POLICIES", {}) or {}),
                      "roles": sorted(getattr(engine, "ROLES", {}) or {})})

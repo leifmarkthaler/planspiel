@@ -48,7 +48,7 @@ def no_gleitzeit(monkeypatch):
     monkeypatch.setattr(branch, "API", "http://127.0.0.1:9")
 
 
-class ReplayingRunner(FakeRunner):
+class ReplayingRunner(FakeRunner):           # the name kept; branches are checkpoint branches since 0.5.5
     """The fake runner, plus a replay: the kernel runs the definition's spec from its start (as a replay's
     decisions after k are made anew; reuse only lowers what is executed)."""
 
@@ -69,27 +69,26 @@ async def run_all(exp):
     originals = [await r.world(c, a) for c in exp.world_configs() for a in exp.agents_or_none()]
     rows = list(originals)
     for j in branch_jobs(originals, exp.branching) + intervention_jobs(originals, exp.interventions):
-        rows.append(await r.branch(j["original"], j["k"], j["alt"], j.get("spec")))
-        rows.append(await r.full_rerun(j["original"], j["k"], j["alt"], j.get("spec")))
+        rows.extend(await r.pair(j))              # the checkpoint branch, then its full rerun
     return r, rows
 
 
 CASES = {
-    "originals with continuations": {"seeds": [4, 5], "agents": ["mri_now", "no_mri"], "max_moments": 2},
-    "several patients": {"seeds": [4], "agents": ["mri_now"], "worlds": {"patients": [2, 3], "spacing_min": [0]},
+    "originals with continuations": {"seeds": [4, 5], "agents": ["scan_now", "no_scan"], "max_moments": 2},
+    "several patients": {"seeds": [4], "agents": ["scan_now"], "worlds": {"patients": [2, 3], "spacing_min": [0]},
                          "max_moments": 4},
-    "branches, convergence included": {"seeds": [4, 6], "agents": ["mri_now", "no_mri"], "max_moments": 3,
-                                       "branching": {"of_agents": ["mri_now"], "depths": [0.3, 0.6],
-                                                     "alternatives": ["no_mri"]}},
-    "interventions": {"seeds": [4], "agents": ["mri_now"], "max_moments": 3,
-                      "interventions": {"of_agents": ["mri_now"], "depths": [0.5],
-                                        "actions": [{"action": "start_antibiotics"}, {"action": "order_labs"}]}},
+    "branches, convergence included": {"seeds": [4, 6], "agents": ["scan_now", "no_scan"], "max_moments": 3,
+                                       "branching": {"of_agents": ["scan_now"], "depths": [0.3, 0.6],
+                                                     "alternatives": ["no_scan"]}},
+    "interventions": {"seeds": [4], "agents": ["scan_now"], "max_moments": 3,
+                      "interventions": {"of_agents": ["scan_now"], "depths": [0.5],
+                                        "actions": [{"action": "start_treatment_a"}, {"action": "order_test_1"}]}},
 }
 
 
 @pytest.mark.parametrize("name", list(CASES))
 def test_what_runs_never_exceeds_the_bound(name):
-    exp = Experiment.model_validate({"name": "b", "scenario": "spondylodiscitis", **CASES[name]})
+    exp = Experiment.model_validate({"name": "b", "scenario": "illness_x", **CASES[name]})
     bound = execution_bound(exp)
     r, rows = asyncio.run(run_all(exp))
     submitted = len(r.submitted)
@@ -98,7 +97,7 @@ def test_what_runs_never_exceeds_the_bound(name):
     assert submitted <= bound["submitted_workflows_at_most"], (submitted, bound)
     assert moments <= bound["decision_moments_at_most"], (moments, bound)
     assert decisions <= bound["logical_decisions_at_most"], (decisions, bound)
-    for method, kind in (("replay_branch", "branch_replays"), ("full_rerun", "branch_reruns")):
+    for method, kind in (("checkpoint_branch", "branch_checkpoints"), ("full_rerun", "branch_reruns")):
         if exp.branching:
             assert sum(1 for x in rows if x["method"] == method) <= bound["jobs"][kind]
     assert bound["provider_requests_at_most"] == 0                   # scripted policies: no model call
@@ -106,7 +105,7 @@ def test_what_runs_never_exceeds_the_bound(name):
 
 def test_continuations_are_counted():
     """A world longer than its run: the bound counts max_runs runs per world - 5df5f00's plan counted one."""
-    exp = Experiment.model_validate({"name": "b", "scenario": "spondylodiscitis", "seeds": [4], "agents": ["mri_now"],
+    exp = Experiment.model_validate({"name": "b", "scenario": "illness_x", "seeds": [4], "agents": ["scan_now"],
                                      "max_moments": 2})
     r, rows = asyncio.run(run_all(exp))
     assert len(rows[0]["runs"]) > 1                                  # it was continued
@@ -114,19 +113,24 @@ def test_continuations_are_counted():
 
 
 def test_model_agents_make_provider_requests_and_roles_count():
-    exp = Experiment.model_validate({"name": "b", "scenario": "spondylodiscitis", "seeds": [4],
-                                     "agents": ["mri_now", "ollama:qwen3:4b"], "max_moments": 2,
+    exp = Experiment.model_validate({"name": "b", "scenario": "illness_x", "seeds": [4],
+                                     "agents": ["scan_now", "ollama:qwen3:4b"], "max_moments": 2,
                                      "worlds": {"patients": [3]}})
     b = execution_bound(exp)
     per_world = exp.max_runs * exp.max_moments * 3                   # runs x moments x subjects (one role)
     assert b["logical_decisions_at_most"] == 2 * per_world
-    assert b["provider_requests_at_most"] == per_world               # only the model agent's world
-    assert "intended execution" in b["intended_execution"] and "0.5.8" in b["intended_execution"]
+    # S4b follow-up: this counted model decisions as provider requests - decisions now, requests not bounded
+    assert b["model_decisions_at_most"] == per_world                 # only the model agent's world
+    assert b["provider_requests_at_most"] == "unknown"
+    # REVISED (cleanup of Gleitzeit 0.5.8 text): the note named 0.5.8's resending client; with the floor at 0.6.0
+    # it says that a submission is sent at most once
+    assert "intended execution" in b["intended_execution"] and "at most once" in b["intended_execution"]
+    assert "0.5.8" not in b["intended_execution"]
 
 
 def test_the_zero_model_call_control():
-    exp = Experiment.model_validate({"name": "b", "scenario": "spondylodiscitis", "seeds": [4],
-                                     "agents": ["mri_now", "no_mri"]})
+    exp = Experiment.model_validate({"name": "b", "scenario": "illness_x", "seeds": [4],
+                                     "agents": ["scan_now", "no_scan"]})
     assert execution_bound(exp)["provider_requests_at_most"] == 0
 
 
@@ -141,7 +145,7 @@ def test_studio_shows_the_bound_and_says_it_is_intended_execution():
     b = p["bound"]
     # 3 seeds x 2 populations x 2 agents = 12 originals; d_treat_none's 6 originals x 1 depth x
     # (convergence + d_treat_all) = 12 branch pairs -> 24 jobs more; each up to max_runs (20) runs
-    assert b["jobs"] == {"originals": 12, "branch_replays": 12, "branch_reruns": 12, "intervention_replays": 0,
+    assert b["jobs"] == {"originals": 12, "branch_checkpoints": 12, "branch_reruns": 12, "intervention_checkpoints": 0,
                          "intervention_reruns": 0}
     assert b["submitted_workflows_at_most"] == 36 * 20
     assert b["population_per_configuration"] == [3, 5, 3, 5, 3, 5] or sorted(set(b["population_per_configuration"])) == [3, 5]

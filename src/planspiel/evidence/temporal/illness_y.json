@@ -1,0 +1,100 @@
+{
+ "budget": 500,
+ "configurations": [
+  {
+   "draws": {
+    "kept": 75,
+    "perturbed": 6,
+    "undeclared_later": 27,
+    "undeclared_setup": 54
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "patients": 1,
+    "scan_2_units": 1,
+    "spacing_min": 30
+   }
+  },
+  {
+   "draws": {
+    "kept": 75,
+    "perturbed": 6,
+    "undeclared_later": 27,
+    "undeclared_setup": 54
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "patients": 1,
+    "scan_2_units": 1,
+    "spacing_min": 0
+   }
+  },
+  {
+   "draws": {
+    "kept": 171,
+    "perturbed": 44,
+    "undeclared_later": 98,
+    "undeclared_setup": 117
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "patients": 2,
+    "scan_2_units": 1,
+    "spacing_min": 30
+   }
+  },
+  {
+   "draws": {
+    "kept": 177,
+    "perturbed": 38,
+    "undeclared_later": 98,
+    "undeclared_setup": 117
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "patients": 2,
+    "scan_2_units": 1,
+    "spacing_min": 0
+   }
+  }
+ ],
+ "cuts": [
+  0.25,
+  0.5,
+  0.75
+ ],
+ "format": 1,
+ "implementation": "planspiel.checks.temporal_integrity",
+ "policies": [
+  "discharge",
+  "scan_all",
+  "test_first"
+ ],
+ "rule": "temporal-integrity/1",
+ "sampling_protocol": 2,
+ "scenario": {
+  "module": "planspiel.scenarios.illness_y",
+  "packaged": true
+ },
+ "scope": "Each configuration listed here passed this procedure, or did not, as its status says: the scenario was run again on the seeds, cut shares, decision budget and policies listed, with every draw effective after a cut replaced, and what was decided before the cut compared. That is not temporal integrity for every execution: other seeds, configurations and policies, and code that the scenario's `at` declarations do not describe, are outside this record.",
+ "seeds": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "simulation_digest": "sha256:9b75fce3c2acf6fad1baf571cff88e75473a0b7c443b114c6489ec43d136898d"
+}

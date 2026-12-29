@@ -58,8 +58,9 @@ def test_the_required_scenario_contract_is_named():
 
 
 def test_the_gleitzeit_floor_is_the_tested_version():
-    """R3: the dependency floor is the Gleitzeit version 0.5.4 is tested with (0.5.8) - never one below it."""
+    """R3: the dependency floor is the Gleitzeit version this release is tested with - never one below it.
+    REVISED for 0.5.5: 0.6.0, where it was 0.5.8 for 0.5.4."""
     import os
     import re
     text = open(os.path.join(os.path.dirname(__file__), "..", "pyproject.toml")).read()
-    assert re.search(r'"gleitzeit>=0\.5\.8"', text)
+    assert re.search(r'"gleitzeit>=0\.6\.0"', text)

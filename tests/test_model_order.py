@@ -1,4 +1,4 @@
-"""The canonical model binds its declaration order (decision 0029, 0.5.4).
+"""The canonical model binds its declaration order (0.5.4).
 
 The compiler evaluates nodes (and hooks, interventions, outcomes, an action's fields) in declaration
 order; canonical JSON sorts keys. Before model schema 2, two models declared in a different order -

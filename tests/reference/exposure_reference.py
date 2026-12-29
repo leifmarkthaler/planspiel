@@ -32,16 +32,13 @@ TRUE = {"none": 0.14, "low_exposure": 0.095, "same": 0.14}
 
 
 def expected(seed, world):
-    """Every subject's revision from the closed form - the keyed X and U, no queue."""
-    ref, iv = {"seed": seed}, world.get("intervention", "none")
-    exposure = {"none": 1.0, "low_exposure": 0.5, "same": 1.0}[iv]
-    out = {}
-    for i in range(1, world.get("patients", 50) + 1):
-        pid = f"p{i:02d}"
-        x = core.keyed(ref, "model:sensitive", [pid, "sensitive", "baseline", 0]) < 0.3
-        u = core.keyed(ref, "model:revision", [pid, "revision", [1440, 0], 0])
-        out[pid] = {"revision": u < 0.05 + 0.3 * exposure * (1 if x else 0)}
-    return out
+    """Every subject's revision from the closed form - X and U at their addresses, computed without the kernel
+    (exposure_expected.py: this directory's own hash), no queue."""
+    import os
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import exposure_expected
+    return exposure_expected.expected(seed, world)
 
 
 def oracle(final, agent, world):

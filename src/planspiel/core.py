@@ -93,8 +93,28 @@ def _temporal_salt(state: Dict, stream: str, at: Optional[float]) -> bytes:
     return b""
 
 
+def midpoint_uniform(h) -> float:
+    """The 52-bit midpoint uniform of a draw's hash (K1 in docs/random-streams.md): the first eight
+    bytes of `h`, big-endian, without their lowest 12 bits, name one of 2**52
+    equal bins, and the value is the middle of that bin - (2m + 1) / 2**53.
+    Exact in binary64, as is 1 - u; never 0 and never 1: the smallest value is
+    2**-53, the largest 1 - 2**-53. Integer arithmetic and one exact division,
+    so the same on every build.
+
+    Every uniform of the kernel is this one (sampling protocol 2): draw(),
+    keyed() and internal(). Up to protocol 1 the eight bytes were divided by
+    2**64, which could give exactly 0."""
+    if not isinstance(h, (bytes, bytearray)):
+        raise TypeError(f"the midpoint uniform needs the bytes of a hash, got {type(h).__name__}")
+    if len(h) < 8:
+        raise ValueError(f"the midpoint uniform needs at least eight bytes of a hash, got {len(h)}")
+    m = int.from_bytes(h[:8], "big") >> 12
+    return (2 * m + 1) / 2 ** 53
+
+
 def draw(state: Dict, stream: str, at: Optional[float] = None) -> float:
-    """A uniform number in [0, 1) from the keyed stream `stream` - advances its counter.
+    """A uniform number in (0, 1) - the middle of one of 2**52 bins (midpoint_uniform) - from the keyed stream
+    `stream`; advances its counter.
     `at`: the minute the value takes effect, when it is drawn earlier (metadata -
     the value is the same with or without it; temporal integrity verification
     replaces it when `at` lies after the cut)."""
@@ -102,11 +122,11 @@ def draw(state: Dict, stream: str, at: Optional[float] = None) -> float:
     n = counters.get(stream, 0)
     counters[stream] = n + 1
     h = hashlib.sha256(f"{state['seed']}|{stream}|{n}".encode() + _temporal_salt(state, stream, at)).digest()
-    return int.from_bytes(h[:8], "big") / 2 ** 64
+    return midpoint_uniform(h)
 
 
 def keyed(state: Dict, stream: str, key: Any, at: Optional[float] = None) -> float:
-    """A uniform number in [0, 1) that belongs to (seed, stream, key) - no
+    """A uniform number in (0, 1) (midpoint_uniform) that belongs to (seed, stream, key) - no
     counter, the state is not changed. For values that belong to a key, not
     to a sequence: the weather of hour 14, call number 37. The same key gives
     the same number however often, in whatever order, in any branch - and
@@ -117,24 +137,66 @@ def keyed(state: Dict, stream: str, key: Any, at: Optional[float] = None) -> flo
     metadata, as for draw()."""
     h = hashlib.sha256(b"keyed|" + canonical([state["seed"], stream, key])
                        + _temporal_salt(state, stream, at)).digest()
-    return int.from_bytes(h[:8], "big") / 2 ** 64
+    return midpoint_uniform(h)
+
+
+# ---------------------------------------------------------------- the internal address domain
+#
+# The distributions (dist), the random calls of a model expression and arrivals draw at addresses of their own,
+# apart from the two domains a scenario reaches with draw() and keyed(): an address names who draws (the origin),
+# the family, the key, and for an expression the static site of the call. Two families on one key never share a
+# number, and a number a scenario asks for with keyed() is never one a distribution drew.
+
+INTERNAL_PREFIX = b"planspiel-internal|2|"
+ORIGINS = ("dist", "expr", "arrival")
+
+
+def check_seed(seed: Any) -> int:
+    """A seed is an integer (a NumPy integer is taken as its plain value); a bool is not. The counter address
+    starts with its decimal form."""
+    import numbers
+    if isinstance(seed, bool) or not isinstance(seed, numbers.Integral):
+        raise TypeError(f"the seed must be an integer (int), got {type(seed).__name__}: {seed!r:.40}")
+    return int(seed)
+
+
+def internal_address(seed: int, stream: str, origin: str, family: str, key: Any, site: int = 0) -> bytes:
+    """The canonical bytes of an internal address:
+
+        b"planspiel-internal|2|" + canonical([seed, stream, origin, family, key, site, 0])
+
+    `origin`: "dist", "expr" or "arrival" - set by the library, never by a scenario. `site`: the static site of an
+    expression's random call; 0 otherwise. The last element is reserved and always 0."""
+    seed = check_seed(seed)
+    if origin not in ORIGINS:
+        raise ValueError(f"internal address: origin {origin!r} is not one of {', '.join(ORIGINS)}")
+    if type(site) is not int or site < 0:
+        raise ValueError(f"internal address: site must be an integer >= 0, got {site!r}")
+    return INTERNAL_PREFIX + canonical([seed, stream, origin, family, key, site, 0])
+
+
+def internal(state: Dict, stream: str, origin: str, family: str, key: Any, site: int = 0,
+             at: Optional[float] = None) -> float:
+    """The uniform of an internal address - no counter, the state is not changed; `at` as for keyed(). Not for
+    scenarios: the distributions and the model compiler call it."""
+    address = internal_address(state["seed"], stream, origin, family, key, site)
+    return midpoint_uniform(hashlib.sha256(address + _temporal_salt(state, stream, at)).digest())
 
 
 def keyed_gauss(state: Dict, stream: str, key: Any, mu: float = 0.0, sigma: float = 1.0,
                 at: Optional[float] = None) -> float:
-    """Normal via Box-Muller from the keyed numbers of (key, 0) and (key, 1)."""
-    import math
-    u1 = max(keyed(state, stream, [key, 0], at), 1e-12)
-    u2 = keyed(state, stream, [key, 1], at)
-    return mu + sigma * math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
+    """A normal that belongs to (seed, stream, key): dist.normal with that key - one uniform, the normal
+    quantile. Up to protocol 1: Box-Muller on the keys [key, 0] and [key, 1]."""
+    from . import dist
+    return dist.normal(state, stream, mu, sigma, key, at)
 
 
 def gauss(state: Dict, stream: str, mu: float = 0.0, sigma: float = 1.0, at: Optional[float] = None) -> float:
-    """Normal via Box-Muller from two draws of the same stream."""
-    import math
-    u1 = max(draw(state, stream, at), 1e-12)
-    u2 = draw(state, stream, at)
-    return mu + sigma * math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
+    """A normal from the stream's counter: dist.normal without a key - one uniform, the normal quantile; the
+    counter advances by two, as it did when a normal took two uniforms, so every later draw of the stream keeps
+    its position. A negative sigma is refused (up to protocol 1 it was accepted and mirrored the value)."""
+    from . import dist
+    return dist.normal(state, stream, mu, sigma, None, at)
 
 
 # ---------------------------------------------------------------- the event queue
@@ -162,6 +224,7 @@ def new_state(seed: int, scenario: Dict, horizon_min: int, **extra) -> Dict:
     parameters - it must have a `version`; its hash goes into every record."""
     if "version" not in scenario:
         raise ValueError("the scenario's parameters need a 'version'")
+    seed = check_seed(seed)
     return {"schema_version": SCHEMA_VERSION, "scenario": scenario, "seed": seed, "clock": 0,
             "horizon": horizon_min, "seq": 0, "queue": [], "rng": {}, "decisions": 0, "pending": [],
             "done": False, "end": None, "patients": {}, "resources": {}, **extra}

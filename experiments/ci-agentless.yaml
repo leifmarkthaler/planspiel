@@ -12,5 +12,6 @@ worlds:
 analysis:
   primary: revision
   compare: {axis: intervention, reference: none}
+  family_scope: per_stratum      # each patients value is its own question: alpha / 2 contrasts in each
   bootstrap: 200
 concurrency: 8

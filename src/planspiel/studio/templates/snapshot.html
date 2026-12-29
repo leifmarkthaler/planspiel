@@ -19,17 +19,24 @@ the snapshot froze, so it cannot be approved or run here. Take a new snapshot of
   {{ p.max_moments }} moments per world in exactly one Gleitzeit run per world, no branching or interventions. A world that does
   not end in it is reported as truncated; nothing inferential is drawn from a preview.</p>
   {% else %}<p class="muted small">The experiment as written.</p>{% endif %}
+  {% for n in p.notices or [] %}<div class="state-box" data-notice><b>Notice</b> - {{ n }}</div>{% endfor %}
   <table class="table compact">
     <tr><td>Agents</td><td>{{ p.agents|join(", ") }}</td></tr>
     <tr><td>Seeds</td><td>{{ p.seeds|join(", ") }}</td></tr>
     <tr><td>Subjects per world</td><td>{{ p.subjects_per_world|join(", ") }}</td></tr>
     <tr><td>Parameter combinations</td><td>{% if p.parameter_combinations %}{% for c in p.parameter_combinations %}<code>{{ c|tojson }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}none varied{% endif %}</td></tr>
     <tr><td>Worlds</td><td>{{ p.worlds }}</td></tr>
-    <tr><td>Branch and intervention jobs</td><td>{{ p.branch_jobs }} branch (replay and full rerun each), {{ p.intervention_jobs }} intervention</td></tr>
+    {% if p.family %}<tr><td>Continuation family</td><td>{{ p.family.parents }} parent{{ "" if p.family.parents == 1 else "s" }} - one scripted run of <code>{{ p.family.prefix.agent }}</code> for {{ p.family.prefix.decisions }} decision{{ "" if p.family.prefix.decisions == 1 else "s" }} each, no inference - and {{ p.family.children }} child occurrence{{ "" if p.family.children == 1 else "s" }} from their parent's checkpoint, each its own world <span class="muted small">- every parent read back and proved at k before any child is sent</span></td></tr>{% endif %}
+    <tr><td>Branch and intervention jobs</td><td>{{ p.branch_jobs }} branch (checkpoint branch and full rerun each), {{ p.intervention_jobs }} intervention{% if p.branch_method %} <span class="muted small">- {{ p.branch_method }}</span>{% endif %}</td></tr>
     <tr><td>Gleitzeit runs (submitted workflows), at most</td><td>{{ p.runs_at_most }} <span class="muted small">- every job with up to {{ p.max_runs }} run{{ "" if p.max_runs == 1 else "s" }} (continuations)</span></td></tr>
-    <tr><td>Decisions, at most</td><td>{{ p.decisions_at_most }} <span class="muted small">- up to {{ p.max_moments }} moments per run, one decision per subject and deciding role per moment</span></td></tr>
+    {% set known = p.decisions_at_most != "unknown" %}
+    <tr><td>Decisions{% if known %}, at most{% endif %}</td><td>{{ p.decisions_at_most if known else "not bounded" }} <span class="muted small">- up to {{ p.max_moments }} moments per run, each moment at most the declared pending decision keys of every map</span></td></tr>
     <tr><td>Model agents</td><td>{{ p.model_agents|join(", ") or "none - scripted or declared policies only" }}</td></tr>
-    <tr><td>Model calls (provider requests), at most</td><td>{{ p.model_decisions_at_most }}</td></tr>
+    {% set md = p.model_decisions_at_most != "unknown" %}{% set ma = p.model_attempts_at_most != "unknown" %}
+    <tr><td>Model decisions{% if md %}, at most{% endif %}</td><td>{{ p.model_decisions_at_most if md else "not bounded" }}</td></tr>
+    <tr><td>Model-call attempts{% if ma %}, at most{% endif %} (conditional)</td><td>{{ p.model_attempts_at_most if ma else "not bounded" }} <span class="muted small">- {{ p.attempts_assumption }}</span></td></tr>
+    <tr><td>Provider requests</td><td>{% if p.provider_requests_at_most == 0 %}none - no model agent{% else %}not bounded <span class="muted small">- {{ p.provider_requests_reason }}</span>{% endif %}</td></tr>
+    <tr><td>Metadata requests</td><td class="muted small">{{ p.metadata_requests }}</td></tr>
     {% if p.bound.unknown %}<tr><td>Not bounded</td><td>{{ p.bound.unknown|join("; ") }}</td></tr>{% endif %}
     <tr><td>Gleitzeit</td><td><code>{{ p.gleitzeit }}</code>{% if p.gleitzeit_client %} <span class="muted small">(client {{ p.gleitzeit_client }})</span>{% endif %}</td></tr>
     <tr><td colspan="2" class="muted small">These numbers are the {{ p.bound.intended_execution }}.</td></tr>

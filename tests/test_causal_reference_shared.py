@@ -8,6 +8,7 @@ import json
 
 import pytest
 
+from forced_provenance import annotate
 from planspiel import core
 from planspiel.checks import check_scenario
 from planspiel.scenarios import causal_reference_shared as cs
@@ -24,8 +25,9 @@ def run_spec(start, spec, budget=500):
         if state["done"]:
             break
         n = state["decisions"] + 1
-        state, obs, rec = core.step(state, {k: resolve(cs, spec, n, None, k)(o) for k, o in obs.items()}, cs)
-        records.append(rec)
+        actions = {k: resolve(cs, spec, n, None, k)(o) for k, o in obs.items()}
+        state, obs, rec = core.step(state, actions, cs)
+        records.append(annotate(rec, spec, actions, cs))      # the provenance advance records (forced or scripted)
     return state, records
 
 

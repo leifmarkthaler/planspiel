@@ -15,13 +15,32 @@ report ([tutorial, section 4](tutorial-scenarios.md)).
 
 | Option | |
 |---|---|
-| `scenario` | a scenario of the package (`cauda_equina`) or any importable module (`mylab.scenarios.sepsis`) |
+| `scenario` | a scenario of the package (`illness_y`) or any importable module (`mylab.scenarios.queue`) |
 | `--seeds N` | seeds 0..N-1 (default 20) |
 | `--world JSON` | `initial_state`'s arguments - repeat for several world shapes (default `{}`) |
 | `--state-budget BYTES` | the largest state allowed (default 50,000) |
 | `--calibrate` | also the calibration report: every measure per scripted policy, with flags |
 | `--temporal` | also temporal integrity verification: every draw effective after a cut replaced, earlier observations and decisions must not change (5 seeds; reports its coverage - "not tested" when nothing was perturbed) |
 | `--strict` | with `--temporal`: a stream drawn at setup without `at=` fails |
+
+### `python -m planspiel.temporal <command>`
+
+Temporal-integrity records: what the temporal-integrity procedure (`python -m planspiel.checks --temporal`) found
+for a scenario in the world configurations a record names. An experiment does not repeat the procedure; it reads a
+record, and without a usable one for a world configuration no comparison of that configuration is confirmatory.
+A record establishes that the configurations it names passed this procedure with the code, seeds, cuts and
+limits it names - not temporal integrity for every execution.
+
+| Command or option | |
+|---|---|
+| `make <scenario> --out FILE` | a record for one scenario (a packaged one, a module, or `model:<file>`) |
+| `--world JSON` | with `make`: a world configuration - repeat for several (default: the scenario's default world) |
+| `--seeds N` | with `make`: seeds 0..N-1 (default 5) |
+| `--budget N` | with `make`: decisions per course (default 500); a course ended by it is "not tested" |
+| `--out FILE` | with `make`: where the record is written |
+| `write` | makes the packaged records again (`evidence/temporal/` in the package) |
+| `compare` | makes the packaged records again and compares them with those in the package; exit 1 on a difference. **A release step:** no digest of the package covers the records |
+| `digest` | the digest of the packaged records, stated in a release beside the package's digests |
 
 ### `python -m planspiel.leakage <scenario>`
 
@@ -43,27 +62,36 @@ One world as a Gleitzeit run (continued while it is longer than a run holds).
 
 | Option | |
 |---|---|
-| `--scenario NAME` | a scenario module (default `spondylodiscitis`) |
+| `--scenario NAME` | a scenario module (default `illness_x`) |
 | `--world JSON` | `initial_state`'s arguments (instead of the three below) |
-| `--policy NAME`, `--agent NAME` | a scripted policy or `ollama:<model>` (default `mri_now`) |
+| `--policy NAME`, `--agent NAME` | a scripted policy or `ollama:<model>` (default `scan_now`) |
 | `--seed N` | the world's seed (default 7) |
-| `--patients N` | spondylodiscitis: patients (default 1) |
-| `--together` | spondylodiscitis: the patients arrive at the same time |
-| `--mri-units N` | spondylodiscitis: scanners (default the scenario's 1) |
-| `--max-moments N` | decision moments per run (default 90; more needs raised Gleitzeit limits) |
-| `--options JSON` | a model agent's sampling settings, e.g. `'{"temperature": 0, "seed": 1}'` |
+| `--patients N` | the default scenario (`illness_x`, Illness X): subjects (default 1) |
+| `--together` | the default scenario: the subjects arrive at the same time |
+| `--scan-2-units N` | the default scenario: shared scanners, its world argument `scan_2_units` (default 1) |
+| `--max-moments N` | a cap on decision moments per run - a whole number of at least 1 (default 90); a run holds the run capacity computed for the cast and world, at most this ([api.md](api.md), **Run capacity**) |
+| `--options JSON` | the model agents' settings, bound to roles ([api.md](api.md), **Model settings**), e.g. `'{"temperature": 0, "seed": 1}'` (flat: Ollama roles) or `'{"roles": {"triage": {"seed": 1}}}'`; a key given twice with different values is refused, and so is `--options` given more than once unless every copy is the same; settings that would reach no model of the run (a selector not assigned, a role a script decides, flat settings without an Ollama model) are refused |
+
+It ends with a summary as JSON: the runs, whether the world ended, `outcomes` per subject (the scenario's own
+`subjects` - its jobs, calls or patients), `allocations`, and `actions` - one human-readable line per decision
+moment, each actor with its applied value: an ordinary action token alone or with numeric hours in the compact
+form (`p1:order_scan_2`, `p1:wait(2h)`), anything else whole as JSON (`triage:desk/p1:{"category":"urgent"}`). The
+value shown is the one applied, which for a rejected or missing answer is the scenario's own: Illness X and Illness Y
+apply their default (`p1:wait(1h)`), the priority queue and the shared bay apply none (`null`). The rejection itself
+is listed under `invalid_actions`, with its reason. The line is a summary to read, not an encoding to
+parse - the records hold the applied values. A world that does not end, or a run that fails, exits non-zero.
 
 ### `python -m planspiel.branch`
 
-An original world and its branches as Gleitzeit replays (spondylodiscitis - a demonstration of
+An original world and its branches as Gleitzeit replays (`illness_x`, Illness X - a demonstration of
 `replay_workflow`; experiments branch through `planspiel.experiment`).
 
 | Option | |
 |---|---|
 | `--seed N` | the world's seed (default 7) |
-| `--policy NAME` | the original's policy (default `mri_now`) |
+| `--policy NAME` | the original's policy (default `scan_now`) |
 | `--after K` | branch after decision K (default 2) |
-| `--policies NAME ...` | the branches' policies (default `mri_12h no_mri`) |
+| `--policies NAME ...` | the branches' policies (default `scan_12h no_scan`) |
 
 ### `python -m planspiel.experiment <experiment.yaml>`
 
@@ -73,10 +101,10 @@ check fails or was not executed.
 
 A scenario without decisions (`DECIDES = False`, or a declarative model without actions) runs without
 agents; its conditions are compared by world axis with `analysis.compare: {axis, reference}`, paired by
-seed, one comparison per combination of the other axes. Each comparison is reported within / known
-inadequate / outside the [empirically tested operating conditions](validation/conditions.md);
-`analysis.rare` declares rare outcomes, `analysis.exploratory_intervals: true` shows a marked interval
-outside them.
+seed, one comparison per combination of the other axes. Each comparison is placed within / known
+inadequate / outside the [empirically tested operating conditions](validation/conditions.md) and has one
+state - confirmatory, exploratory or descriptive ([API reference](api.md)); `analysis.rare` declares rare
+outcomes, `analysis.exploratory_intervals: true` shows a marked interval where no reason forbids one.
 
 | Option | |
 |---|---|
@@ -86,7 +114,8 @@ outside them.
 | `--allow-dirty` | run with uncommitted changes - for trials, not results |
 | `--snapshot sha256:<hex>` | the Studio snapshot this experiment was approved for (Studio passes it): an input of every world's first Gleitzeit run, recorded in `experiment.yaml` (`_snapshot`) and `checks.json` (`snapshot`) |
 | `--submissions <file>` | every Gleitzeit submission is noted there as it happens - before it is sent, and with its run id once Gleitzeit gives it (Studio passes it, so that a preview's runs can be cancelled; a submission without its id is one whose outcome is not known) |
-| `--frozen-identity <file>` | the code identity a Studio snapshot froze (Studio passes it): version, horizon contract, the three fingerprints and the model's digest. Checked before anything is submitted; on a difference nothing runs and nothing is written (exit 3) |
+| `--temporal-record FILE` | a temporal-integrity record of the scenario for this experiment's world configurations (`python -m planspiel.temporal make`), read before the packaged one; repeatable. For a world configuration without a usable record the check `temporal_integrity` is "not executed": the run stands, and no comparison of that configuration is confirmatory |
+| `--frozen-identity <file>` | the code identity a Studio snapshot froze (Studio passes it): version, horizon contract, sampling protocol, the three fingerprints and the model's digest. Checked before anything is submitted; on a difference nothing runs and nothing is written (exit 3) |
 
 ## Datasets
 
@@ -104,6 +133,21 @@ by a Gleitzeit run, whose files they become ([tutorial, limits](tutorial-scenari
 | `--truth full\|changes` | truth rows: every value after every input, action and event (default), or only what changed since the subject's last row |
 | `--format parquet\|jsonl` | Parquet (default; needs `planspiel[dataset]`) or JSON lines |
 | `--deep` | verify every source run's evidence deep - every value and file behind its digests re-hashed - not only the records' digests (needs a Gleitzeit client that offers it; otherwise the export fails rather than checking shallow) |
+
+### `python -m planspiel.verify <experiment.yaml>`
+
+Verify an experiment's runs offline against the expected inventory - the plan and the runner's submission record -
+with Gleitzeit's public decision check on every run ([api.md](api.md#8-offline-verification)). No request of any
+kind. Exit 0 verified, 1 not verified, 2 an input unreadable; the machine-readable result is written as JSON.
+
+| Option | |
+|---|---|
+| `experiment` | the experiment file (the plan) |
+| `--submissions FILE` | the runner's submission record (`python -m planspiel.experiment --submissions`) |
+| `--manifests DIR\|FILE` | the runs' Gleitzeit manifests - a folder of `.json` files or one JSON list; acquiring them needs access to Gleitzeit's store or archive |
+| `--sources DIR\|FILE` | further manifests a reuse link may lead to |
+| `--collected FILE` | `{run id: {"results", "ids"}}` - what a client read for each run through Gleitzeit's API, checked against the manifest |
+| `--out FILE` | where to write the result (standard output otherwise) |
 
 ### `python -m planspiel.dataset download <run id>`
 
@@ -166,6 +210,7 @@ them.
 | Option | |
 |---|---|
 | `--write` | write the packaged table (`tested_conditions.json`) and `docs/validation/conditions.md` |
+| `--environments` | the table of numerical environments (`tested_environments.json`), this build's status in it, and what a release must not ship with: a platform meant to be supported without a row, a row that does not say what was measured, this build known incompatible (exit 1) |
 | `--folder PATH` | where the archived results are (default: the repository's `docs/validation`) |
 
 ## Reports - standard and educational
@@ -178,7 +223,7 @@ both modes, ends with the calculation's provenance and methodology references li
 the result was calculated with (a document or section that did not exist then is named, not linked as
 if it applied). The educational mode adds "How to interpret this report": fixed explanations chosen by
 what the result contains (estimands, the paired seed design, intervals, missing values and bounds,
-multiplicity, the limits of causal and clinical claims; for ADEMP results the measures, pilot and final,
+multiplicity, the limits of causal and real-world claims; for ADEMP results the measures, pilot and final,
 and a worked example taken from the result itself). The numbers, warnings and decisions are the same in
 both modes; a later Planspiel rendering a saved result says so. Exits 2 for a file that is not a saved
 result.

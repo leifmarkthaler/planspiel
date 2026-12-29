@@ -1,0 +1,18 @@
+# Two model dispatchers share one bay and one objective (scenario shared_bay), the same for both, lower is better.
+# Each decides at the same moment whether to dispatch its oldest job or hold it; neither sees the other's answer.
+# Configure the two model routes in Gleitzeit (an Ollama model, and an OpenAI-compatible endpoint alias) - Planspiel
+# names them only.
+# The objective: the sum over every job of its weight (urgent 4, routine 1) times its minutes in the system - from
+# arrival to the end of service, or to minute 480 (the horizon) if it is not finished; an unfinished job stays unserved.
+# The summary reports the mean per job (the world's total divided by its jobs) - compare world sizes with that in mind.
+name: shared-bay
+scenario: shared_bay
+seeds: [0, 1, 2]
+worlds:
+  jobs: [2]
+  south_delay_min: [10]
+  bay_free_min: [20]
+role: north
+agents: ["ollama:qwen3.5:4b"]
+cast: {south: "openai:my-endpoint/my-model"}
+concurrency: 2

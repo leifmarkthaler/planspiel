@@ -174,7 +174,7 @@
   "hook": 5,
   "decide": 6
  },
- "key_scheme": "[subject, mechanism, opportunity, slot]; opportunity: baseline | init | [minute, n] | g | do",
- "compiler": "0.4.0",
+ "key_scheme": "[subject, mechanism, opportunity] with the draw's family and its static site in the expression; opportunity: baseline | init | at | after | [minute, n] | g of a periodic update | ['g', g] of a periodic measure | a measure's declared opportunity | ['do', opportunity] under an intervention on an assignment | ['do', minute] under an intervention on a delayed set effect",
+ "compiler": "0.5.5",
  "temporal_semantics": "event-first/2.3"
 }

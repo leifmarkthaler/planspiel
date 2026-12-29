@@ -27,8 +27,8 @@ def test_the_quickstart_works_as_written_both_ways():
     for m in (decl, proc):
         assert not any(check_scenario(m, range(20)).values())
         rates = {name: round(row["adverse"]["rate"], 2) for name, row in calibration(m, range(20))["policies"].items()}
-        assert rates == {"treat_all": 0.16, "treat_high_risk": 0.2, "treat_none": 0.3}
-    assert "treat_all: adverse 16%" in text and "treat_none: adverse 30%" in text
+        assert rates == {"treat_all": 0.15, "treat_high_risk": 0.2, "treat_none": 0.32}       # sampling protocol 2
+    assert "treat_all: adverse 15%" in text and "treat_none: adverse 32%" in text
     for name in decl.POLICIES["patient"]:
         for seed in range(15):
             fd, rd = core.run(decl.initial_state(seed), decl.POLICIES["patient"][name], decl)

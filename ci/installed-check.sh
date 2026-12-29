@@ -38,12 +38,30 @@ git -C "$REPO" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null || {
 WORK="${WORK:-$(mktemp -d)}"
 echo "== planspiel $VERSION ($MODE) in $WORK"
 
-# the release's own tests - outside the checkout, so nothing can import the checkout's src/
+# the release's own tests - outside the checkout, so nothing can import the checkout's src/. No src/: the tests
+# read the installed distribution (PLANSPIEL_INSTALLED_CHECK=1, tests/reference/tree_under_test.py).
+# Always exported, present at every tag (pyproject.toml: the tests that read the release's metadata):
+EXPORT_REQUIRED="tests independent docs experiments README.md CHANGELOG.md pyproject.toml"
+# Exported when the tag has it (this script exists from v0.5.1 on; v0.5.0 has no ci/) ...
+EXPORT_OPTIONAL="ci/installed-check.sh"
+# ... and required when the tag holds a test that reads it (tests/test_installed_layout.py)
+EXPORT_NEEDS="tests/test_installed_layout.py"
+PATHS="$EXPORT_REQUIRED"
+for p in $EXPORT_OPTIONAL; do
+  if git -C "$REPO" cat-file -e "v$VERSION:$p" 2>/dev/null; then
+    PATHS="$PATHS $p"
+  else
+    for n in $EXPORT_NEEDS; do
+      if git -C "$REPO" cat-file -e "v$VERSION:$n" 2>/dev/null; then
+        echo "v$VERSION's tests read $p, which the tag lacks - not testing"; exit 1
+      fi
+    done
+    echo "v$VERSION has no $p (an older layout): exported without it"
+  fi
+done
 mkdir -p "$WORK/check"
-# pyproject.toml: some tests read the release's own metadata (0.5.4's dependency floor); an older tag without
-# such a test simply carries it along
-git -C "$REPO" archive "v$VERSION" tests independent docs experiments README.md CHANGELOG.md pyproject.toml \
-  | tar -x -C "$WORK/check"
+git -C "$REPO" archive "v$VERSION" $PATHS | tar -x -C "$WORK/check"
+[ ! -e "$WORK/check/src" ] || { echo "the export holds a src/ - a second importable source tree; not testing"; exit 1; }
 printf '[pytest]\ntestpaths = tests\n' > "$WORK/check/pytest.ini"
 
 "$PY" -m venv "$WORK/venv"
@@ -62,15 +80,18 @@ fi
 
 cd "$WORK/check"
 "$VPY" - "$WORK/venv" "$REPO" <<'EOF'
-import sys, os, planspiel, gleitzeit
+import importlib.metadata, sys, os, planspiel, gleitzeit
 venv, repo = (os.path.realpath(p) for p in sys.argv[1:3])
 where = os.path.realpath(planspiel.__file__)
+listed = os.path.realpath(str(importlib.metadata.distribution("planspiel").locate_file("planspiel/__init__.py")))
 print(f"planspiel {planspiel.__version__} from {where}; gleitzeit {gleitzeit.__version__}")
-if not where.startswith(venv) or where.startswith(repo):
+if not where.startswith(venv) or where.startswith(repo) or where != listed:
     sys.exit(f"planspiel imported from {where} - not the installed package")
 EOF
 "$VPY" -m pip freeze > "$WORK/environment.txt"
 
+# the tests read the installed distribution, also in the analysis payload's own interpreter
+export PLANSPIEL_INSTALLED_CHECK=1
 "$VPY" -m pytest -q -p no:cacheprovider
 
 if [ "$LIVE" = 1 ]; then

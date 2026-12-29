@@ -76,7 +76,7 @@ def test_the_experiment_report_default_and_educational():
     assert "How to interpret this report" not in std
     assert edu.startswith(std.rstrip("\n")) and "How to interpret this report" in edu
     assert "cannot show how often its own intervals are right" in edu         # no claim of known truth
-    assert "nothing here is evidence about real patients" in edu
+    assert "nothing here is evidence about any real system" in edu             # S11: neutral wording
 
 
 # ---------------------------------------------------------------- what gets explained
@@ -95,7 +95,7 @@ def test_the_explanations_follow_the_content():
     edu = markdown(_summary(_comparisons(_comparison(bounds={"lower": -0.3, "upper": 0.2, "subjects": 30,
                                                              "missing_values": 4, "worlds_unknown_size": 1})),
                             complete=3), educational=True)
-    assert "not a confidence interval" in edu and "number of patients is unknown" in edu
+    assert "not a confidence interval" in edu and "number of subjects is unknown" in edu     # S11: subject wording
     assert "More seeds do not remove that bias" in edu
 
 

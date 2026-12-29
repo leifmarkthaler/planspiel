@@ -1,6 +1,11 @@
 # 0.5.4 remediation: evidence
 
-**Scope:** 0.5.4 is a stabilisation release (release register, "Planspiel 0.5.4 remediation plan"). The
+*Names updated in 0.5.5: scenario and test names are written here as they are since 0.5.5, also inside quoted
+output and commands. No number, date or finding was changed. A rerun against the sources of that time
+needs the names found in those sources; the commands and the quoted output here show today's names, which those
+sources did not print.*
+
+**Scope:** 0.5.4 is a stabilisation release. The
 frozen comparison point is `5df5f00`. This folder holds the evidence per finding, Group A first.
 
 ## Group A: scientific correctness
@@ -30,7 +35,7 @@ frozen comparison point is `5df5f00`. This folder holds the evidence per finding
 
 | Finding | Commit | What | Evidence |
 |---|---|---|---|
-| GB-1 to GB-4 | `357158d` | every end accounts for every submission; `resolving` under a heartbeat with a total limit; interrupted starts with the approval store checked; the record's durability | `tests/test_supervisor.py`, `tests/test_studio_execution.py`; the auditor's reproductions on the candidate: [gb1](gb1-failed_runner_demo-on-candidate.txt), [gb2](gb2-heartbeat_gap_demo-on-candidate.txt) |
+| GB-1 to GB-4 | `357158d` | every end accounts for every submission; `resolving` under a heartbeat with a total limit; interrupted starts with the approval store checked; the record's durability | `tests/test_supervisor.py`, `tests/test_studio_execution.py`; the reproductions on the candidate: [gb1](gb1-failed_runner_demo-on-candidate.txt), [gb2](gb2-heartbeat_gap_demo-on-candidate.txt) |
 | F4 | `6d25f02` | immutable revision folders published by one atomic pointer; the model checked against the source before freezing | `tests/test_revisions.py` |
 | R2 | `a47eba2` | a failed submission is "outcome unknown", recorded, never resent; Gleitzeit 0.5.8's duplicates documented | `tests/test_outcome_unknown.py` |
 | R3 | `a00a851` | `gleitzeit>=0.5.8` | `tests/test_api_reference.py` |
@@ -62,7 +67,7 @@ PYTHONPATH=/tmp/base-5df5f00/src python -m pytest -p no:cacheprovider --junitxml
   test_model_references.py::test_an_ar1_trajectory_equals_its_hand_recursion_exactly \
   test_model_semantics.py::test_conditions_rising_edge_once_and_refractory \
   test_model_semantics.py::test_an_intervention_replaces_an_equation_in_its_window \
-  test_scenarios.py::test_spondylodiscitis_hashes_did_not_move test_reference_hashes.py
+  test_scenarios.py::test_illness_x_hashes_did_not_move test_reference_hashes.py
 ```
 
 For the candidate, run the same list from `tests/` without `PYTHONPATH`.
@@ -71,7 +76,7 @@ For the candidate, run the same list from `tests/` without `PYTHONPATH`.
 
 | Fingerprint | Changes | Because |
 |---|---|---|
-| `simulation_digest` | yes | `core.py` (F9), `model/compile.py` (F9: periodic operations at H; F8: parameters), `model/expr.py` and `model/__init__.py` (F8), `scenarios/spondylodiscitis.py` (F9) |
+| `simulation_digest` | yes | `core.py` (F9), `model/compile.py` (F9: periodic operations at H; F8: parameters), `model/expr.py` and `model/__init__.py` (F8), `scenarios/illness_x.py` (F9) |
 | `analysis_digest` | yes | `stats.py` (F10), `analysis.py` (the report names the horizon contract) |
 | `application_digest` | yes | the runner (`experiment.py`, F5) and Studio (legacy labels) |
 | engine identity | new field `horizon_contract: 2` | records without it were made under contract 1 |

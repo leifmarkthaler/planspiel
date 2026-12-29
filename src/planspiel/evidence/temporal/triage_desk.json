@@ -1,0 +1,84 @@
+{
+ "budget": 500,
+ "configurations": [
+  {
+   "draws": {
+    "kept": 428,
+    "perturbed": 52,
+    "undeclared_later": 180,
+    "undeclared_setup": 300
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "doctors": 1,
+    "patients": 4,
+    "spacing_min": 10
+   }
+  },
+  {
+   "draws": {
+    "kept": 720,
+    "perturbed": 0,
+    "undeclared_later": 0,
+    "undeclared_setup": 720
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "not tested",
+   "world": {
+    "doctors": 1,
+    "patients": 6,
+    "spacing_min": 0
+   }
+  },
+  {
+   "draws": {
+    "kept": 720,
+    "perturbed": 0,
+    "undeclared_later": 0,
+    "undeclared_setup": 720
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "not tested",
+   "world": {
+    "doctors": 2,
+    "patients": 6,
+    "spacing_min": 0
+   }
+  }
+ ],
+ "cuts": [
+  0.25,
+  0.5,
+  0.75
+ ],
+ "format": 1,
+ "implementation": "planspiel.checks.temporal_integrity",
+ "policies": [
+  "triage=all_urgent,doctor=by_exam",
+  "triage=all_urgent,doctor=discharge_all",
+  "triage=by_pain,doctor=by_exam",
+  "triage=by_pain,doctor=discharge_all"
+ ],
+ "rule": "temporal-integrity/1",
+ "sampling_protocol": 2,
+ "scenario": {
+  "module": "planspiel.scenarios.triage_desk",
+  "packaged": true
+ },
+ "scope": "Each configuration listed here passed this procedure, or did not, as its status says: the scenario was run again on the seeds, cut shares, decision budget and policies listed, with every draw effective after a cut replaced, and what was decided before the cut compared. That is not temporal integrity for every execution: other seeds, configurations and policies, and code that the scenario's `at` declarations do not describe, are outside this record.",
+ "seeds": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "simulation_digest": "sha256:9b75fce3c2acf6fad1baf571cff88e75473a0b7c443b114c6489ec43d136898d"
+}

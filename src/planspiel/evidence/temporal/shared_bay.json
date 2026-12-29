@@ -1,0 +1,169 @@
+{
+ "budget": 500,
+ "configurations": [
+  {
+   "draws": {
+    "kept": 70,
+    "perturbed": 80,
+    "undeclared_later": 0,
+    "undeclared_setup": 0
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "bay_free_min": 20,
+    "jobs": 1,
+    "south_delay_min": 10
+   }
+  },
+  {
+   "draws": {
+    "kept": 126,
+    "perturbed": 24,
+    "undeclared_later": 0,
+    "undeclared_setup": 0
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "bay_free_min": 0,
+    "jobs": 1,
+    "south_delay_min": 0
+   }
+  },
+  {
+   "draws": {
+    "kept": 76,
+    "perturbed": 74,
+    "undeclared_later": 0,
+    "undeclared_setup": 0
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "bay_free_min": 20,
+    "jobs": 1,
+    "south_delay_min": 0
+   }
+  },
+  {
+   "draws": {
+    "kept": 80,
+    "perturbed": 40,
+    "undeclared_later": 0,
+    "undeclared_setup": 0
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "bay_free_min": 0,
+    "jobs": 1,
+    "south_delay_min": 10
+   }
+  },
+  {
+   "draws": {
+    "kept": 220,
+    "perturbed": 80,
+    "undeclared_later": 0,
+    "undeclared_setup": 0
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "bay_free_min": 0,
+    "jobs": 2,
+    "south_delay_min": 0
+   }
+  },
+  {
+   "draws": {
+    "kept": 214,
+    "perturbed": 146,
+    "undeclared_later": 0,
+    "undeclared_setup": 0
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "bay_free_min": 20,
+    "jobs": 2,
+    "south_delay_min": 0
+   }
+  },
+  {
+   "draws": {
+    "kept": 160,
+    "perturbed": 80,
+    "undeclared_later": 0,
+    "undeclared_setup": 0
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "bay_free_min": 0,
+    "jobs": 2,
+    "south_delay_min": 10
+   }
+  },
+  {
+   "draws": {
+    "kept": 200,
+    "perturbed": 130,
+    "undeclared_later": 0,
+    "undeclared_setup": 0
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "bay_free_min": 20,
+    "jobs": 2,
+    "south_delay_min": 10
+   }
+  }
+ ],
+ "cuts": [
+  0.25,
+  0.5,
+  0.75
+ ],
+ "format": 1,
+ "implementation": "planspiel.checks.temporal_integrity",
+ "policies": [
+  "north=always,south=always",
+  "north=always,south=yield_to_urgent",
+  "north=yield_to_urgent,south=always",
+  "north=yield_to_urgent,south=yield_to_urgent"
+ ],
+ "rule": "temporal-integrity/1",
+ "sampling_protocol": 2,
+ "scenario": {
+  "module": "planspiel.scenarios.shared_bay",
+  "packaged": true
+ },
+ "scope": "Each configuration listed here passed this procedure, or did not, as its status says: the scenario was run again on the seeds, cut shares, decision budget and policies listed, with every draw effective after a cut replaced, and what was decided before the cut compared. That is not temporal integrity for every execution: other seeds, configurations and policies, and code that the scenario's `at` declarations do not describe, are outside this record.",
+ "seeds": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "simulation_digest": "sha256:9b75fce3c2acf6fad1baf571cff88e75473a0b7c443b114c6489ec43d136898d"
+}

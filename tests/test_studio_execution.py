@@ -1,5 +1,4 @@
-"""Execution from Studio: snapshot -> approval -> start, everything in Gleitzeit (decision 0030; the
-auditor's acceptance points, design note section 8)."""
+"""Execution from Studio: snapshot -> approval -> start, everything in Gleitzeit."""
 import json
 import os
 import re
@@ -206,7 +205,7 @@ def test_invalid_drafts_and_experiments_get_no_snapshot(studio):
     r = c.post(f"/drafts/{draft}/snapshot", data={"revision": "3"}).text
     assert "No snapshot" in r and "nobody" in r
     c.post(f"/drafts/{draft}/save", data={"source": to_source(MODEL), "title": "T", "revision": "3",
-                                         "experiment": "scenario: spondylodiscitis\nname: x\nseeds: [1]\n"})
+                                         "experiment": "scenario: illness_x\nname: x\nseeds: [1]\n"})
     r = c.post(f"/drafts/{draft}/snapshot", data={"revision": "4"}).text
     assert "No snapshot" in r and "set by Studio" in r
     checked = c.post(f"/drafts/{draft}/experiment/check", data={"source": to_source(MODEL), "experiment": EXPERIMENT}).text
@@ -273,10 +272,16 @@ def test_the_runner_carries_the_snapshot_into_every_worlds_first_run(monkeypatch
     runner = experiment.Runner.__new__(experiment.Runner)
     runner.gate, runner.snapshot, runner.submissions, runner._seq = asyncio.Semaphore(1), "sha256:" + "ab" * 32, None, 0
     runner.encounter, runner.encounter_from = Fn("encounter"), Fn("encounter_from")
+    from types import SimpleNamespace                                 # S4 B: the runner passes the experiment's plan
+    runner.exp = SimpleNamespace(planned_casts=lambda: ["d_treat_all"],      # S8: and its decision policy
+                                 decision_policy=lambda: {"reader": "strict-v1", "constraints": "require"})
     asyncio.run(runner._submit(runner.encounter, 1))
     asyncio.run(runner._submit(runner.encounter_from, 1))
     assert seen[0]["kwargs"]["snapshot"] == runner.snapshot
     assert "snapshot" not in seen[1]["kwargs"]                       # a continuation: lineage names the run
+    assert seen[0]["kwargs"]["planned"] == seen[1]["kwargs"]["planned"] == ["d_treat_all"]
+    assert seen[0]["kwargs"]["decision"] == seen[1]["kwargs"]["decision"] == {"reader": "strict-v1",
+                                                                              "constraints": "require"}
 
 
 def test_a_snapshot_hash_is_an_input_of_the_first_task_in_gleitzeit():
@@ -497,3 +502,22 @@ def test_an_interrupted_start_says_what_the_approval_store_knows(studio, monkeyp
     assert "the approval is still unused (checked in the approval store)" in page
     assert "after its approval was used up" in page and "whether the runner ran is not known" in page
     assert not ws.approval(unused)["used"] and ws.approval(used)["used"]
+
+
+def test_a_notice_of_the_experiment_is_shown_before_and_at_the_approval(studio, monkeypatch):
+    """What an experiment file's reader should know before it runs (a time as the primary: descriptive only) is
+    part of the plan the page shows and the approval binds."""
+    from planspiel.experiment import Experiment
+    c, ws, draft, launcher, results = studio
+    h = _snapshot(c, draft)
+    assert "data-notice" not in c.get(f"/snapshots/{h}").text             # this experiment has none
+    plain = _approve(c, h, "preview")
+    assert "notices" not in ws.approval(plain)["plan"]
+    notice = "analysis.primary t is a time: its comparison is descriptive only."
+    monkeypatch.setattr(Experiment, "notices", lambda self, engine=None: [notice])
+    page = c.get(f"/snapshots/{h}").text
+    assert page.count(notice) == 2                                          # under the preview and under the run
+    approval = _approve(c, h, "run")
+    assert ws.approval(approval)["plan"]["notices"] == [notice]
+    shown = c.post(f"/snapshots/{h}/approve", data={"kind": "run", "plan_digest": core.digest(ws.approval(approval)["plan"])})
+    assert notice in shown.text and "Notice" in shown.text

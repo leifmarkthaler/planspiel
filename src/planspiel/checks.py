@@ -2,8 +2,8 @@
 """
 Check a scenario against the kernel's rules - before it runs in Gleitzeit.
 
-    python -m planspiel.checks cauda_equina --seeds 20
-    python -m planspiel.checks mylab.scenarios.sepsis --world '{"patients": 2, "spacing_min": 0}'
+    python -m planspiel.checks illness_y --seeds 20
+    python -m planspiel.checks mylab.scenarios.queue --world '{"patients": 2, "spacing_min": 0}'
 
 Kernel only (no Gleitzeit): the scripted policies drive the worlds here, as a
 test - experiments run in Gleitzeit (workflow.py, experiment.py). Checks:
@@ -57,8 +57,8 @@ policies. Then, per hidden value:
 Some revelations are intended - a positive scan, a reported red-flag symptom,
 a treatment the agent itself ordered. A scenario declares them:
 
-    REVEALING = {"ces": {"results[mri].report": "the MRI shows the compression"},
-                 "on_antibiotics": {"*": "the agent ordered them - known to it"}}
+    REVEALING = {"condition_present": {"results[scan_2].report": "Scan 2 shows Factor B"},
+                 "on_treatment_a": {"*": "the agent started it - known to it"}}
 
 (field paths: dict keys joined by ".", a list of dicts with a "what" as
 [what], any other list as [*]; "*" for every field). Declared revelations are
@@ -76,7 +76,9 @@ import sys
 from typing import Dict, Iterable, List, Optional
 
 from . import core, resources
-from .scenarios import REQUIRED, deciding, hidden as hidden_of, load, policies as policies_of
+from .scenarios import REQUIRED, checked_outcome, deciding, hidden as hidden_of, load, outcome_problem
+from .scenarios import policies as policies_of
+from .scenarios import subjects as subjects_of
 
 STATE_BUDGET = 50_000       # bytes of canonical JSON - the existing scenarios stay under 10 kB
 MOMENTS_PER_RUN = 90        # decision moments a Gleitzeit run holds by default (workflow.MAX_MOMENTS)
@@ -285,7 +287,7 @@ def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[Li
     `details` (a dict), if given, gets the information findings - declared ones too."""
     failures: Dict[str, List[str]] = {k: [] for k in
                                       ("interface", "plain JSON", "determinism", "playback", "ends", "no leak",
-                                       "invalid", "branching", "information", "budget", "resources")}
+                                       "invalid", "branching", "information", "budget", "resources", "outcomes")}
     run_stats: List[Dict] = []
     pairs: List = []
     missing = [f for f in REQUIRED if not hasattr(engine, f)]
@@ -335,6 +337,13 @@ def check_scenario(engine, seeds: Iterable[int] = range(10), worlds: Optional[Li
                     failures["playback"].append(f"{where}: {e}")
                 if not final["done"]:
                     failures["ends"].append(f"{where}: still running after {budget} decisions")
+                else:                              # every outcome within the domain of its metric's kind
+                    for sid in subjects_of(engine, final):
+                        reported = engine.outcome(final, sid)
+                        for metric, m in engine.METRICS.items():
+                            problem = outcome_problem(m.get("kind"), reported.get(metric), m)
+                            if problem:
+                                failures["outcomes"].append(f"{where}: metric {metric} of subject {sid}: {problem}")
                 if start.get("resources"):
                     failures["resources"] += [f"{where}: {x}" for x in
                                               resources.history_problems(start, [r for r, _ in steps])]
@@ -386,8 +395,8 @@ def _summary(outs: List[Dict], engine) -> Dict[str, Dict]:
             continue
         values = [o.get(metric) for o in outs]
         have = [v for v in values if v is not None]
-        if have and all(isinstance(v, bool) for v in have):
-            row[metric] = {"rate": sum(have) / len(have), "n": len(have)}
+        if have and (m["kind"] == "flag" or all(isinstance(v, bool) for v in have)):     # a flag: 0 / 1 in any spelling
+            row[metric] = {"rate": sum(1 for v in have if v) / len(have), "n": len(have)}
         elif have and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in have):
             row[metric] = {"mean": sum(have) / len(have), "reached": len(have) / len(values), "n": len(values)}
         else:                                       # categories (or a mixture): frequencies
@@ -434,7 +443,8 @@ CUTS = (0.25, 0.5, 0.75)            # cut times as shares of the unperturbed wor
 
 
 def _course(engine, start_fn, policy, budget: int) -> List[Dict]:
-    """Every decision moment: its minute, each decider's observation and action."""
+    """Every decision moment: its minute, each decider's observation and action - and a last entry at the minute
+    the course stopped, marked `end`: "done" (the world ended) or "budget" (the step budget ran out first)."""
     state = start_fn()
     observations = engine.observations(state)
     out = []
@@ -445,8 +455,32 @@ def _course(engine, start_fn, policy, budget: int) -> List[Dict]:
         out.append({"clock": state["clock"], "observations": json.loads(core.canonical(observations)),
                     "actions": json.loads(core.canonical(actions))})
         state, observations, _ = core.step(state, actions, engine)
-    out.append({"clock": state["clock"], "observations": json.loads(core.canonical(observations)), "actions": {}})
+    out.append({"clock": state["clock"], "observations": json.loads(core.canonical(observations)), "actions": {},
+                "end": "done" if state.get("done") else "budget"})
     return out
+
+
+def prefix_differences(base: List[Dict], other: List[Dict], t) -> List[str]:
+    """How two prefixes of a course differ - the unperturbed one and the perturbed one, each cut at minute t: their
+    lengths first (a decision inserted or removed before the cut), then, position by position, the minute, the
+    deciders, the observations and the actions. [] when they are the same."""
+    if len(base) != len(other):
+        return [f"the number of decision moments up to {t} changed: {len(base)} before the cut in the unperturbed "
+                f"course, {len(other)} in the perturbed"]
+    for i, (a, b) in enumerate(zip(base, other), 1):
+        if a["clock"] != b["clock"]:
+            return [f"decision {i} moved: minute {a['clock']} in the unperturbed course, minute {b['clock']} in the "
+                    f"perturbed"]
+        who_a, who_b = sorted(set(a["observations"]) | set(a["actions"])), sorted(set(b["observations"]) | set(b["actions"]))
+        if who_a != who_b:
+            return [f"decision {i} at minute {a['clock']}: the deciders changed, {who_a} in the unperturbed course, "
+                    f"{who_b} in the perturbed"]
+        if a.get("end") != b.get("end"):
+            return [f"decision {i} at minute {a['clock']}: the course ends there in one and not in the other"]
+        diff = _differences(a, b)
+        if diff:
+            return diff
+    return []
 
 
 def _differences(a: Dict, b: Dict) -> List[str]:
@@ -468,14 +502,22 @@ def temporal_integrity(engine, seeds: Iterable[int] = range(5), worlds: Optional
     decision at minute t depends only on what is known at t. Per world and cut
     t: the world again with every draw effective after t replaced
     (core.perturb_future - declared `at` later than t, or undeclared and drawn
-    after t); every observation and decision up to t must stay identical.
+    after t); both courses are cut at t and the two prefixes compared
+    (prefix_differences): the same number of decision moments, and at each the
+    same minute, deciders, observations and actions. A decision that appears,
+    disappears or moves before the cut fails, also when the unperturbed prefix
+    is empty. A course ended by the step budget is not a finished world: its
+    cuts are "not tested" (listed under "not_tested"), never "passed".
     Returns {"status": "passed" | "failed" | "not tested", "failures": [...],
-    "coverage": {stream: counts}, "undeclared_setup": [stream], "cuts": [...]}.
-    Nothing perturbed at any cut: "not tested", never "passed". `strict`: a
+    "not_tested": [...], "coverage": {stream: counts}, "undeclared_setup":
+    [stream], "cuts": [...]}. Nothing perturbed at any cut, or any cut not
+    tested: "not tested", never "passed". The check relies on honest `at`
+    declarations; it does not establish non-anticipation for arbitrary code. `strict`: a
     stream drawn at setup without `at` fails (it may decide the future
     unseen - declare `at`, or accept it as an initial condition)."""
     policies = policies or casts(engine)
     failures: List[str] = []
+    not_tested: List[str] = []
     coverage: Dict[str, Dict[str, int]] = {}
     tested_cuts = []
     seeds = list(seeds)
@@ -494,21 +536,21 @@ def temporal_integrity(engine, seeds: Iterable[int] = range(5), worlds: Optional
                         mine = coverage.setdefault(stream, {k: 0 for k in c})
                         for k, v in c.items():
                             mine[k] += v
-                    before = [m for m in base if m["clock"] <= t]
-                    for i, m in enumerate(before):
-                        if i >= len(other) or other[i]["clock"] != m["clock"]:
-                            failures.append(f"{where}, cut {t}: the course up to {t} changed at decision {i + 1}")
-                            break
-                        diff = _differences(m, other[i])
-                        if diff:
-                            failures += [f"{where}, cut {t}: {d}" for d in diff]
-                            break
+                    ended = [name_ for name_, course in (("unperturbed", base), ("perturbed", other))
+                             if course[-1]["end"] == "budget"]
+                    if ended:                 # not a finished world: no evidence at this cut
+                        not_tested.append(f"{where}, cut {t}: the {' and the '.join(ended)} course ended by the "
+                                          f"budget of {budget} decisions")
+                        continue
+                    failures += [f"{where}, cut {t}: {d}" for d in prefix_differences(
+                        [m for m in base if m["clock"] <= t], [m for m in other if m["clock"] <= t], t)]
     undeclared = sorted(s for s, c in coverage.items() if c["undeclared_setup"])
     if strict:
         failures += [f"stream {s}: drawn at setup without `at` (declare when it takes effect)" for s in undeclared]
     perturbed = sum(c["perturbed"] for c in coverage.values())
-    status = "failed" if failures else ("not tested" if perturbed == 0 else "passed")
-    return {"status": status, "failures": failures, "coverage": coverage, "undeclared_setup": undeclared,
+    status = "failed" if failures else ("not tested" if perturbed == 0 or not_tested else "passed")
+    return {"status": status, "failures": failures, "not_tested": not_tested, "coverage": coverage,
+            "undeclared_setup": undeclared,
             "undeclared_later": sorted(s for s, c in coverage.items() if c["undeclared_later"]),
             "cuts": sorted(set(tested_cuts))}
 
@@ -522,7 +564,8 @@ def temporal_report(res: Dict) -> str:
         lines.append("  drawn at setup without `at` (initial conditions - or future effects not declared): "
                      + ", ".join(res["undeclared_setup"]))
     lines += [f"  FAIL {f}" for f in res["failures"][:12]]
-    if res["status"] == "not tested":
+    lines += [f"  not tested: {why}" for why in (res.get("not_tested") or [])[:12]]
+    if res["status"] == "not tested" and not res.get("not_tested"):
         lines.append("  nothing was perturbed - no evidence either way")
     return "\n".join(lines)
 
@@ -551,7 +594,9 @@ def calibration(engine, seeds: Iterable[int] = range(30), worlds: Optional[List[
                 if not final["done"]:
                     incomplete[name] = incomplete.get(name, 0) + 1
                     continue
-                outs[name] += [engine.outcome(final, pid) for pid in subjects(engine, final)]
+                # read through the domain rule, as the analysis reads them: a value outside its kind is an error
+                outs[name] += [checked_outcome(engine, final, pid, f" of seed {seed} {world} under {name}")
+                               for pid in subjects(engine, final)]
             pooled[name] += outs[name]
         table = {name: _summary(o, engine) for name, o in outs.items()}
         per_world.append({"world": world, "policies": table, "flags": _flags(table, engine)})
@@ -585,7 +630,7 @@ def calibration_report(res: Dict) -> str:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Check a scenario against the kernel's rules.")
-    parser.add_argument("scenario", help="a scenario module (e.g. cauda_equina, mylab.scenarios.sepsis)")
+    parser.add_argument("scenario", help="a scenario module (e.g. illness_y, mylab.scenarios.queue)")
     parser.add_argument("--seeds", type=int, default=20)
     parser.add_argument("--world", action="append", default=None,
                         help="initial_state's arguments as JSON - repeat for several worlds")

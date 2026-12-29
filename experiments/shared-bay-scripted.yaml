@@ -1,0 +1,18 @@
+# The shared bay with scripted dispatchers - runs anywhere, no model: north always dispatches or yields to an urgent
+# job of south's; south always dispatches.
+# The objective: the sum over every job of its weight (urgent 4, routine 1) times its minutes in the system - from
+# arrival to the end of service, or to minute 480 (the horizon) if it is not finished; an unfinished job stays unserved.
+# The summary reports the mean per job (the world's total divided by its jobs) - compare world sizes with that in mind.
+name: shared-bay-scripted
+scenario: shared_bay
+seeds: [0, 1, 2]
+worlds:
+  jobs: [1, 2]
+  south_delay_min: [0, 10]
+  bay_free_min: [0, 20]
+role: north
+agents: [always, yield_to_urgent]
+cast: {south: always}
+analysis:
+  primary: weighted_min
+  compare: [always, yield_to_urgent]

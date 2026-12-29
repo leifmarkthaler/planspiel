@@ -2,7 +2,7 @@
 # The live checks from a clean wheel of an exact commit (GB-5, 0.5.4):
 #   ci/live-from-wheel.sh <commit> <work folder>
 # Builds a wheel from a clean clone of <commit> (never a working tree), then in a throwaway container -
-# python:3.11-slim pinned by digest, Gleitzeit 0.5.8 from PyPI, Redis and the API inside it, nothing published
+# python:3.11-slim pinned by digest, Gleitzeit 0.6.0 from PyPI (0.5.8 for 0.5.4), Redis and the API inside it, nothing published
 # to the host - runs every live check of CI's live job that concerns 0.5.4's execution and records:
 # the commit, the wheel's sha256, the image digest, the versions, and each check's output.
 set -euo pipefail
@@ -19,7 +19,7 @@ cat > "$work/inside.sh" <<'INSIDE'
 set -u
 apt-get update -qq >/dev/null && apt-get install -y -qq redis-server >/dev/null 2>&1
 redis-server --daemonize yes --port 6379 >/dev/null
-pip install -q "/dist/$(ls /dist)[studio]" gleitzeit==0.5.8 >/dev/null 2>&1
+pip install -q "/dist/$(ls /dist)[studio]" gleitzeit==0.6.0 >/dev/null 2>&1
 gleitzeit serve --api-port 8011 > /out/serve.log 2>&1 &
 for i in $(seq 1 60); do python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8011/health')" 2>/dev/null && break; sleep 2; done
 export GLEITZEIT_API_URL=http://127.0.0.1:8011

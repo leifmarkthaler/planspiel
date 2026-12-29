@@ -1,8 +1,8 @@
 """
 Declarative scenarios - a model of nodes and triggers, compiled into an
-ordinary scenario module (docs/design/declarative-model.md). One engine, two
+ordinary scenario module. One engine, two
 ways to write a scenario: the compiled module schedules events with
-core.schedule, draws with core.keyed and returns deciders from handle(), as
+core.schedule, draws with core.internal and returns deciders from handle(), as
 a procedural scenario does. Event-driven: nothing is evaluated without a
 trigger, there is no global tick.
 
@@ -10,17 +10,17 @@ Inspired by the R packages simcausal (Sofrygin, van der Laan & Neugebauer,
 JSS 81(2), 2017) and simDAG (Denz & Timmesfeld, JSS 116(2), 2026);
 implemented independently.
 
-    M = Model("lab", version="0.1.0", horizon_min=7 * 1440, subjects=10, arrival="(index - 1) * 60",
-              params={"p_inf": 0.3})
+    M = Model("example", version="0.1.0", horizon_min=7 * 1440, subjects=10, arrival="(index - 1) * 60",
+              params={"p_a": 0.3})
     M.baseline("age", "uniform(1, 16)", observed=True)
-    M.state("infected", init="bernoulli(p_inf)")
-    M.state("crp", init="5", update="previous('crp') + (20 if infected else -2) + normal(0, 2)",
+    M.state("factor_a", init="bernoulli(p_a)")
+    M.state("factor_b", init="5", update="previous('factor_b') + (20 if factor_a else -2) + normal(0, 2)",
             on=[every(360)])
-    M.measure("crp_lab", of="crp + normal(0, 3)", on=["start", "decided:order_lab"], delay=60)
-    M.event("sepsis", when="crp > 150", mode="once", terminal=True)
-    M.action("treat", role="physician", fields={"antibiotics": {"type": "bool"}},
-             on=["released:crp_lab"], effects=[set_("infected", "False", delay=720, when="antibiotics")])
-    M.outcome("sepsis", "occurred('sepsis')", kind="flag", better="lower", safety=True)
+    M.measure("test_1", of="factor_b + normal(0, 3)", on=["start", "decided:order_test"], delay=60)
+    M.event("critical", when="factor_b > 150", mode="once", terminal=True)
+    M.action("treat", role="physician", fields={"treatment": {"type": "bool"}},
+             on=["released:test_1"], effects=[set_("factor_a", "False", delay=720, when="treatment")])
+    M.outcome("critical", "occurred('critical')", kind="flag", better="lower", safety=True)
     compile_into(globals(), M)          # in the scenario's module: it now has the scenario contract
 
 Triggers: "start" (the subject's start), an event's name, "released:<measure>",
@@ -34,8 +34,8 @@ from typing import Any, Callable, Dict, List, Optional, Union
 from .. import core
 from .expr import Expr, ExprError, parse
 
-COMPILER_VERSION = "0.4.0"
-# the canonical model's own schema (decision 0029): 2 records the declaration order - the compiler
+COMPILER_VERSION = "0.5.5"
+# the canonical model's own schema: 2 records the declaration order - the compiler
 # evaluates nodes, hooks, interventions, outcomes and an action's fields in it, and canonical JSON
 # sorts keys, so without it two models that behave differently had one digest. A spec without
 # "model_schema" is schema 1: its digest is computed as it was recorded, and it binds no order.
@@ -127,6 +127,9 @@ class Model:
         released `delay` minutes later - visible from release."""
         if not on:
             raise ModelError(f"measure {name}: at least one trigger")
+        if opportunity is not None and parse(opportunity).draws:
+            raise ModelError(f"measure {name}: a random call in its opportunity - an opportunity names a draw, "
+                             f"it is not drawn")
         self._add(name, "measure", of=parse(of).text, on=[_trigger(t) for t in on], delay=int(delay),
                   visible_to=visible_to, opportunity=parse(opportunity).text if opportunity is not None else None,
                   doc=doc)
@@ -210,7 +213,7 @@ class Model:
     def reveals(self, node: str, field: str, reason: str) -> "Model":
         """Declare that an observed field reveals a hidden node - intended (the information
         check then reports it as declared). `field`: the observation's path, e.g.
-        "measurements.crp_lab.value", or "*" for every field."""
+        "measurements.test_1.value", or "*" for every field."""
         self.revealing.setdefault(node, {})[field] = reason
         return self
 
@@ -396,7 +399,11 @@ def policy_problems(spec: Dict) -> List[str]:
 
 PRIORITIES = {"start": 0, "update": 1, "set": 1, "occur": 2, "collect": 3, "release": 4, "condition": 5,
               "hook": 5, "decide": 6}
-KEY_SCHEME = "[subject, mechanism, opportunity, slot]; opportunity: baseline | init | [minute, n] | g | do"
+KEY_SCHEME = ("[subject, mechanism, opportunity] with the draw's family and its static site in the expression; "
+              "opportunity: baseline | init | at | after | [minute, n] | g of a periodic update | "
+              "['g', g] of a periodic measure | a measure's declared opportunity | "
+              "['do', opportunity] under an intervention on an assignment | "
+              "['do', minute] under an intervention on a delayed set effect")
 
 
 # ---------------------------------------------------------------- static checks

@@ -1,4 +1,4 @@
-"""Carried declarative models (decision 0029, 0.5.4): a model travels as its canonical spec - the
+"""Carried declarative models (0.5.4): a model travels as its canonical spec - the
 scenario argument every Gleitzeit task receives - and is compiled in memory on the worker; no file to
 install, no code imported. Checked here through the task functions themselves (offline)."""
 import json
@@ -117,7 +117,7 @@ def test_the_ci_model_file_is_the_current_canonical_model():
     (lambda s: s.update(horizon_min=11 * 365 * 1440), "horizon"),
 ])
 def test_a_carried_model_is_bounded_before_it_is_built(change, message):
-    """Executable content from data (the auditor's boundary): size, horizon and periodic triggers are
+    """Executable content from data (the boundary): size, horizon and periodic triggers are
     bounded before anything is compiled."""
     spec = _spec()
     change(spec)

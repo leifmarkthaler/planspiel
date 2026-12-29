@@ -17,14 +17,18 @@ priorities of PRIORITIES (lower first among the events of one minute):
     hook      procedural code (fn(state, subject))
     decide    the decision of a role about the subject is due - handle() returns its key
 
-Randomness: every draw is core.keyed(state, "model:<mechanism>",
-[subject, mechanism, opportunity, slot], at=<the minute it takes effect>) -
-no counters, so an opportunity that exists under two policies gets the same
-disturbance. Opportunities: "baseline", "init", the schedule index g of a
-periodic update, [minute, n] for one triggered at a minute (n: its index
-among this mechanism's opportunities of the subject in that minute), a
-measure's declared `opportunity`, "do" for an intervention, "after" for a
-drawn event time (an initial condition: drawn at the start, at = start).
+Randomness: every draw is core.internal(state, "model:<mechanism>", "expr",
+<family>, [subject, mechanism, opportunity], <static site>, at=<the minute it
+takes effect>) - no counters, so an opportunity that exists under two
+policies gets the same disturbance, and a branch of an expression that is
+not evaluated does not move the other calls. Opportunities: "baseline", "init", "at" and "after" for an
+event's drawn time (initial conditions: drawn at the start, at = start), the
+schedule index g of a periodic update, ["g", g] of a periodic measure,
+[minute, n] for an update, a condition or a collection triggered at a minute
+(n: its index among this mechanism's opportunities of the subject in that
+minute), a measure's declared `opportunity`, ["do", opportunity] under an
+intervention on an assignment and ["do", minute] under an intervention on a
+delayed set effect.
 
 Subject state (state["patients"][id]): `hidden` (states, unobserved baselines,
 hidden event times), `seen` (observed baselines and events), `released`
@@ -174,8 +178,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
 
     def evaluate(state: Dict, p: Dict, text: str, mechanism: str, opp, at: int, extra=None) -> Any:
         e = E[text]
-        draw = (lambda i: core.keyed(state, f"model:{mechanism}", [p["id"], mechanism, opp, i], at=at)) \
-            if e.draws else None
+        draw = (lambda site, family: core.internal(state, f"model:{mechanism}", "expr", family,
+                                                   [p["id"], mechanism, opp], site, at)) if e.draws else None
         return e.evaluate(env(state, p, extra), draw, node_fn(state, p))
 
     def intervened(state: Dict, node: str) -> Optional[Dict]:
@@ -522,6 +526,8 @@ def build(model: Model, module_name: str) -> Dict[str, Any]:
         DECLARED_POLICIES.setdefault(pol["role"], {})[pname] = declared_policy(pname)
     return {
         "SCENARIO": SCENARIO, "MODEL": spec, "MODEL_DIGEST": model_digest, "ACTIONS": ACTIONS,
+        # one pending key per role and subject ({role}:{role}/{subject}): the declared maximum (planspiel.capacity)
+        "MAX_PENDING": lambda state: {r: len(state["patients"]) for r in roles},
         "ROLES": {r: {"doc": f"the {r}"} for r in roles}, "DECIDES": bool(roles), "WORLD": WORLD, "METRICS": METRICS,
         "HIDDEN_KEYS": tuple(hidden_keys), "DECLARED_POLICIES": DECLARED_POLICIES,
         "REVEALING": {r: copy.deepcopy(spec.get("revealing", {})) for r in roles},

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """
+For the sampling kernel of 0.5.5 (sampling protocol 2): the keyed uniform R is the K1 uniform
+(docs/random-streams.md).
+
 An independent implementation of the causal reference in SimPy - written from
 docs/validation/causal-reference-spec.md only. It imports nothing from Planspiel
 (tests/test_independent_comparator.py enforces it), so agreement with Planspiel
@@ -35,7 +38,8 @@ def R(seed: int, variable: str, key: str) -> float:
     """The keyed uniform of section 2."""
     payload = json.dumps([seed, variable, key], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     h = hashlib.sha256(b"keyed|" + payload.encode("utf-8")).digest()
-    return int.from_bytes(h[:8], "big") / 2 ** 64
+    m = int.from_bytes(h[:8], "big") >> 12                # K1: the first eight bytes without their lowest 12 bits
+    return (2 * m + 1) / 2 ** 53                         # the middle of one of 2**52 equal bins
 
 
 def rule(agent: str, decision: int) -> str:

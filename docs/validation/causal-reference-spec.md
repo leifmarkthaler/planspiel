@@ -24,8 +24,12 @@ only the high group against nobody: -0.10.
 
 ## 2. The keyed uniform R
 
-`R(s, variable, key)` = the first 8 bytes of
-`SHA-256( b"keyed|" + J([s, variable, key]) )`, read as a big-endian unsigned integer, divided by 2^64.
+`R(s, variable, key)`: let `p` be the first 8 bytes of
+`SHA-256( b"keyed|" + J([s, variable, key]) )`, read as a big-endian unsigned integer, and `m` the
+integer part of `p / 4096` (`p` without its lowest 12 bits; `0 <= m < 2^52`). Then
+`R = (2 m + 1) / 2^53` - the middle of the `m`-th of 2^52 equal bins of (0, 1). Every `R` is a
+binary64 number exactly; `R` is never 0 and never 1. (Up to Planspiel 0.5.4, sampling protocol 1, `R` was `p`
+divided by 2^64.)
 `J` is JSON with sorted keys, separators `","` and `":"`, no ASCII escaping, UTF-8 - for the list
 `[s, variable, key]`: e.g. `[7,"outcome_u","p03"]`.
 

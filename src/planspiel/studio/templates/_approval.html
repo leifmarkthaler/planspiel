@@ -1,6 +1,7 @@
 <div class="state-box valid approval">
 <b>Approved</b> - the {{ a.kind }} of snapshot <code>{{ h[7:19] }}</code> as shown ({{ a.plan.worlds }} worlds, at most {{ a.plan.runs_at_most }}
-Gleitzeit runs, at most {{ a.plan.model_decisions_at_most }} model calls, at <code>{{ a.plan.gleitzeit }}</code>). This approval starts it once.
+Gleitzeit runs, {% if a.plan.model_decisions_at_most != "unknown" %}at most {{ a.plan.model_decisions_at_most }} model decisions{% else %}model decisions not bounded{% endif %}, {% if a.plan.model_attempts_at_most != "unknown" %}at most {{ a.plan.model_attempts_at_most }} model-call attempts (conditional on Gleitzeit's default retry policy){% else %}model-call attempts not bounded{% endif %}, {% if a.plan.provider_requests_at_most == 0 %}no provider requests{% else %}provider requests not bounded{% endif %}, at <code>{{ a.plan.gleitzeit }}</code>). This approval starts it once.
+{% for n in a.plan.notices or [] %}<div class="state-box" data-notice><b>Notice</b> - {{ n }}</div>{% endfor %}
 <form hx-post="/approvals/{{ a.id }}/start" hx-target="closest .approval" hx-swap="outerHTML" hx-disabled-elt="find button">
   <button class="retry primary" type="submit">Start the {{ a.kind }} in Gleitzeit</button>
 </form>

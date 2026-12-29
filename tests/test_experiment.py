@@ -5,37 +5,37 @@ import pytest
 from pydantic import ValidationError
 
 from planspiel import core
-from planspiel.experiment import (Experiment, invariants_check, outcome_lines, outcomes, playback_check, wilson,
+from planspiel.experiment import (Experiment, invariants_check, outcome_lines, outcomes, playback_check,
                                   world_id, world_of)
-from planspiel.scenarios import cauda_equina, contract, load, policies
-from planspiel.scenarios import spondylodiscitis as engine
-from planspiel.scenarios.spondylodiscitis_policies import POLICIES, resolve
+from planspiel.scenarios import illness_y, contract, load, policies
+from planspiel.scenarios import illness_x as engine
+from planspiel.scenarios.illness_x_policies import POLICIES, resolve
 
-SCENARIOS = ["spondylodiscitis", "cauda_equina"]
+SCENARIOS = ["illness_x", "illness_y"]
 
 
 def test_the_matrix():
     e = Experiment.model_validate({"name": "x", "seeds": {"start": 0, "stop": 2},
-                                   "worlds": {"patients": [1, 2], "spacing_min": [30, 0], "mri_units": [1]},
-                                   "agents": ["mri_now"]})
+                                   "worlds": {"patients": [1, 2], "spacing_min": [30, 0], "scan_2_units": [1]},
+                                   "agents": ["scan_now"]})
     configs = e.world_configs()
     assert len(configs) == 2 * 3                    # one patient: spacing 0 is left out
     # a file name in the archive - unchanged from before the runner knew WORLD
     assert world_id(configs[0], "ollama:qwen3.5:4b", engine.WORLD) == "s0-p1-sp30-u1-ollama_qwen3.5_4b"
-    assert world_of(configs[0]) == {"patients": 1, "spacing_min": 30, "mri_units": 1}
+    assert world_of(configs[0]) == {"patients": 1, "spacing_min": 30, "scan_2_units": 1}
 
 
 def test_an_axis_left_out_takes_its_default():
-    e = Experiment.model_validate({"name": "x", "seeds": [3], "agents": ["mri_now"]})
-    assert e.scenario == "spondylodiscitis"
-    assert e.world_configs() == [{"seed": 3, "patients": 1, "spacing_min": 30, "mri_units": 1}]
+    e = Experiment.model_validate({"name": "x", "seeds": [3], "agents": ["scan_now"]})
+    assert e.scenario == "illness_x"
+    assert e.world_configs() == [{"seed": 3, "patients": 1, "spacing_min": 30, "scan_2_units": 1}]
 
 
 def test_another_scenario_gets_its_own_axes_and_agents():
-    e = Experiment.model_validate({"name": "x", "scenario": "cauda_equina", "seeds": [0, 1],
+    e = Experiment.model_validate({"name": "x", "scenario": "illness_y", "seeds": [0, 1],
                                    "worlds": {"patients": [2], "spacing_min": [0]},
-                                   "agents": ["scan_first", "mri_all"]})
-    assert len(e.world_configs()) == 2 and e.engine() is cauda_equina
+                                   "agents": ["test_first", "scan_all"]})
+    assert len(e.world_configs()) == 2 and e.engine() is illness_y
 
 
 @pytest.mark.parametrize("bad", [
@@ -43,13 +43,13 @@ def test_another_scenario_gets_its_own_axes_and_agents():
     {"worlds": {"patients": ["two"]}},                             # wrong type
     {"worlds": {"patients": [True]}},                              # a bool is not an int here
     {"worlds": {"patients": []}},
-    {"agents": ["mri_now"]},                                       # spondylodiscitis' policy, not this one's
-    {"branching": {"of_agents": ["scan_first"], "alternatives": ["guess"]}},
+    {"agents": ["scan_now"]},                                       # illness_x' policy, not this one's
+    {"branching": {"of_agents": ["test_first"], "alternatives": ["guess"]}},
     {"scenario": "no_such_scenario"},
 ])
 def test_an_experiment_the_scenario_cannot_run_is_refused(bad):
     with pytest.raises(ValidationError):
-        Experiment.model_validate({"name": "x", "scenario": "cauda_equina", "seeds": [1], "agents": ["scan_first"],
+        Experiment.model_validate({"name": "x", "scenario": "illness_y", "seeds": [1], "agents": ["test_first"],
                                    **bad})
 
 
@@ -95,7 +95,7 @@ def test_the_checks_and_the_outcome_table_for_every_scenario(name):
         for seed in range(6):
             row = _world(sc, seed, policy, patients=2, spacing_min=0)
             assert playback_check(row, sc) is None and invariants_check(row, sc) is None
-            rows.append({**row, "agent": agent})
+            rows.append({"config": {}, **row, "agent": agent})     # a configuration, empty as before (S12 G6)
     table = outcomes(rows, sc)
     assert {t["agent"] for t in table} == set(policies(sc))
     reported = {t["metric"] for t in table}
@@ -109,25 +109,25 @@ def test_the_checks_and_the_outcome_table_for_every_scenario(name):
 def test_a_broken_invariant_is_reported():
     """In a recorded state (the runtime invariant) and in the records only - a
     double booking whose bookings have long left the state (the history)."""
-    row = _world(engine, 5, POLICIES["mri_now"], patients=2, spacing_min=0)
-    with_booking = next(s for s in row["steps"] if s["state"]["resources"]["mri"]["bookings"])
-    bookings = with_booking["state"]["resources"]["mri"]["bookings"]
+    row = _world(engine, 5, POLICIES["scan_now"], patients=2, spacing_min=0)
+    with_booking = next(s for s in row["steps"] if s["state"]["resources"]["scan_2"]["bookings"])
+    bookings = with_booking["state"]["resources"]["scan_2"]["bookings"]
     bookings.append(dict(bookings[0]))                             # a second scan in the same slot
     assert "booked twice at once" in invariants_check(row, engine)
-    row = _world(engine, 5, POLICIES["mri_now"], patients=2, spacing_min=0)
+    row = _world(engine, 5, POLICIES["scan_now"], patients=2, spacing_min=0)
     allocs = [a for s in row["steps"] for a in s["record"]["allocations"]]
-    assert all(not s["state"]["resources"]["mri"]["bookings"] for s in row["steps"][-1:])   # pruned at the end
+    assert all(not s["state"]["resources"]["scan_2"]["bookings"] for s in row["steps"][-1:])   # pruned at the end
     first = next(s["record"] for s in row["steps"] if s["record"]["allocations"])
-    first["allocations"].append({**allocs[0], "booking": "mri:99", "patient": "x"})   # same unit, same slot
+    first["allocations"].append({**allocs[0], "booking": "scan_2:99", "patient": "x"})   # same unit, same slot
     found = invariants_check(row, engine)
     assert "resource history" in found and "booked twice at once (history)" in found
 
 
 @pytest.mark.parametrize("bad", [{"agents": ["guess"]}, {"agents": []},
-                                 {"branching": {"of_agents": ["mri_now"], "depths": [1.5]}}])
+                                 {"branching": {"of_agents": ["scan_now"], "depths": [1.5]}}])
 def test_a_wrong_experiment_is_refused(bad):
     with pytest.raises(ValidationError):
-        Experiment.model_validate({"name": "x", "seeds": [1], "agents": ["mri_now"], **bad})
+        Experiment.model_validate({"name": "x", "seeds": [1], "agents": ["scan_now"], **bad})
 
 
 def test_a_switching_policy_equals_a_branch():
@@ -136,12 +136,12 @@ def test_a_switching_policy_equals_a_branch():
     state, obs, n = start, engine.observations(start), 0
     while not state["done"]:
         n += 1
-        state, obs, _ = core.step(state, {p: resolve("mri_now>no_mri@3", n)(o) for p, o in obs.items()}, engine)
+        state, obs, _ = core.step(state, {p: resolve("scan_now>no_scan@3", n)(o) for p, o in obs.items()}, engine)
     original = engine.initial_state(4)
     o_obs = engine.observations(original)
     for _ in range(3):
-        original, o_obs, _ = core.step(original, {p: POLICIES["mri_now"](x) for p, x in o_obs.items()}, engine)
-    branched, _ = core.run(original, POLICIES["no_mri"], engine)
+        original, o_obs, _ = core.step(original, {p: POLICIES["scan_now"](x) for p, x in o_obs.items()}, engine)
+    branched, _ = core.run(original, POLICIES["no_scan"], engine)
     assert core.digest(branched) == core.digest(state)
 
 
@@ -149,7 +149,7 @@ def test_the_checks_on_a_recorded_world():
     start = engine.initial_state(5, patients=2, spacing_min=0)
     state, obs, steps = start, engine.observations(start), []
     while not state["done"]:
-        state, obs, record = core.step(state, {p: POLICIES["mri_now"](o) for p, o in obs.items()}, engine)
+        state, obs, record = core.step(state, {p: POLICIES["scan_now"](o) for p, o in obs.items()}, engine)
         steps.append({"record": record, "state": state})
     row = {"id": "w", "start": start, "steps": steps, "final_hash": core.digest(state), "config": {"patients": 2}}
     assert playback_check(row, engine) is None and invariants_check(row, engine) is None
@@ -157,14 +157,11 @@ def test_the_checks_on_a_recorded_world():
     assert "replays to another state" in playback_check(row, engine)
 
 
-def test_wilson():
-    assert wilson(0, 0) is None
-    low, high = wilson(126, 126)
-    assert high == 1.0 and 0.97 < low < 0.98
-
-
-def test_max_moments_beyond_a_gleitzeit_run_is_refused():
-    with pytest.raises(ValidationError, match="a Gleitzeit run holds 90"):
-        Experiment.model_validate({"name": "x", "seeds": [1], "agents": ["mri_now"], "max_moments": 200})
-    Experiment.model_validate({"name": "x", "seeds": [1], "agents": ["mri_now"], "max_moments": 200,
-                               "gleitzeit_max_moments": 240})          # the server's limits raised
+def test_both_moment_caps_only_tighten():
+    """Superseded 0.5.4 rule (max_moments above gleitzeit_max_moments refused): since 0.5.5 a run holds the capacity
+    computed for its cast and world (planspiel.capacity), and both fields are caps that only tighten it - a
+    max_moments of 200 is accepted and the run holds at most 90 (MAX_MOMENTS), a secondary cap of 2 holds 2."""
+    e = Experiment.model_validate({"name": "x", "seeds": [1], "agents": ["scan_now"], "max_moments": 200})
+    assert e.capacity_world("scan_now", 1, {})["K"] == 90
+    e = Experiment.model_validate({"name": "x", "seeds": [1], "agents": ["scan_now"], "gleitzeit_max_moments": 2})
+    assert e.capacity_world("scan_now", 1, {})["K"] == 2

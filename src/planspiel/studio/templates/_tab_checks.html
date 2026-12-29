@@ -3,9 +3,9 @@
 <div class="panel">
 <h2>Checks</h2>
 <div class="scroll"><table class="table">
-<tr><th>Check</th><th>Status</th><th>n</th><th>Passed</th><th>Failures</th></tr>
+<tr><th>Check</th><th>Status</th><th>Cases</th><th>Passed</th><th>Seeds</th><th>Configurations</th><th>Failures</th></tr>
 {% for c in s.checks or [] %}
-<tr><td>{{ c.check }}</td><td>{% if c.status %}<span class="badge {{ c.status|replace(' ', '-') }}">{{ c.status }}</span>{% else %}<span class="muted">not recorded</span>{% endif %}</td><td>{{ c.n }}</td><td>{{ c.passed }}</td>
+<tr><td>{{ c.check }}</td><td>{% if c.status %}<span class="badge {{ c.status|replace(' ', '-') }}">{{ c.status }}</span>{% else %}<span class="muted">not recorded</span>{% endif %}</td><td>{{ c.n }}</td><td>{{ c.passed }}</td><td>{{ c.seeds if c.seeds is defined and c.seeds is not none else "-" }}</td><td>{{ c.configurations if c.configurations is defined and c.configurations is not none else "-" }}</td>
 <td>{% if c.failures %}<details><summary>{{ c.failures|length }}</summary><pre data-json class="wrap">{{ c.failures|tojson(indent=1) }}</pre></details>{% else %}-{% endif %}</td></tr>
 {% endfor %}
 </table></div>

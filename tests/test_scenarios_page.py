@@ -33,7 +33,7 @@ def run(m, seed, policy, patients):
 
 @pytest.mark.parametrize("example,role,policies,observations", [
     ("binary", "patient", ["treat_none", "treat_all", "treat_high"], False),
-    ("infection", "physician", ["never", "always", "threshold"], True),
+    ("example", "physician", ["never", "always", "threshold"], True),
 ])
 def test_both_versions_give_the_same_worlds(example, role, policies, observations):
     d, p = block(f"# {example}.py - declarative"), block(f"# {example}.py - procedural")
@@ -49,7 +49,7 @@ def test_both_versions_give_the_same_worlds(example, role, policies, observation
 
 
 @pytest.mark.parametrize("marker", ["# binary.py - declarative", "# binary.py - procedural",
-                                    "# infection.py - declarative", "# infection.py - procedural"])
+                                    "# example.py - declarative", "# example.py - procedural"])
 def test_every_version_passes_every_check(marker):
     m = block(marker)
     assert not any(check_scenario(m, range(15)).values())

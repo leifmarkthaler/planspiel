@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from forced_provenance import annotate
 from planspiel import core
 from planspiel.experiment import Experiment, intervention_effects, intervention_jobs
 from planspiel.scenarios import causal_reference as cr
@@ -13,8 +14,14 @@ from planspiel.scenarios import effective, intervention, resolve, switch_problem
 
 def test_the_spec_is_parsed_and_wrong_ones_are_refused():
     assert intervention('treat_none!3={"treat": true}') == {"base": "treat_none", "k": 3, "decider": None,
-                                                            "action": {"treat": True}}
+                                                            "deciders": [], "action": {"treat": True}}
     assert intervention('treat_none!0|p01={"treat": true}')["decider"] == "p01"
+    # a bound key set (0.5.5): exactly these deciders, whoever else is due decides by the policy
+    two = intervention('treat_none!0|p01|p02={"treat": true}')
+    assert two["deciders"] == ["p01", "p02"] and two["decider"] == "p01"
+    assert effective('treat_none!0|p01|p02={"treat": true}', 1, "p03") == "treat_none"
+    assert effective('treat_none!0|p01|p02={"treat": true}', 1, "p02").startswith("do:")
+    assert switch_problem('treat_none!0||p02={"treat": true}')
     assert intervention("treat_none") is None and intervention("treat_none>treat_all@2") is None
     for bad in ['treat_none!x={"treat": true}', 'treat_none!2={not json', 'treat_none!2=[1]',
                 'treat_none!2', 'ollama:qwen!2={"treat": true}', 'a>b@1!2={"treat": true}']:
@@ -43,7 +50,7 @@ def run_spec(engine, start, spec, budget=200):
         n = state["decisions"] + 1
         actions = {k: resolve(engine, spec, n, None, k)(o) for k, o in observations.items()}
         state, observations, rec = core.step(state, actions, engine)
-        records.append(rec)
+        records.append(annotate(rec, spec, actions, engine))      # the provenance advance records (forced or scripted)
     return state, records
 
 
@@ -116,13 +123,15 @@ def test_descriptive_effects_count_changed_subjects():
     assert g["system"]["subjects"] == 6 and g["system"]["changed"] == int(y0 != y1) and g["replaced_decisions"] == 1
     assert g["system"]["mean_difference"] == round((int(y1) - int(y0)) / 6, 4)
     assert g["recipients"]["subjects"] == 1 and g["recipients"]["mean_difference"] == int(y1) - int(y0)
-    assert g["peers"] == {"subjects": 5, "changed": 0, "mean_difference": 0.0}     # no interference here
+    assert g["peers"] == {"subjects": 5, "observed_pairs": 5, "changed": 0,                   # no interference here
+                          "missing": {"original": 0, "branch": 0, "both": 0}, "only_original": 0, "only_branch": 0,
+                          "mean_difference": 0.0, "mean_n": 5}
 
 
 def test_a_rejected_intervention_is_counted_with_its_reason_and_left_out_of_the_effect():
     """An action the scenario refuses in that state is not an applied intervention."""
     o = original_row()
-    spec = 'treat_none!3={"treat":"yes"}'                     # not a bool: the form refuses it
+    spec = 'treat_none!3|p04={"treat":"yes"}'                 # not a bool: the form refuses it
     final, records = run_spec(cr, cr.initial_state(1, patients=6), spec)
     assert records[3]["invalid_actions"]
     branch = {"ok": True, "steps": [{"record": r, "state": None} for r in records[:-1]]
@@ -134,9 +143,9 @@ def test_a_rejected_intervention_is_counted_with_its_reason_and_left_out_of_the_
     assert (g["applied"], g["rejected"], g["not_eligible"], g["failed"]) == (0, 1, 0, 0)
     assert g["system"]["subjects"] == 0 and g["system"]["mean_difference"] is None
     assert sum(g["reasons"].values()) == 1
-    pairs[0]["decider"] = "p05"                               # not due at decision 4: not eligible
-    (g,) = intervention_effects(pairs, cr, "adverse")
-    assert g["not_eligible"] == 1 and g["decider"] == "p05"
+    pairs[0]["decider"] = "p05"                               # not due at decision 4, and p04 was forced instead:
+    (g,) = intervention_effects(pairs, cr, "adverse")           # a substitute, not merely not eligible (0.5.5)
+    assert g["substituted"] == 1 and g["not_eligible"] == 0 and g["decider"] == "p05"
 
 
 def test_effects_are_kept_apart_per_world_configuration():

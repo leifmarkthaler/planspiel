@@ -12,7 +12,12 @@ Which engine produced a record - from git, not from a hand-kept version number.
                        wheel, a container without git). The legacy fingerprint
                        (schema 1): kept unchanged in every record; what
                        same_engine compares for records without schema 2.
-        "fingerprint_schema": 2 (decision 0028) - the package's files split
+        "horizon_contract":   2 since 0.5.4 (horizon_contract()),
+        "sampling_protocol":  1 - the world-sampling protocol, written explicitly
+                       from 0.5.5; read by protocol_of(): a record
+                       without it is protocol 1 only for a verified release
+                       (RELEASES: version, simulation and source digest),
+        "fingerprint_schema": 2 - the package's files split
                        into three sets, each with its own digest (fingerprints):
         "simulation_digest":  everything that can influence a world - initial
                        states, scenarios, randomness, events, transitions,
@@ -51,22 +56,27 @@ import hashlib
 import os
 import platform
 import subprocess
-from typing import Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 ROOT = os.path.dirname(os.path.abspath(__file__))     # inside the package's repository (git -C works from any subfolder)
 SOURCE = (".py", ".toml", ".cfg", ".ini", ".json", ".md", ".yaml", ".yml")   # source and resources
 
-# ---------------------------------------------------------------- fingerprints (schema 2, decision 0028)
+# ---------------------------------------------------------------- fingerprints (schema 2)
 FINGERPRINT_SCHEMA = 2
 # the analysis and its reporting - files, relative to the package; reporting rules are scientifically
 # relevant (warnings, interval presentation, estimand descriptions, conclusions)
-ANALYSIS = ("analysis.py", "stats.py", "conditions.py", "tested_conditions.json", "report.py", "explain.py",
-            "validation.py", "validation3.py")
+ANALYSIS = ("analysis.py", "stats.py", "conditions.py", "tested_conditions.json", "tested_environments.json",
+            "report.py", "explain.py", "validation.py", "validation3.py")
 # the application: the browser interface (studio/ - every file in it, templates and static assets
 # included; absent from releases without it) - and the package
 # version (__init__.py holds nothing else; tests/test_identity_split.py enforces it)
 APPLICATION_DIR = "studio/"
 APPLICATION_FILES = ("__init__.py",)
+# evidence: records about the code - what a procedure found for it (temporal-integrity records, temporal.py).
+# Data only: JSON, never imported and never read as configuration. The directory is in no digest of the package -
+# a record names the simulation digest of the code it was made with, so it cannot be part of what that digest
+# covers - and has a digest of its own (evidence_digest), which a release states beside the others.
+EVIDENCE_DIR = "evidence/"
 
 
 def _git(*args: str, root: str = ROOT) -> Optional[str]:
@@ -77,7 +87,9 @@ def _git(*args: str, root: str = ROOT) -> Optional[str]:
         return None
 
 
-DEPENDENCIES = ("gleitzeit", "pydantic", "PyYAML")
+# NumPy and SciPy compute the keyed draws (sampling protocol 2) and the intervals: their versions are part of the
+# environment a world was made in and an analysis ran in (0.5.5). None where a package is not installed.
+DEPENDENCIES = ("gleitzeit", "pydantic", "PyYAML", "numpy", "scipy")
 
 
 def dependencies() -> Dict[str, Optional[str]]:
@@ -100,6 +112,8 @@ def source_digest(root: str = ROOT, deps: Optional[Dict] = None) -> str:
     files = []
     for folder, dirs, names in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        if (os.path.relpath(folder, root).replace(os.sep, "/") + "/").startswith(EVIDENCE_DIR):
+            continue                                           # records about the code, not the code
         files += [os.path.join(folder, n) for n in names if n.endswith(SOURCE)]
     for path in sorted(files, key=lambda f: os.path.relpath(f, root).replace(os.sep, "/")):
         rel = os.path.relpath(path, root).replace(os.sep, "/")
@@ -112,7 +126,10 @@ def source_digest(root: str = ROOT, deps: Optional[Dict] = None) -> str:
 
 def classify(rel: str) -> str:
     """simulation, analysis or application - for a path relative to the package. Unlisted files are
-    simulation: the conservative default (a new file can change a world until it is shown not to)."""
+    simulation: the conservative default (a new file can change a world until it is shown not to). A file under
+    EVIDENCE_DIR is "evidence": in no digest of the package."""
+    if rel.startswith(EVIDENCE_DIR):
+        return "evidence"
     if rel.startswith(APPLICATION_DIR) or rel in APPLICATION_FILES:
         return "application"
     if rel in ANALYSIS:
@@ -132,6 +149,8 @@ def package_files(root: str = ROOT) -> Dict[str, list]:
                 continue
             rel = os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/")
             kind = classify(rel)
+            if kind == "evidence":
+                continue
             if kind == "application" or name.endswith(SOURCE):
                 out[kind].append(rel)
     return {k: sorted(v) for k, v in out.items()}
@@ -152,6 +171,15 @@ def fingerprints(root: str = ROOT) -> Dict[str, str]:
     return {f"{kind}_digest": _digest_files(root, rels) for kind, rels in files.items()}
 
 
+def evidence_digest(root: str = ROOT) -> str:
+    """SHA-256 over the files under EVIDENCE_DIR (sorted relative paths, each path and its bytes) - the digest
+    of the packaged records, stated apart from the package's own digests, which do not cover them."""
+    base = os.path.join(root, *EVIDENCE_DIR.strip("/").split("/"))
+    rels = [os.path.relpath(os.path.join(folder, n), root).replace(os.sep, "/")
+            for folder, dirs, names in os.walk(base) for n in names if not n.startswith(".")]
+    return _digest_files(root, rels)
+
+
 def untracked_sources(root: str = ROOT) -> list:
     """Untracked source files under `root`, as paths relative to it (git
     prints them relative to the directory it runs in - `-C root`)."""
@@ -166,10 +194,234 @@ def engine_identity() -> Dict:
     return copy.deepcopy(_engine_identity())
 
 
+def environment() -> Dict:
+    """The environment of this process, as every identity it writes records it: the interpreter, the platform,
+    the dependency versions (NumPy and SciPy among them) and Gleitzeit's source digest."""
+    return engine_identity()["environment"]
+
+
+def numerical_tuple(environment: Any) -> Dict:
+    """The tuple a recorded `environment` is classified by (stats.environment_state): the interpreter's
+    major.minor (`python`; the full version beside it as `python_full`, recorded and not matched), `numpy`,
+    `scipy`, `system` and `machine`. A part that the record does not hold is None - a record written before
+    NumPy and SciPy were recorded, a package that is not installed, no environment at all. This is the one
+    function that classifies an environment. The tuple leaves out the C library, the processor's features and
+    the build of the SciPy wheel."""
+    env = environment if isinstance(environment, dict) else {}
+    deps = env.get("dependencies") if isinstance(env.get("dependencies"), dict) else {}
+    full = env.get("python") if isinstance(env.get("python"), str) else None
+    parts = (full or "").split(".")
+    where = env.get("platform").split(" ") if isinstance(env.get("platform"), str) else []
+    return {"python": ".".join(parts[:2]) if len(parts) >= 2 and all(parts[:2]) else None, "python_full": full,
+            "numpy": deps.get("numpy"), "scipy": deps.get("scipy"),
+            "system": where[0] if len(where) == 2 and where[0] else None,
+            "machine": where[1] if len(where) == 2 and where[1] else None}
+
+
 # The kernel's horizon contract (core.run_events): 2 since 0.5.4 - inclusive observation window [0, H],
 # exclusive decision window [0, H). An identity without the field was recorded under contract 1 (0.5.3
 # and earlier: the horizon checked after an event). Kept here - core imports identity, not the reverse.
 HORIZON_CONTRACT = 2
+
+
+# The world-sampling protocol a producer writes:
+#   1  the sampling of 0.5.4 and earlier (no field: a verified release) and of the 0.5.5 development builds before
+#      the sampling switch, which wrote the field explicitly (interim producers);
+#   2  the kernel of 0.5.5: the midpoint uniform, internal addresses, static expression sites, the library
+#      transforms, one uniform per normal, and the stream names of the renamed scenarios.
+# A record's protocol says how its numbers were drawn; this code draws under 2 and reads 1 and 2. Kept outside
+# the simulation state and outside a model's specification digest.
+SAMPLING_PROTOCOL = 2
+KNOWN_PROTOCOLS = (1, 2)
+
+# Verified release fingerprints: version, simulation digest and source digest together, computed from each
+# release's tagged package tree with that release's own identity code (the published wheels hold the same package
+# files). A record without the field is protocol 1 only when its producer is one of these - a version alone, or a
+# development build calling itself 0.5.4, is not.
+RELEASES = (
+    {"version": "0.5.3", "commit": "47e4f4b8b1ac5270f7af305cbda8c76cc8d557b9",
+     "simulation_digest": "sha256:86ab613384d71c7c7aec8ff24db1c314fa50d18c6351c1c5295d310b4abb8183",
+     "source_digest": "sha256:5ac2c4dde377a24d386a793dd1b32192a5cc974c7a4469cfc9e3f7385cc63ae8"},
+    {"version": "0.5.4", "commit": "6157168891f143cf650b823b14f0969eeacca4a0",
+     "simulation_digest": "sha256:04d645e63940d74899bbf421c5dd276f2c81842b1a8626e9c66edc8eb278a280",
+     "source_digest": "sha256:67b84e56aee8cfffd88703d5d7e76312bf28224c4f540db56b53ab12b54151e7"},
+)
+
+
+class ProducerRefused(ValueError):
+    """A producer identity that cannot be read, or that is not compatible - refused with its reason, before the
+    record is used (resume, replay, analysis, export) or before a worker does new work."""
+
+
+def protocol_of(identity: Any) -> int:
+    """The sampling protocol a record was made under - or ProducerRefused, naming why:
+    a field present is its value (an exact integer, a known protocol, never on a verified release); a field absent
+    is 1 only for a verified release fingerprint (RELEASES: version, simulation digest and source digest); anything
+    else - no identity, a version alone, an unknown or contradictory producer, a wrong type - is refused."""
+    if not isinstance(identity, dict) or not identity:
+        raise ProducerRefused(f"no producer identity ({type(identity).__name__}) - its sampling protocol is unknown")
+    for field in ("version", "simulation_digest", "source_digest"):
+        if field in identity and identity[field] is not None and type(identity[field]) is not str:
+            raise ProducerRefused(f"producer {field}: a string, not {identity[field]!r}")
+    if "horizon_contract" in identity and type(identity["horizon_contract"]) is not int:
+        raise ProducerRefused(f"producer horizon_contract: an exact integer, not {identity['horizon_contract']!r}")
+    tup = (identity.get("version"), identity.get("simulation_digest"), identity.get("source_digest"))
+    release = next((r for r in RELEASES if (r["version"], r["simulation_digest"], r["source_digest"]) == tup), None)
+    if "sampling_protocol" in identity:
+        value = identity["sampling_protocol"]
+        if type(value) is not int:
+            raise ProducerRefused(f"sampling_protocol: an exact integer, not {value!r}")
+        if release is not None:
+            raise ProducerRefused(f"sampling_protocol {value} on the verified release {release['version']} - the "
+                                  "releases wrote no such field: the identity contradicts itself")
+        if value not in KNOWN_PROTOCOLS:
+            raise ProducerRefused(f"sampling_protocol: protocol {value} is not one this Planspiel knows "
+                                  f"({list(KNOWN_PROTOCOLS)})")
+        # the compatibility core, on its own: a producer that writes the field writes all of it
+        for field in ("simulation_digest", "source_digest"):
+            if not isinstance(identity.get(field), str) or not identity[field]:
+                raise ProducerRefused(f"producer {field}: missing - an identity with a sampling protocol names its "
+                                      "code; without it no two producers can be shown to be the same")
+        if "horizon_contract" not in identity:
+            raise ProducerRefused("producer horizon_contract: missing - an identity with a sampling protocol names "
+                                  "its horizon contract")
+        return value
+    if release is not None:
+        return 1
+    named = [r for r in RELEASES if r["version"] == tup[0]]
+    same_code = [r for r in RELEASES if (r["simulation_digest"], r["source_digest"]) == tup[1:]]
+    if same_code:
+        raise ProducerRefused(f"version {tup[0]!r} and the digests of release {same_code[0]['version']} contradict "
+                              "each other - an unverified producer with no sampling protocol")
+    if named:
+        raise ProducerRefused(f"version {tup[0]} with other digests than the verified {tup[0]} release (simulation "
+                              f"{str(tup[1])[:19]}, source {str(tup[2])[:19]}) - not a verified release, and no "
+                              "sampling protocol recorded")
+    if tup[1] is not None and tup[0] is not None and "fingerprint_schema" in identity and "horizon_contract" in identity:
+        raise ProducerRefused(f"no sampling protocol in the identity of a current producer ({tup[0]}, simulation "
+                              f"{str(tup[1])[:19]}) - a development build from before the field")
+    raise ProducerRefused(f"no sampling protocol, and not a verified release (version {tup[0]!r}, simulation "
+                          f"{str(tup[1])[:19]}, source {str(tup[2])[:19]}) - an unknown producer")
+
+
+OWN = object()      # "this process's engine" - a default no recorded value (None included) can stand for
+
+
+def compatibility(identity: Any = OWN) -> Dict:
+    """What a graph carries to its workers, and what new work must share with the code it continues: the horizon
+    contract, the simulation digest and the sampling protocol - of `identity`, read by protocol_of (None or a
+    missing identity is refused, never taken for this process's), or of this process's engine when no identity is
+    given at all. Platform, timing, the environment and run identity are not part of it."""
+    e = engine_identity() if identity is OWN else identity
+    protocol = protocol_of(e)                  # refuses no identity, an unreadable or unknown one; exact types
+    # protocol_of has checked the horizon's type where it is given; absent, a release's default (1) applies
+    return {"horizon_contract": e.get("horizon_contract", 1), "simulation_digest": e.get("simulation_digest"),
+            "sampling_protocol": protocol}
+
+
+TRIPLE_TYPES = {"horizon_contract": int, "simulation_digest": str, "sampling_protocol": int}
+
+
+def _exact(field: str, value: Any) -> bool:
+    """The triple's types, exactly: an integer is no boolean, float or text; a digest is text."""
+    return type(value) is TRIPLE_TYPES[field] and (field != "simulation_digest" or bool(value))
+
+
+def check_worker(expected: Dict) -> None:
+    """A worker's own code against the triple its graph carries (compatibility) - before the task draws or does
+    any other work: ProducerRefused ("Planspiel compatibility refusal: <field> ...") on the first difference, or
+    when the triple is incomplete."""
+    mine = compatibility()
+    if not isinstance(expected, dict):
+        raise ProducerRefused(f"Planspiel compatibility refusal: the graph carries no compatibility triple "
+                              f"({expected!r})")
+    for field in ("horizon_contract", "simulation_digest", "sampling_protocol"):
+        if field not in expected:
+            raise ProducerRefused(f"Planspiel compatibility refusal: {field} missing from the graph's triple")
+        if not _exact(field, expected[field]):
+            raise ProducerRefused(f"Planspiel compatibility refusal: {field} - the graph carries {expected[field]!r}, "
+                                  f"not an exact {TRIPLE_TYPES[field].__name__}; nothing was drawn")
+        if expected[field] != mine[field]:
+            raise ProducerRefused(f"Planspiel compatibility refusal: {field} - the graph expects "
+                                  f"{str(expected[field])[:26]}, this worker has {str(mine[field])[:26]}; nothing "
+                                  "was drawn")
+
+
+def known_protocols() -> Dict[str, Tuple[int, str]]:
+    """The sampling protocol that is known for a simulation digest independently of any record:
+    {simulation digest: (protocol, how it is known)} - this process's own code (the protocol it writes) and the
+    verified releases (protocol 1, the release table). A digest that is not here says nothing: another build is
+    not dated by its digest. Reads this process's identity once."""
+    mine = compatibility()
+    known = {r["simulation_digest"]: (1, f"the verified release {r['version']}") for r in RELEASES}
+    known[mine["simulation_digest"]] = (mine["sampling_protocol"], "this code")
+    return known
+
+
+def protocol_contradiction(triple: Dict, known: Dict[str, Tuple[int, str]]) -> Optional[str]:
+    """Why a readable producer's triple (compatibility) contradicts what is known for its simulation code - or
+    None. A record cannot have been made by known code under another protocol than that code's."""
+    found = known.get(triple.get("simulation_digest"))
+    if found is None or found[0] == triple["sampling_protocol"]:
+        return None
+    return (f"its producer states sampling protocol {triple['sampling_protocol']} for simulation "
+            f"{str(triple['simulation_digest'])[:26]}, and protocol {found[0]} is known for that code ({found[1]}) "
+            "- the record contradicts the code it names")
+
+
+def verify_producer(identity: Any, where: str, against: Any = OWN) -> int:
+    """A recorded producer that new work would build on (a checkpoint's source, a replayed original): readable
+    (protocol_of), not in contradiction with the protocol known for its simulation code (known_protocols - an
+    explicit `against` is held to that too and cannot hide it), and compatible with `against` (this process's
+    engine, by default) - the same horizon contract, simulation digest and sampling protocol. Returns the
+    protocol; ProducerRefused naming `where` otherwise."""
+    try:
+        theirs = compatibility(identity)
+    except ProducerRefused as e:
+        raise ProducerRefused(f"{where}: {e}") from None
+    mine = compatibility(against)
+    known = known_protocols()
+    for triple in (theirs, mine):
+        why = protocol_contradiction(triple, known)
+        if why:
+            raise ProducerRefused(f"{where}: {why}")
+    for field in ("horizon_contract", "sampling_protocol", "simulation_digest"):
+        if theirs[field] != mine[field]:
+            raise ProducerRefused(f"{where}: recorded under {field} {str(theirs[field])[:26]} - this code has "
+                                  f"{str(mine[field])[:26]}; new work cannot continue it (a fresh run from the seed "
+                                  "is a separate request)")
+    return theirs["sampling_protocol"]
+
+
+def homogeneous(identities, what: str) -> int:
+    """One readable, homogeneous producer across `identities` ((where, identity) pairs) - for the intake of recorded
+    rows into analysis or export: every protocol readable, none in contradiction with the protocol known for its
+    simulation code (known_protocols: this process's identity is read once per call, not per record), and the
+    same horizon contract, simulation digest and protocol throughout. Returns the protocol; ProducerRefused on the
+    first unreadable, contradicting or mixed identity. A homogeneous set of another build, or of a verified
+    release, is read as before: it need not be replayable here."""
+    first, at = None, None
+    known = None
+    for where, ident in identities:
+        try:
+            c = compatibility(ident)
+        except ProducerRefused as e:
+            raise ProducerRefused(f"{what}: {where}: {e}") from None
+        if known is None:
+            known = known_protocols()
+        why = protocol_contradiction(c, known)
+        if why:
+            raise ProducerRefused(f"{what}: {where}: {why}")
+        if first is None:
+            first, at = c, where
+        elif c != first:
+            field = next(f for f in ("sampling_protocol", "horizon_contract", "simulation_digest") if c[f] != first[f])
+            raise ProducerRefused(f"{what}: mixed producers - {where} has {field} {str(c[field])[:26]}, {at} has "
+                                  f"{str(first[field])[:26]}; one homogeneous producer is required (an engine "
+                                  "override does not change this)")
+    if first is None:
+        raise ProducerRefused(f"{what}: no producer identity to read")
+    return first["sampling_protocol"]
 
 
 def horizon_contract(identity: Optional[Dict]) -> int:
@@ -208,6 +460,7 @@ def _engine_identity() -> Dict:
         "source_digest": source_digest(ROOT),      # schema 1, unchanged (legacy records compare by it)
         "fingerprint_schema": FINGERPRINT_SCHEMA,
         "horizon_contract": HORIZON_CONTRACT,
+        "sampling_protocol": SAMPLING_PROTOCOL,     # explicit from the first producer with the field
         **fingerprints(ROOT),
         "environment": {"python": platform.python_version(), "platform": f"{platform.system()} {platform.machine()}",
                         "dependencies": deps, "gleitzeit_source_digest": gz.get("source_digest")},
@@ -259,9 +512,11 @@ def scenario_identity(engine) -> Dict:
                     "it reads are not identified"}
 
 
-FROZEN = ("version", "horizon_contract", "simulation_digest", "analysis_digest", "application_digest")
+FROZEN = ("version", "horizon_contract", "sampling_protocol", "simulation_digest", "analysis_digest",
+          "application_digest")
 FROZEN_WHY = {"version": "Planspiel was updated",
               "horizon_contract": "the horizon semantics differ",
+              "sampling_protocol": "the sampling protocol differs",
               "simulation_digest": "the simulation code differs",
               "analysis_digest": "the analysis code differs",
               "application_digest": "the runner or Studio code differs (for example after a Planspiel update)"}
@@ -306,6 +561,13 @@ def same_engine(a: Dict, b: Dict) -> bool:
     a, b = a or {}, b or {}
     if horizon_contract(a) != horizon_contract(b):
         return False                       # other horizon semantics: another experiment, whatever the digests
+    try:
+        if protocol_of(a) != protocol_of(b):
+            return False                   # another sampling protocol: another experiment, whatever the digests
+    except ProducerRefused:
+        if "sampling_protocol" in a or "sampling_protocol" in b:
+            return False                   # a field that cannot be read: never the same engine
+        # neither records a protocol and neither is a verified release: the legacy rule below decides, unchanged
     if a.get("simulation_digest") and b.get("simulation_digest"):
         return a["simulation_digest"] == b["simulation_digest"]
     if a.get("source_digest") and b.get("source_digest"):

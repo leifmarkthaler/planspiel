@@ -50,13 +50,15 @@ def test_the_oracles_import_nothing_from_planspiel():
 
 
 @pytest.mark.parametrize("seed,variable,key,value", [
-    (0, "baseline_x", "p01", 0.5413002848244808),
+    (0, "baseline_x", "p01", 0.5413002848244809),
     (7, "outcome_u", "p10", 0.6837884982488925),
-    (123, "baseline_x", ["p01", 0], 0.11843734205759211),
-    (2 ** 40, "outcome_u", "p99", 0.824050884805728),
+    (123, "baseline_x", ["p01", 0], 0.11843734205759204),
+    (2 ** 40, "outcome_u", "p99", 0.8240508848057281),
 ])
 def test_known_keyed_draw_vectors(seed, variable, key, value):
-    """Pinned values of the specification's keyed uniform - both implementations must give them."""
+    """Pinned values of the specification's keyed uniform - both implementations must give them. Since sampling
+    protocol 2 the uniform is the middle of one of 2**52 bins ((2m + 1) / 2**53, m the first eight bytes of the
+    hash shifted right by 12); the four values were recomputed with shasum and bc."""
     assert ind.keyed(seed, variable, key) == value
     assert core.keyed({"seed": seed}, variable, key) == value
 

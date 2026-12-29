@@ -1,4 +1,4 @@
-"""The computational identity split (decision 0028): simulation, analysis, application.
+"""The computational identity split: simulation, analysis, application.
 
 - the partition: every file of the package in exactly one set, unlisted files in simulation;
 - the dependency boundaries: nothing a world's execution reaches imports analysis or application code;
@@ -193,10 +193,16 @@ def test_playback_follows_the_simulation_fingerprint_only():
 
 def test_a_legacy_record_keeps_the_legacy_rule():
     here = identity.engine_identity()
+    # a record from before schema 2 - and so from before the sampling protocol field (0.5.5 S5: an identity with the
+    # field and without its simulation digest is incomplete, never the legacy shape)
     legacy = {k: v for k, v in here.items()
-              if k not in ("fingerprint_schema", "simulation_digest", "analysis_digest", "application_digest")}
-    assert same_engine(legacy, here) is True                     # same files: the legacy digest agrees
-    assert same_engine({**legacy, "source_digest": "sha256:older"}, here) is False   # as before - not reinterpreted
+              if k not in ("fingerprint_schema", "simulation_digest", "analysis_digest", "application_digest",
+                           "sampling_protocol")}
+    # across the protocol field: a record without it that is no verified release has no readable protocol, so it is
+    # never the same engine as a current one (0.5.5 S5); between two such records the legacy rule decides, unchanged
+    assert same_engine(legacy, here) is False
+    assert same_engine(legacy, dict(legacy)) is True             # same files: the legacy digest agrees
+    assert same_engine({**legacy, "source_digest": "sha256:older"}, legacy) is False   # as before - not reinterpreted
     assert same_engine({"commit": "a" * 40, "diff_hash": None}, {"commit": "a" * 40, "diff_hash": None}) is True
     assert same_engine({}, {}) is False
     assert same_analysis({**legacy, "source_digest": "sha256:older"}, here) is None       # cannot be compared

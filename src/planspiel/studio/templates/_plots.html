@@ -27,6 +27,7 @@ the computed interval is not shown. Dashed: an exploratory interval, asked for o
       </g>
       {% endfor %}
     </svg>
+    {% elif table|selectattr("value", "equalto", "unavailable")|list %}<p class="muted">No estimate of this measure could be computed - nothing to draw. The table gives the reason for each.</p>
     {% else %}<p class="muted">No comparison of this measure has an estimate (no complete pair) - nothing to draw.</p>{% endif %}
     <div class="scroll"><table class="table compact">
       <tr><th>Comparison</th><th>Difference</th><th>Interval</th><th>n</th><th>Seeds</th><th>Notes</th></tr>
@@ -45,8 +46,9 @@ the computed interval is not shown. Dashed: an exploratory interval, asked for o
 {% set outs = outcomes(e.summary) %}
 {% if outs %}
 <h2>Outcomes per agent</h2>
-<p class="muted small">Original worlds, every patient - the saved means (a rate: the share) with their saved 95 % intervals
-over seeds; none with fewer than two seeds. Synthetic - no clinical evidence.</p>
+{% for note in outs|map(attribute="non_finite")|select|unique %}<div class="state-box mismatch" data-non-finite>{{ note }}</div>{% endfor %}
+<p class="muted small">Original worlds, every subject - the saved means (a rate: the share) with their saved 95 % intervals
+over seeds; none with fewer than two seeds. Synthetic - illustrative only, not evidence about any real system.</p>
 {% for o in outs %}
 <div class="metric">
   <h4>{{ o.metric }}{% if o.first.unit %} ({{ o.first.unit }}){% endif %} <span class="muted small">{{ o.first.kind }}{% if o.first.better %} · {{ o.first.better }} is better{% endif %}{% if o.first.safety %} · safety{% endif %}</span></h4>
@@ -64,7 +66,9 @@ over seeds; none with fewer than two seeds. Synthetic - no clinical evidence.</p
   {% endif %}
   <div class="scroll"><table class="table compact"><tr><th>Agent</th><th>n</th><th>Seeds</th><th>Value</th></tr>
   {% for t in o.rows %}<tr><td>{{ t.agent }}</td><td>{{ t.n }}/{{ t.patients }}</td><td>{{ t.seeds }}{% if t.seeds is not none and t.seeds < few_seeds %} <span class="note warn">few seeds</span>{% endif %}</td>
-  <td>{% if t.rate is defined %}{{ t.true }}/{{ t.n }} = {{ t.rate }} {{ t.ci95_seeds or "-" }}{% elif t.counts is defined %}{% for k, v in t.counts.items() %}{{ k }}: {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}{% elif t.n %}mean {{ t.mean }} {{ t.ci95_seeds or "-" }} (min {{ t.min }}, max {{ t.max }}){% else %}never reached{% endif %}</td></tr>{% endfor %}
+  {# a quantity that could not be computed is "unavailable" with its saved reason; "-" stays for fewer than two seeds #}
+  {% set interval %}{% if t.ci95_reason %}interval unavailable ({{ t.ci95_reason }}){% else %}{{ t.ci95_seeds or "-" }}{% endif %}{% endset %}
+  <td>{% if t.rate is defined %}{{ t.true }}/{{ t.n }} = {{ t.rate }} {{ interval }}{% elif t.counts is defined %}{% for k, v in t.counts.items() %}{{ k }}: {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}{% elif t.n %}{% if t.mean_reason %}mean unavailable ({{ t.mean_reason }}){% else %}mean {{ t.mean }}{% endif %} {{ interval }} ({% if t.extrema_reason %}min, max unavailable ({{ t.extrema_reason }}){% else %}min {{ t.min }}, max {{ t.max }}{% endif %}){% else %}never reached{% endif %}</td></tr>{% endfor %}
   </table></div>
 </div>
 {% endfor %}
@@ -79,7 +83,8 @@ system. Recorded counts and mean differences; no interval and no inferential cla
 {% for i in e.summary.interventions %}
 <tr><td>{{ i.agent }}</td><td>{{ i.after_decision }}</td><td>{{ i.decider or "every decider due" }}</td><td><code>{{ i.action|tojson }}</code></td><td>{{ i.metric }}</td>
 <td>{{ i.applied }}/{{ i.worlds }}{% if i.failed %} · {{ i.failed }} failed{% endif %}{% if i.not_eligible %} · {{ i.not_eligible }} not eligible{% endif %}{% if i.rejected %} · {{ i.rejected }} rejected{% endif %}</td>
-{% for part in ("recipients", "peers", "system") %}{% set g = i[part] or {} %}<td>{{ g.changed }}/{{ g.subjects }} changed · mean {{ g.mean_difference }}</td>{% endfor %}</tr>
+{% for part in ("recipients", "peers", "system") %}{% set g = i[part] or {} %}<td>{% if g.observed_pairs is defined %}{{ g.changed }}/{{ g.observed_pairs }} observed pairs changed{% set missing = g.missing.original + g.missing.branch + g.missing.both %}{% if missing %} · {{ missing }}/{{ g.subjects }} pairs missing an outcome{% endif %}{% if g.only_original %} · {{ g.only_original }} only in the original{% endif %}{% if g.only_branch %} · {{ g.only_branch }} only in the branch{% endif %}{% else %}{{ g.changed }}/{{ g.subjects }} changed (as recorded: missing outcomes not separated){% endif %} · mean {% if g.mean_difference_reason %}unavailable ({{ g.mean_difference_reason }}){% elif g.mean_difference is not defined or g.mean_difference is none %}-{% else %}{{ g.mean_difference }}{% if g.mean_n is defined %} (n = {{ g.mean_n }}){% endif %}{% endif %}</td>{% endfor %}</tr>
+{% if i.checks and (i.checks.failed or i.checks.not_executed) %}<tr><td colspan="9"><span class="note warn">{% if i.checks.failed %}derived from {% if i.checks.branches %}{{ i.checks.branches }} branch{{ "es" if i.checks.branches != 1 else "" }} that failed a check{% else %}branches of an experiment in which a check failed that names no branch{% endif %} ({{ i.checks.failed|join(", ") }}){% endif %}{% if i.checks.failed and i.checks.not_executed %}; {% endif %}{% if i.checks.not_executed %}a check of its branches was not executed ({{ i.checks.not_executed|join(", ") }}){% endif %} - shown as recorded, not established</span></td></tr>{% endif %}
 {% endfor %}
 </table></div>
 {% endif %}

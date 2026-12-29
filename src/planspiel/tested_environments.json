@@ -1,0 +1,37 @@
+{
+ "about": "Numerical environments that were measured: the interpreter (major.minor), NumPy, SciPy, the system and the machine. Each row lists what was measured on that build and when (`measured`; the words are explained under `measurements`) - no more. A comparison counts an environment as tested when it is a row. Worlds made on one listed build and analysed on another are tested only as far as a measurement says so: the reference worlds end at the same recorded hashes on every row, and the analysis payload was compared between rows where `analysis_payload` is listed. The table is about numerical agreement between builds; it says nothing about whether an interval method is valid (docs/validation). A tuple leaves out the C library, the processor's features and the build of the SciPy wheel: two machines with the same tuple are assumed equal, not shown equal. Listed: native builds only.",
+ "match": ["python", "numpy", "scipy", "system", "machine"],
+ "measurements": {
+  "reference_worlds": "the 700 reference worlds end at the recorded hashes (tests/data/reference_hashes.json)",
+  "analysis_payload": "the analysis of a fixed set of recorded worlds gives the same payload (analysis.payload: estimates, intervals, states, counts) as on the other rows that list it",
+  "full_suites": "the full offline test suite ran on this build",
+  "validation_studies": "the validation studies of 0.5.5 (docs/validation) ran on this build"
+ },
+ "supported_platforms": [
+  {"system": "Darwin", "machine": "arm64"},
+  {"system": "Linux", "machine": "aarch64"},
+  {"system": "Linux", "machine": "x86_64"}
+ ],
+ "rows": [
+  {"python": "3.11", "numpy": "2.4.6", "scipy": "1.17.1", "system": "Darwin", "machine": "arm64", "measured_python": "3.11.10", "native": true, "measured": [
+   {"what": "full_suites", "date": "2026-12-26", "evidence": "the full offline suite at 064eecd (the last full run before this table was written); the release notes name the run at the released commit"},
+   {"what": "reference_worlds", "date": "2026-12-26", "evidence": "the build check at commit a28fa22: 700 of 700"},
+   {"what": "analysis_payload", "date": "2026-12-26", "evidence": "the build check at commit a28fa22: two analyses, ten comparisons and an outcome table; byte-identical on the four rows"}]},
+  {"python": "3.12", "numpy": "2.5.5", "scipy": "1.18.1", "system": "Darwin", "machine": "arm64", "measured_python": "3.12.7", "native": true, "measured": [
+   {"what": "full_suites", "date": "2026-12-26", "evidence": "the full offline suite at 064eecd (the last full run before this table was written); the release notes name the run at the released commit"},
+   {"what": "reference_worlds", "date": "2026-12-26", "evidence": "the build check at commit a28fa22: 700 of 700"},
+   {"what": "analysis_payload", "date": "2026-12-26", "evidence": "the build check at commit a28fa22: two analyses, ten comparisons and an outcome table; byte-identical on the four rows"},
+   {"what": "validation_studies", "date": "2026-12-26", "evidence": "docs/validation: the six studies run again for 0.5.5"}]},
+  {"python": "3.11", "numpy": "2.4.6", "scipy": "1.17.1", "system": "Linux", "machine": "aarch64", "measured_python": "3.11.18", "native": true, "measured": [
+   {"what": "reference_worlds", "date": "2026-12-26", "evidence": "the build check at commit a28fa22: 700 of 700, in a native container"},
+   {"what": "analysis_payload", "date": "2026-12-26", "evidence": "the build check at commit a28fa22: two analyses, ten comparisons and an outcome table; byte-identical on the four rows"}]},
+  {"python": "3.12", "numpy": "2.5.5", "scipy": "1.18.1", "system": "Linux", "machine": "aarch64", "measured_python": "3.12.16", "native": true, "measured": [
+   {"what": "reference_worlds", "date": "2026-12-26", "evidence": "the build check at commit a28fa22: 700 of 700, in a native container"},
+   {"what": "analysis_payload", "date": "2026-12-26", "evidence": "the build check at commit a28fa22: two analyses, ten comparisons and an outcome table; byte-identical on the four rows"}]},
+  {"python": "3.11", "numpy": "2.4.6", "scipy": "1.17.1", "system": "Linux", "machine": "x86_64", "measured_python": "3.11.18", "native": true, "measured": [
+   {"what": "reference_worlds", "date": "2026-12-28", "evidence": "one native run on a hosted Linux x86-64 machine at commit c56d63b, while this build was not yet listed: 700 of 700. In the same run the numbers of the fixed analysis (two analyses, ten comparisons and an outcome table: estimates, intervals and counts) equalled the saved numbers byte for byte. The whole payload with its states, as a listed build gives it, was not measured for this row: this row does not say analysis_payload"}]},
+  {"python": "3.12", "numpy": "2.5.5", "scipy": "1.18.1", "system": "Linux", "machine": "x86_64", "measured_python": "3.12.16", "native": true, "measured": [
+   {"what": "reference_worlds", "date": "2026-12-28", "evidence": "one native run on a hosted Linux x86-64 machine at commit c56d63b, while this build was not yet listed: 700 of 700. In the same run the numbers of the fixed analysis (two analyses, ten comparisons and an outcome table: estimates, intervals and counts) equalled the saved numbers byte for byte. The whole payload with its states, as a listed build gives it, was not measured for this row: this row does not say analysis_payload"}]}
+ ],
+ "incompatible": []
+}

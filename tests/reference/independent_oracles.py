@@ -5,7 +5,7 @@ parser (scenarios.effective / intervention). Shared with the production code are
 inputs named by the specifications: variable names ("baseline_x", "outcome_u"), patient ids ("p01"),
 the policy names and the agent-spec syntax.
 
-    keyed(seed, variable, key)              spec section 2: SHA-256(b"keyed|" + J([s, variable, key])) / 2^64
+    keyed(seed, variable, key)              spec section 2: SHA-256(b"keyed|" + J([s, variable, key])) -> K1: (2m + 1) / 2^53, m = the first 8 bytes >> 12
     causal(seed, patients, agent)           {pid: {high_risk, treated, adverse}}
     shared(seed, pairs, slots, agent)       {pid: {high_risk, requested, treated, adverse}}
 """
@@ -21,7 +21,8 @@ RULES = {"treat_none": lambda high: False, "treat_all": lambda high: True, "trea
 
 def keyed(seed: int, variable: str, key) -> float:
     j = json.dumps([seed, variable, key], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return int.from_bytes(hashlib.sha256(b"keyed|" + j.encode("utf-8")).digest()[:8], "big") / 2 ** 64
+    m = int.from_bytes(hashlib.sha256(b"keyed|" + j.encode("utf-8")).digest()[:8], "big") >> 12
+    return (2 * m + 1) / 2 ** 53          # K1: the middle of the bin, in this file's own code
 
 
 def decide(agent: str, moment: int, pid: str, high: bool) -> bool:

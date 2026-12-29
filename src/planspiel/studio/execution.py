@@ -1,9 +1,9 @@
-"""Execution from Studio: snapshot -> approval -> start, everything through Gleitzeit (decision 0030).
+"""Execution from Studio: snapshot -> approval -> start, everything through Gleitzeit.
 
 Studio runs no model and no world itself. It freezes what is to run, shows what that will cost, and
 on an explicit approval starts Planspiel's experiment runner as a separate process - which submits
-every world to Gleitzeit at the configured address (GLEITZEIT_API_URL; Gleitzeit 0.5.8's builder would
-otherwise go to localhost:8000 - F12).
+every world to Gleitzeit at the configured address (GLEITZEIT_API_URL, passed explicitly so that the address
+never depends on a default - F12).
 
 - A **snapshot** is a saved draft's model and experiment, frozen with the identities of the code that
   will run them; its hash (core.digest of the whole) names it. Snapshots are immutable: the same content
@@ -71,10 +71,13 @@ def check_experiment(text: str, spec: Optional[Dict]) -> Tuple[Optional[Dict], L
     """The experiment text as a mapping, validated against the draft's model - or why not."""
     if spec is None:
         return None, ["the draft's source does not read as a model - save a valid model first"]
+    from planspiel.settings import read_yaml
     try:
-        raw = yaml.safe_load(text or "")
+        raw = read_yaml(text or "")               # the experiment files' reader: settings written twice refused
     except yaml.YAMLError as exc:
         return None, [f"not YAML: {exc}"]
+    except ValueError as exc:
+        return None, [str(exc)]
     if not isinstance(raw, dict):
         return None, ["the experiment is a mapping (name: ..., seeds: ..., agents: [...])"]
     set_here = [k for k in NOT_FROM_THE_EXPERIMENT if k in raw]
@@ -82,10 +85,10 @@ def check_experiment(text: str, spec: Optional[Dict]) -> Tuple[Optional[Dict], L
         return None, [f"{', '.join(set_here)}: set by Studio (the draft's model) - leave it out"]
     try:
         with tempfile.TemporaryDirectory() as folder:
-            _with_model(raw, spec, folder)
+            exp = _with_model(raw, spec, folder)
     except Exception as exc:                          # noqa: BLE001 - pydantic and the model's own errors
         return None, [str(exc).replace("\n", " ")[:2000]]
-    return raw, []
+    return {**raw, **exp.decision_policy()}, []       # the decision policy resolved: snapshots and plans carry it
 
 
 def freeze(spec: Dict, experiment: Dict, draft: Dict) -> Dict:
@@ -147,30 +150,48 @@ def gleitzeit_client_version() -> Optional[str]:
 def plan(snapshot: Dict, kind: str) -> Dict:
     """What an approval approves: the experiment that will run and an upper bound of what it may do
     (experiment.execution_bound - F2): Gleitzeit runs (continuations, branches, interventions included),
-    logical decisions and provider requests (model calls), or "unknown" where no bound can be given."""
-    from planspiel.experiment import deterministic, execution_bound
+    logical decisions, model decisions and - conditional on Gleitzeit's default retry policy - model-call attempts;
+    provider requests are "unknown" with the reason unless there is no model at all."""
+    from planspiel.experiment import declared_names, deterministic, execution_bound
     raw = bounded(snapshot["experiment"]) if kind == "preview" else snapshot["experiment"]
     with tempfile.TemporaryDirectory() as folder:
         exp = _with_model(raw, snapshot["model"], folder)
         configs = exp.world_configs()
         agents = exp.agents_or_none()
         worlds = len(configs) * len(agents)
-        model_agents = [a for a in agents if not deterministic(exp.cast_of(a))]
+        model_agents = [a for a in agents if not deterministic(exp.cast_of(a), declared_names(exp))]
+        if exp.continuations is not None:      # a family: the parent is scripted; the children's model assignments
+            model_agents = list(dict.fromkeys(
+                (j["cast"] if isinstance(j["cast"], str) else ", ".join(f"{r}={a}" for r, a in sorted(j["cast"].items())))
+                for j in exp.child_jobs() if not deterministic(j["cast"], declared_names(exp))))
         bound = execution_bound(exp)
         default_subjects = int(snapshot["model"].get("subjects", 1))
         subjects = sorted({int(c.get("patients", default_subjects)) for c in configs})
         combos = [dict(zip(exp.parameters, v)) for v in __import__("itertools").product(*exp.parameters.values())] \
             if exp.parameters else []
         jobs = bound["jobs"]
+        fam = exp.continuations
+        notices = exp.notices()                 # what the file's reader should know before it runs (not errors)
         return {"kind": kind, "experiment": raw, "worlds": worlds,
-                "branch_jobs": jobs["branch_replays"] + jobs["branch_reruns"],
-                "intervention_jobs": jobs["intervention_replays"] + jobs["intervention_reruns"],
+                **({"notices": notices} if notices else {}),
+                "branch_jobs": jobs.get("branch_checkpoints", 0) + jobs.get("branch_reruns", 0),
+                "branch_method": bound.get("branch_method"),
+                "intervention_jobs": jobs.get("intervention_checkpoints", 0) + jobs.get("intervention_reruns", 0),
+                # a continuation family: its parents and every child occurrence the approval covers
+                **({"family": {"parents": jobs["prefix_parents"], "children": jobs["continuation_children"],
+                               "prefix": {"agent": fam.prefix.agent, "decisions": fam.prefix.decisions}}}
+                   if fam is not None else {}),
                 "agents": agents, "seeds": exp.seed_list(), "subjects_per_world": subjects,
                 "parameter_combinations": combos, "max_runs": exp.max_runs, "max_moments": exp.max_moments,
                 "runs_at_most": bound["submitted_workflows_at_most"],
                 "decisions_at_most": bound["logical_decisions_at_most"],
                 "model_agents": model_agents,
-                "model_decisions_at_most": bound["provider_requests_at_most"],
+                "model_decisions_at_most": bound["model_decisions_at_most"],
+                "model_attempts_at_most": bound["model_attempts_at_most"],
+                "attempts_assumption": bound["attempts_assumption"],
+                "provider_requests_at_most": bound["provider_requests_at_most"],
+                "provider_requests_reason": bound["provider_requests_reason"],
+                "metadata_requests": bound["metadata_requests"],
                 "bound": bound,
                 "timeout_s": PREVIEW_TIMEOUT_S if kind == "preview" else None,
                 "gleitzeit": gleitzeit_address(), "gleitzeit_client": gleitzeit_client_version()}

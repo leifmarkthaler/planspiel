@@ -18,7 +18,7 @@ def test_keyed_draws_leave_the_state_alone_and_repeat():
     a = [dist.exponential(s, "consult", 20, key=f"p{i}") for i in range(5)]
     assert core.digest(s) == before
     assert a == [dist.exponential(copy.deepcopy(s), "consult", 20, key=f"p{i}") for i in range(5)]
-    assert dist.bernoulli(s, "flag", 0.3, key="p1") == (core.keyed(s, "flag", "p1") < 0.3)   # as written by hand
+    assert dist.bernoulli(s, "flag", 0.3, key="p1") == (core.internal(s, "flag", "dist", "bernoulli", "p1") < 0.3)   # its own address
 
 
 def test_sequence_draws_advance_their_stream_only():

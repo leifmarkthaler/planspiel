@@ -1,9 +1,9 @@
 """
-An analytical causal reference - a MATHEMATICAL TEST SCENARIO, not a clinical
-model. Its true effects are known in closed form, so Planspiel's runs,
+An analytical causal reference - a MATHEMATICAL TEST SCENARIO, not a model of
+any real system. Its true effects are known in closed form, so Planspiel's runs,
 branches and statistics can be checked against them.
 
-Structural model (artificial parameters, no clinical meaning):
+Structural model (artificial parameters, no real-world meaning):
 
     X  ~ Bernoulli(0.5)                       baseline risk group (1: high)
     U  ~ Uniform(0, 1)                        the patient's outcome disturbance
@@ -204,3 +204,9 @@ POLICIES = {
     "treat_all": lambda obs: {"treat": True},
     "treat_high": lambda obs: {"treat": obs["risk_group"] == "high"},
 }
+
+
+def MAX_PENDING(state):
+    """At most one pending decision per patient at any moment: the declared maximum of pending decision keys
+    (planspiel.capacity - how many complete moments fit one Gleitzeit run)."""
+    return {"patient": len(state["patients"])}

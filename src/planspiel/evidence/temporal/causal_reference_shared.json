@@ -1,0 +1,80 @@
+{
+ "budget": 500,
+ "configurations": [
+  {
+   "draws": {
+    "kept": 465,
+    "perturbed": 435,
+    "undeclared_later": 0,
+    "undeclared_setup": 0
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "pairs": 5,
+    "slots": 1
+   }
+  },
+  {
+   "draws": {
+    "kept": 285,
+    "perturbed": 255,
+    "undeclared_later": 0,
+    "undeclared_setup": 0
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "pairs": 3,
+    "slots": 1
+   }
+  },
+  {
+   "draws": {
+    "kept": 285,
+    "perturbed": 255,
+    "undeclared_later": 0,
+    "undeclared_setup": 0
+   },
+   "failed": 0,
+   "failures": [],
+   "not_tested": 0,
+   "status": "passed",
+   "world": {
+    "pairs": 3,
+    "slots": 2
+   }
+  }
+ ],
+ "cuts": [
+  0.25,
+  0.5,
+  0.75
+ ],
+ "format": 1,
+ "implementation": "planspiel.checks.temporal_integrity",
+ "policies": [
+  "treat_all",
+  "treat_high",
+  "treat_none"
+ ],
+ "rule": "temporal-integrity/1",
+ "sampling_protocol": 2,
+ "scenario": {
+  "module": "planspiel.scenarios.causal_reference_shared",
+  "packaged": true
+ },
+ "scope": "Each configuration listed here passed this procedure, or did not, as its status says: the scenario was run again on the seeds, cut shares, decision budget and policies listed, with every draw effective after a cut replaced, and what was decided before the cut compared. That is not temporal integrity for every execution: other seeds, configurations and policies, and code that the scenario's `at` declarations do not describe, are outside this record.",
+ "seeds": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "simulation_digest": "sha256:9b75fce3c2acf6fad1baf571cff88e75473a0b7c443b114c6489ec43d136898d"
+}

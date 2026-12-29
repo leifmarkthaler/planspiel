@@ -2,18 +2,21 @@
 Expressions of a declarative model - a restricted language, parsed with
 Python's `ast` and evaluated by a dedicated interpreter (never `eval`).
 
-    parse("0.8 + 0.01 * crp") -> Expr
+    parse("0.8 + 0.01 * factor_b") -> Expr
     Expr.names        the model names it reads (its dependencies)
-    Expr.draws        how many random draws it makes (calls of normal, bernoulli, ...)
+    Expr.draws        how many random calls it has (normal, bernoulli, ...)
+    Expr.sites        [(site, family)]: every random call with its STATIC SITE - its position in a pre-order walk
+                      of the syntax tree counting random calls only (the outer call before its arguments, a
+                      condition before its two branches)
     Expr.text         its canonical text (ast.unparse - the same for "a+b" and "a + b")
-    Expr.evaluate(env, draw=None) -> value
+    Expr.evaluate(env, draw=None) -> value      draw(site, family): the uniform of a site
 
 Allowed: numbers, booleans, strings (as arguments of the event functions),
 names, + - * / // % **, unary - + not, and / or, comparisons (chained),
 `a if c else b`, and calls of the functions below. Nothing else: no
 attributes, subscripts, lambdas, comprehensions, assignments.
 
-Bounds (deterministic, the same on every machine - decision 0029):
+Bounds (deterministic, the same on every machine):
     MAX_NODES   syntax nodes in one expression (its complexity; evaluation is linear in it)
     MAX_VALUE   the largest magnitude of any number an evaluation reads or produces, intermediate
                 results included (1e15: above any plausible quantity, and below 2**53, where floats stop
@@ -34,7 +37,13 @@ time otherwise (values known only during a simulation).
 Functions:
     min max abs exp log sqrt floor ceil round clip(x, lo, hi)
     normal(mu, sd) lognormal(median, sigma) uniform(lo, hi) bernoulli(p)
-    exponential(mean)                        random - each call is one draw (`draw`)
+    exponential(mean) weibull(scale, shape)   random - each call takes ONE uniform, that of its static site. A
+                                              branch that is not evaluated draws nothing and the other sites
+                                              keep their numbers; a call with a missing operand (None) is None
+                                              and draws nothing. The parameters, and the family's values at the
+                                              two ends of the uniform's range, are checked BEFORE the uniform
+                                              is asked for (the rules of planspiel.dist)
+    weibull_cdf(x, scale, shape) weibull_sf(x, scale, shape) weibull_ppf(p, scale, shape)    no draw
     occurred("event") when("event")           an event of the subject: happened? at which minute (None)
     previous("node") elapsed("node")          a node's value before its last update; minutes since it
 """
@@ -45,9 +54,21 @@ from typing import Any, Callable, Dict, List, Optional, Set
 MAX_NODES = 300                                  # an expression's size bound
 MAX_VALUE = 1e15                                 # the largest magnitude of any value an evaluation produces
 
-RANDOM = {"normal", "lognormal", "uniform", "bernoulli", "exponential"}
+RANDOM = {"normal", "lognormal", "uniform", "bernoulli", "exponential", "weibull"}
 NODE_FUNCTIONS = {"occurred", "when", "previous", "elapsed"}   # their argument is a model name (a string)
+def _dist(name):
+    """A function of planspiel.dist as a function of the language: its refusals are ExprErrors."""
+    def call(*args):
+        from .. import dist
+        try:
+            return getattr(dist, name)(*args)
+        except ValueError as e:
+            raise ExprError(str(e)) from None
+    return call
+
+
 PURE = {
+    "weibull_cdf": _dist("weibull_cdf"), "weibull_sf": _dist("weibull_sf"), "weibull_ppf": _dist("weibull_ppf"),
     "min": min, "max": max, "abs": abs,
     "exp": math.exp, "log": math.log, "sqrt": math.sqrt,
     "floor": math.floor, "ceil": math.ceil, "round": round,
@@ -98,38 +119,34 @@ def _power(a, b, what: str):
     return a ** b
 
 
-def inverse(kind: str, u: float, u2: Optional[float], args: List[float]) -> Any:
-    """A distribution applied to keyed uniforms by its inverse (Box-Muller for the normal)."""
-    if kind == "uniform":
-        lo, hi = args
-        return lo + (hi - lo) * u
-    if kind == "bernoulli":
-        (p,) = args
-        if not 0 <= p <= 1:
-            raise ExprError(f"bernoulli: p {p} not in [0, 1]")
-        return u < p
-    if kind == "exponential":
-        (mean,) = args
-        if mean <= 0:
-            raise ExprError("exponential: mean > 0")
-        return -mean * math.log(1.0 - u)
-    z = math.sqrt(-2 * math.log(max(u, 1e-12))) * math.cos(2 * math.pi * u2)
-    if kind == "normal":
-        mu, sd = args
-        if sd < 0:
-            raise ExprError("normal: sd >= 0")
-        return mu + sd * z
-    if kind == "lognormal":
-        median, sigma = args
-        if median <= 0:
-            raise ExprError("lognormal: median > 0")
-        return median * math.exp(sigma * z)
-    raise ExprError(f"unknown distribution {kind}")
+def random_call(family: str, args: List[float], uniform: Callable[[], float]) -> Any:
+    """The value of a random call: the family's rule of planspiel.dist (uniform_rule, normal_rule, ...) with the
+    language's bound - the parameters and the two ends are checked first, and a refusal asks for no uniform -
+    then the transform of the one uniform `uniform()` gives."""
+    from .. import dist
+    try:
+        transform = getattr(dist, family + "_rule")(*args, MAX_VALUE)
+    except ValueError as e:                            # in an expression every refusal is an ExprError
+        raise ExprError(str(e)) from None
+    return transform(uniform())
 
 
-ARITY = {"normal": 2, "lognormal": 2, "uniform": 2, "bernoulli": 1, "exponential": 1,
+def _random_calls(tree) -> List[ast.Call]:
+    """The random calls in pre-order: a node before its children, the children in the order of the syntax tree."""
+    out: List[ast.Call] = []
+
+    def walk(n):
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in RANDOM:
+            out.append(n)
+        for child in ast.iter_child_nodes(n):
+            walk(child)
+    walk(tree)
+    return out
+
+
+ARITY = {"normal": 2, "lognormal": 2, "uniform": 2, "bernoulli": 1, "exponential": 1, "weibull": 2,
+         "weibull_cdf": 3, "weibull_sf": 3, "weibull_ppf": 3,
          "occurred": 1, "when": 1, "previous": 1, "elapsed": 1, "clip": 3}
-UNIFORMS = {"normal": 2, "lognormal": 2, "uniform": 1, "bernoulli": 1, "exponential": 1}
 
 
 class Expr:
@@ -170,6 +187,7 @@ class Expr:
         if count > MAX_NODES:
             raise ExprError(f"{source!r}: more than {MAX_NODES} syntax nodes")
         self.tree = tree
+        self._site = {id(n): i for i, n in enumerate(_random_calls(tree))}
         self.text = ast.unparse(tree)
         for node in ast.walk(tree):                  # every number written in the expression (F8, 0.5.4)
             if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) \
@@ -195,19 +213,10 @@ class Expr:
     def __repr__(self) -> str:
         return f"Expr({self.text!r})"
 
-    def evaluate(self, env: Dict[str, Any], draw: Optional[Callable[[int], float]] = None,
+    def evaluate(self, env: Dict[str, Any], draw: Optional[Callable[[int, str], float]] = None,
                  node_fn: Optional[Callable[[str, str], Any]] = None) -> Any:
-        """`env`: name -> value; `draw(i)`: the i-th uniform of this evaluation
-        (keyed by the caller); `node_fn(function, name)`: occurred/when/previous/elapsed."""
-        counter = [0]
-
-        def uni() -> float:
-            if draw is None:
-                raise ExprError(f"{self.text!r}: a random draw where none is allowed")
-            u = draw(counter[0])
-            counter[0] += 1
-            return u
-
+        """`env`: name -> value; `draw(site, family)`: the uniform of a random call's static site (the caller
+        puts the site and the family into the address); `node_fn(function, name)`: occurred/when/previous/elapsed."""
         def ev(n):
             if isinstance(n, ast.Expression):
                 return ev(n.body)
@@ -266,11 +275,13 @@ class Expr:
                     return bounded(node_fn(f, n.args[0].value), self.text)
                 args = [ev(a) for a in n.args]
                 if f in RANDOM:
-                    u = uni()
-                    u2 = uni() if UNIFORMS[f] == 2 else None
+                    if draw is None:
+                        raise ExprError(f"{self.text!r}: a random draw where none is allowed")
                     if any(a is None for a in args):
-                        return None
-                    return bounded(inverse(f, u, u2, [_number(a, self.text) for a in args]), self.text)
+                        return None                  # a missing operand: no value and no draw
+                    site = self._site[id(n)]
+                    return bounded(random_call(f, [_number(a, self.text) for a in args], lambda: draw(site, f)),
+                                   self.text)
                 if any(a is None for a in args):
                     return None
                 return bounded(PURE[f](*[_number(a, self.text) for a in args]), self.text)
@@ -285,10 +296,14 @@ class Expr:
         return bounded(value, self.text)
 
     @property
+    def sites(self) -> List[tuple]:
+        """[(site, family)] of the random calls, in the order of their static sites."""
+        return [(i, n.func.id) for i, n in enumerate(_random_calls(self.tree))]
+
+    @property
     def uniforms(self) -> int:
-        """Uniforms one evaluation takes at most (a normal takes two)."""
-        return sum(UNIFORMS[n.func.id] for n in ast.walk(self.tree)
-                   if isinstance(n, ast.Call) and n.func.id in RANDOM)
+        """Uniforms one evaluation takes at most: one per random call."""
+        return len(self._site)
 
 
 def parse(source) -> Expr:

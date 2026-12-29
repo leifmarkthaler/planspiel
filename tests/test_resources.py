@@ -13,25 +13,25 @@ def world(clock=0, **pools):
 
 
 def test_fixed_slots_earliest_available_then_lowest_unit():
-    s = world(clock=100, mri=resources.pool(2, free_from=60))
-    out = resources.allocate(s, "mri", ["p1", "p2", "p3"], "by id", 120)
+    s = world(clock=100, scanner=resources.pool(2, free_from=60))
+    out = resources.allocate(s, "scanner", ["p1", "p2", "p3"], "by id", 120)
     assert [(a["unit"], a["start"], a["until"]) for a in out] == [(0, 100, 220), (1, 100, 220), (0, 220, 340)]
     assert [a["rank"] for a in out] == [1, 2, 3] and {a["competing"] for a in out} == {3}
-    assert s["resources"]["mri"]["bookings"][0] == {"id": "mri:1", "patient": "p1", "start": 100, "until": 220,
+    assert s["resources"]["scanner"]["bookings"][0] == {"id": "scanner:1", "patient": "p1", "start": 100, "until": 220,
                                                     "unit": 0}   # an id and `until` on every booking (0.3.0)
-    assert [a["booking"] for a in out] == ["mri:1", "mri:2", "mri:3"]
-    assert resources.problems(s["resources"]["mri"]) == []
+    assert [a["booking"] for a in out] == ["scanner:1", "scanner:2", "scanner:3"]
+    assert resources.problems(s["resources"]["scanner"]) == []
 
 
 def test_longest_idle_differs_from_earliest_available():
     pool = resources.pool(2)
     pool["next_free"] = [50, 10]                   # both free at 100; unit 1 idle longer
-    s = world(clock=100, mri=pool)
-    assert resources.allocate(s, "mri", ["p1"], "r", 60, choose="longest_idle")[0]["unit"] == 1
+    s = world(clock=100, scanner=pool)
+    assert resources.allocate(s, "scanner", ["p1"], "r", 60, choose="longest_idle")[0]["unit"] == 1
     pool2 = resources.pool(2)
     pool2["next_free"] = [50, 10]
-    t = world(clock=100, mri=pool2)
-    assert resources.allocate(t, "mri", ["p1"], "r", 60, choose="earliest_available")[0]["unit"] == 0
+    t = world(clock=100, scanner=pool2)
+    assert resources.allocate(t, "scanner", ["p1"], "r", 60, choose="earliest_available")[0]["unit"] == 0
 
 
 def test_variable_missions_with_a_custom_choice_the_nearest_unit():
@@ -57,12 +57,12 @@ def test_variable_missions_with_a_custom_choice_the_nearest_unit():
 
 
 def test_allocations_go_to_the_record_not_the_state():
-    from planspiel.scenarios import spondylodiscitis as engine
-    from planspiel.scenarios.spondylodiscitis_policies import POLICIES
-    final, records = core.run(engine.initial_state(5, patients=2, spacing_min=0), POLICIES["mri_now"], engine)
+    from planspiel.scenarios import illness_x as engine
+    from planspiel.scenarios.illness_x_policies import POLICIES
+    final, records = core.run(engine.initial_state(5, patients=2, spacing_min=0), POLICIES["scan_now"], engine)
     allocs = [a for r in records for a in r["allocations"]]
-    assert allocs and all(a["resource"] == "mri" and a["until"] > a["start"] >= a["requested_at"] for a in allocs)
-    assert "last_allocations" not in final["resources"]["mri"]
+    assert allocs and all(a["resource"] == "scan_2" and a["until"] > a["start"] >= a["requested_at"] for a in allocs)
+    assert "last_allocations" not in final["resources"]["scan_2"]
 
 
 def test_the_invariants_find_double_bookings_and_too_many_at_once():

@@ -1,21 +1,21 @@
-# The pilot (research_notes: ces-asclepius-review.md, P0.6): 50 seeds, one or
-# two patients (apart or together - competing for the MRI), scripted agents;
-# the "MRI now" worlds branched at 20 / 50 / 80 % of their decision moments.
+# The pilot: 50 seeds, one or
+# two patients (apart or together - competing for the scanner), scripted agents;
+# the "Scan 2 now" worlds branched at 20 / 50 / 80 % of their decision moments.
 name: pilot-50
-scenario: spondylodiscitis
+scenario: illness_x
 seeds: {start: 0, stop: 50}
 worlds:
   patients: [1, 2]
   spacing_min: [30, 0]
-  mri_units: [1]
-agents: [mri_now, no_mri]
+  scan_2_units: [1]
+agents: [scan_now, no_scan]
 branching:
-  of_agents: [mri_now]
+  of_agents: [scan_now]
   depths: [0.2, 0.5, 0.8]
-  alternatives: [no_mri]
+  alternatives: [no_scan]
 concurrency: 8
 max_moments: 90
 analysis:                                # fixed before the run (stats.py)
-  primary: neuro_grade                   # neurological grade at the end - lower is better
-  compare: [mri_now, no_mri]             # reference first: no_mri minus mri_now
+  primary: grade_1                   # Grade 1 at the end - lower is better
+  compare: [scan_now, no_scan]             # reference first: no_scan minus scan_now
   minimal_difference: 1.0                # one grade

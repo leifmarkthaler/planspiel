@@ -8,6 +8,7 @@ then [Two ways to write a scenario](scenarios.md).
 | Page | What it covers |
 |---|---|
 | [Two ways to write a scenario](scenarios.md) | Worlds written declaratively (`planspiel.model`) and procedurally, side by side; the model's elements, triggers, expressions and guarantees |
+| [Two small examples](examples.md) | A two-job queue and information at a cost: the decision, the information, the costs, and how to check them by hand |
 | [Writing a scenario](tutorial-scenarios.md) | The full tutorial: the rules every scenario lives by, randomness, actions, resources, checks, calibration, temporal integrity, running in Gleitzeit, inspecting results |
 | [Random streams](random-streams.md) | Which disturbances each packaged scenario keeps aligned across policies - and which it does not |
 
@@ -37,13 +38,14 @@ then [Two ways to write a scenario](scenarios.md).
 ## Images
 
 [`images/`](images/) holds the logo and the timeline figure of the main README;
-`make_spondylodiscitis_timeline.py` regenerates the figure from the scenario.
+`make_illness_x_timeline.py` regenerates the figure from the scenario.
 
 ## Developing Planspiel
 
-`pip install -e ".[test]"` and `python -m pytest` - the suite needs **no network access** (checked
-in a container without one: 738 passed; the skipped tests need Docker or a running Gleitzeit).
-Live experiments need a local Gleitzeit server (`gleitzeit serve`, with Redis), not the internet.
+`pip install -e ".[test]"` and `python -m pytest` - once installed, the suite needs **no network
+access** and no running Gleitzeit. A test whose optional package or browser is missing is skipped,
+and pytest names the reason (`-rs`). Live experiments need a local Gleitzeit server
+(`gleitzeit serve`, with Redis), not the internet.
 
 Optional, and the only check that needs a package index: `ci/installed-check.sh pinned|latest
 <version> [--live]` installs the published release in a fresh environment and runs its own tests

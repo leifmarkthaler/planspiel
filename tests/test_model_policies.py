@@ -1,4 +1,4 @@
-"""Declarative scripted policies (decision 0029, 0.5.4): a policy in the model's own language, reading
+"""Declarative scripted policies (0.5.4): a policy in the model's own language, reading
 only what its role observes - so a model needs no Python and no LLM to be tested or compared."""
 import json
 import sys
@@ -54,36 +54,36 @@ def test_a_declared_policy_acts_exactly_like_its_python_twin(python, declared):
 
 def _small(policy_fields, role="clinician", **extra):
     M = Model("p", version="0.1", horizon_min=600, subjects=2, arrival="0", params={"cutoff": 40})
-    M.baseline("infected", "bernoulli(0.5)")                                      # hidden
-    M.state("crp", init="80 if infected else 5")                                   # hidden
-    M.measure("crp_lab", of="crp + normal(0, 1)", on=["start"], delay=60)          # released at 60
+    M.baseline("factor_a", "bernoulli(0.5)")                                      # hidden
+    M.state("factor_b", init="80 if factor_a else 5")                                   # hidden
+    M.measure("test_1", of="factor_b + normal(0, 1)", on=["start"], delay=60)          # released at 60
     M.event("review", at="120")
-    M.action("treat", role=role, fields={"antibiotics": {"type": "bool"}}, on=["review"],
-             effects=[set_("crp", "crp / 2")])
+    M.action("treat", role=role, fields={"treatment": {"type": "bool"}}, on=["review"],
+             effects=[set_("factor_b", "factor_b / 2")])
     M.event("end", at="300", terminal=True)
-    M.outcome("crp", "crp", kind="count")
+    M.outcome("factor_b", "factor_b", kind="count")
     M.policy("threshold", role, policy_fields, **extra)
     return M
 
 
 def test_a_policy_reads_released_measurements_and_parameters():
-    mod = _module(_small({"antibiotics": "crp_lab > cutoff"}), "threshold")
+    mod = _module(_small({"treatment": "test_1 > cutoff"}), "threshold")
     try:
         state = mod.initial_state(seed=3)
         final, records = core.run(state, scenarios.policies(mod)["threshold"], mod)
         truth = mod.truth(final)
-        decided = {pid: a["antibiotics"] for r in records for key, a in r["applied_actions"].items() if a
+        decided = {pid: a["treatment"] for r in records for key, a in r["applied_actions"].items() if a
                    for pid in [core.who(key)["subject"]]}
-        assert decided and all(decided[pid] == truth[pid]["infected"] for pid in decided)   # crp 80 vs 5
+        assert decided and all(decided[pid] == truth[pid]["factor_a"] for pid in decided)   # factor_b 80 vs 5
     finally:
         sys.modules.pop("_policy_threshold", None)
 
 
 @pytest.mark.parametrize("fields,message", [
-    ({"antibiotics": "infected"}, "sees only what role clinician observes"),       # a hidden baseline
-    ({"antibiotics": "crp > 40"}, "sees only what role clinician observes"),       # a hidden state
-    ({"antibiotics": "bernoulli(0.5)"}, "random draw"),
-    ({"antibiotics": "occurred('review')"}, "read the subject's record"),
+    ({"treatment": "factor_a"}, "sees only what role clinician observes"),       # a hidden baseline
+    ({"treatment": "factor_b > 40"}, "sees only what role clinician observes"),       # a hidden state
+    ({"treatment": "bernoulli(0.5)"}, "random draw"),
+    ({"treatment": "occurred('review')"}, "read the subject's record"),
     ({"dose": "1"}, "not a field of an action of role clinician"),
 ])
 def test_a_policy_cannot_see_hidden_truth_or_draw(fields, message):
@@ -93,30 +93,30 @@ def test_a_policy_cannot_see_hidden_truth_or_draw(fields, message):
 
 
 def test_a_policy_of_a_role_without_actions_is_refused():
-    M = _small({"antibiotics": "True"})
-    M.policy("other", "nurse", {"antibiotics": "True"})
+    M = _small({"treatment": "True"})
+    M.policy("other", "nurse", {"treatment": "True"})
     with pytest.raises(ModelError, match="no action of role 'nurse'"):
         _module(M, "role")
     sys.modules.pop("_policy_role", None)
 
 
 def test_policies_are_part_of_the_model_and_its_identity():
-    a = _small({"antibiotics": "crp_lab > cutoff"})
-    b = _small({"antibiotics": "crp_lab > 50"})
+    a = _small({"treatment": "test_1 > cutoff"})
+    b = _small({"treatment": "test_1 > 50"})
     assert a.digest() != b.digest()                                     # another policy, another model
     spec = json.loads(json.dumps(a.spec(), sort_keys=True))
     assert Model.from_spec(spec).digest() == a.digest() and spec["policies"]["threshold"]["role"] == "clinician"
 
 
 def test_a_declared_and_a_python_policy_may_not_share_a_name():
-    M = _small({"antibiotics": "True"})
+    M = _small({"treatment": "True"})
     with pytest.raises(ModelError, match="declared in the model and given in Python"):
         _module(M, "clash", policies={"clinician": {"threshold": lambda o: {}}})
     sys.modules.pop("_policy_clash", None)
 
 
 def test_declared_policies_against_an_independent_oracle():
-    """Acceptance (decision 0029): the model played by declared policies gives, world by world, what an
+    """Acceptance: the model played by declared policies gives, world by world, what an
     oracle written from the specification - no Planspiel code - says."""
     import os
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "reference"))

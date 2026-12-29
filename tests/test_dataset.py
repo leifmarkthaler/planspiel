@@ -14,8 +14,8 @@ import os
 import pytest
 
 from planspiel import core, dataset
-from planspiel.scenarios import causal_reference as ref, ckd_outpatient as ckd, effective, policies
-from planspiel.scenarios import spondylodiscitis as spondy, triage_desk as td
+from planspiel.scenarios import causal_reference as ref, long_term_monitoring as monitoring, effective, policies
+from planspiel.scenarios import illness_x as spondy, triage_desk as td
 
 
 def record_world(engine, seed, agent, world=None, runs=("run-1",), split_at=None, world_id=None, branch_of=None,
@@ -69,8 +69,8 @@ def test_intermediate_states_are_reconstructed_exactly():
 
 
 def test_continuation_runs_and_branches_are_verified_and_attributed():
-    cont = record_world(ckd, 3, "usual", {"months": 12}, runs=("run-a", "run-b"), split_at=2, world_id="w")
-    writer, manifest = run_export(ckd, [cont])
+    cont = record_world(monitoring, 3, "usual", {"months": 12}, runs=("run-a", "run-b"), split_at=2, world_id="w")
+    writer, manifest = run_export(monitoring, [cont])
     assert {r["run_id"] for r in writer.rows["events"]} == {"run-a", "run-b"}
     branch = record_world(ref, 5, "treat_none>treat_all@4", world_id="w/k4-treat_all", branch_of="w0")
     writer, manifest = run_export(ref, [branch])
@@ -80,35 +80,38 @@ def test_continuation_runs_and_branches_are_verified_and_attributed():
 
 
 def test_observed_and_hidden_are_apart():
-    writer, _ = run_export(ckd, [record_world(ckd, 1, "monitor_closely", {"months": 6})])
-    hidden = set(ckd.HIDDEN_KEYS)
+    writer, _ = run_export(monitoring, [record_world(monitoring, 1, "monitor_closely", {"months": 6})])
+    hidden = set(monitoring.HIDDEN_KEYS)
     assert not [r for r in writer.rows["observations"] if set(dataset.unpointer(r["path"])) & hidden]
     assert {dataset.unpointer(r["variable"])[0] for r in writer.rows["truth"]} & hidden
     assert all(r["verified"] for r in writer.rows["observations"] if r["decision"] > 0)
 
 
 def test_the_logical_content_is_deterministic():
-    worlds = [record_world(ckd, s, "usual", {"months": 6}) for s in range(3)]
-    _, a = run_export(ckd, copy.deepcopy(worlds))
-    _, b = run_export(ckd, copy.deepcopy(worlds))
+    worlds = [record_world(monitoring, s, "usual", {"months": 6}) for s in range(3)]
+    _, a = run_export(monitoring, copy.deepcopy(worlds))
+    _, b = run_export(monitoring, copy.deepcopy(worlds))
     assert {t: v["logical_digest"] for t, v in a["tables"].items()} == \
         {t: v["logical_digest"] for t, v in b["tables"].items()}
 
 
 # ---------------------------------------------------------------- review 1: coupling only from evidence
 
-def test_coupling_is_established_only_where_the_oracle_ran_and_passed():
+def test_within_world_correctness_is_verified_only_where_the_oracle_ran_and_passed():
+    """Format 3 (0.5.5): no aggregate status - the statement `within_world`, with its reason when not verified."""
     keyed = [record_world(ref, s, a) for s in range(3) for a in ("treat_none", "treat_all")]
     _, m = run_export(ref, keyed)
-    assert m["coupling"]["status"] == "established" and all(w["oracle"] == "passed" for w in m["worlds"])
+    assert m["coupling"]["statements"]["within_world"] == "verified" and all(w["oracle"] == "passed" for w in m["worlds"])
+    assert "status" not in m["coupling"] and m["schema_version"] == 3
     broken = [record_world(ref, s, "treat_all", {"noise": "sequential"}) for s in range(3)]
     _, m = run_export(ref, broken)
-    assert m["coupling"]["status"] == "not established" and m["coupling"]["oracle_failed"]
+    assert m["coupling"]["statements"]["within_world"] == "not_verified" and m["coupling"]["oracle_failed"]
     unrun = [{**w, "config": None} for w in keyed]                         # no configuration: the oracle cannot run
     _, m = run_export(ref, unrun)
-    assert m["coupling"]["status"] == "not established" and m["coupling"]["oracle_ran"] == 0
-    _, m = run_export(ckd, [record_world(ckd, 1, "usual", {"months": 3})])
-    assert m["coupling"]["status"] == "assumed"
+    assert m["coupling"]["statements"]["within_world"] == "not_verified" and m["coupling"]["oracle_ran"] == 0
+    _, m = run_export(monitoring, [record_world(monitoring, 1, "usual", {"months": 3})])
+    assert m["coupling"]["statements"]["within_world"] == "not_verified"
+    assert m["coupling"]["within_world_reason"] == "the scenario has no closed-form oracle"
     _, m = run_export(ref, keyed, e7={"check": "E7 scenario oracle", "status": "passed", "n": 6, "passed": 6})
     assert m["coupling"]["experiment_e7"]["status"] == "passed"
 
@@ -136,7 +139,7 @@ def test_each_replayed_field_is_compared(field, mutate):
 
 
 def test_allocations_are_compared():
-    w = record_world(spondy, 3, "mri_now", {"patients": 2, "spacing_min": 0})
+    w = record_world(spondy, 3, "scan_now", {"patients": 2, "spacing_min": 0})
     i = next(i for i, (_, r) in enumerate(w["steps"]) if r["allocations"])
     w = copy.deepcopy(w)
     w["steps"][i][1]["allocations"][0]["start"] += 60
@@ -146,16 +149,16 @@ def test_allocations_are_compared():
 
 def _hearing():
     from test_inputs import hearing
-    from planspiel.scenarios import cauda_equina
+    from planspiel.scenarios import illness_y
     m = hearing()
-    m.POLICIES = cauda_equina.POLICIES
+    m.POLICIES = illness_y.POLICIES
     return m
 
 
 def test_inputs_are_exported_and_their_records_verified():
     sc = _hearing()
     said = lambda state: {pid: {"said": ["since this morning", state["decisions"]]} for pid in state["pending"]}  # noqa
-    w = record_world(sc, 3, "scan_first", {"patients": 2, "spacing_min": 0}, inputs=said)
+    w = record_world(sc, 3, "test_first", {"patients": 2, "spacing_min": 0}, inputs=said)
     writer, m = run_export(sc, [w])
     inputs = [e for e in writer.rows["events"] if e["kind"] == "input"]
     assert inputs and inputs[0]["phase"] == "after_input" and "since this morning" in inputs[0]["payload"]
@@ -174,7 +177,8 @@ def test_inputs_are_exported_and_their_records_verified():
     (lambda w: w["steps"][1][1]["applied_actions"].update(p01={"treat": True}), "do not match their hash"),
     (lambda w: w["steps"][2][1]["observation_hashes"].update(p04="sha256:0"), "another observation_hashes"),
     (lambda w: w["steps"][3][1].update(previous_state_hash="sha256:0"), "does not start where"),
-    (lambda w: w["steps"][0][1]["engine"].update(simulation_digest="sha256:other"), "recorded by engine"),
+    # 0.5.5 S5: a world with another producer in one record is mixed - named by the producer intake first
+    (lambda w: w["steps"][0][1]["engine"].update(simulation_digest="sha256:other"), "mixed producers"),
     (lambda w: w.update(final_hash="sha256:0"), "final state differs"),
 ])
 def test_a_corrupted_record_fails_the_export(corrupt, message):
@@ -258,8 +262,8 @@ def test_an_external_scenario_is_identified_and_a_changed_truth_detected(tmp_pat
 # ---------------------------------------------------------------- scalability
 
 def test_batches_are_bounded_within_a_world():
-    w = record_world(ckd, 2, "monitor_closely", {"patients": 3, "months": 6})
-    writer, m = run_export(ckd, [w], batch_rows=500)
+    w = record_world(monitoring, 2, "monitor_closely", {"patients": 3, "months": 6})
+    writer, m = run_export(monitoring, [w], batch_rows=500)
     assert max(n for _, n in writer.batches) <= 500
     assert sum(n for t, n in writer.batches if t == "truth") == m["tables"]["truth"]["rows"]
 
@@ -277,9 +281,9 @@ def test_the_export_streams_world_by_world():
 
 
 def test_truth_changes_mode_reconstructs_the_full_truth():
-    w = record_world(ckd, 4, "usual", {"months": 6})
-    full, mf = run_export(ckd, [copy.deepcopy(w)])
-    changes, mc = run_export(ckd, [copy.deepcopy(w)], truth_mode="changes")
+    w = record_world(monitoring, 4, "usual", {"months": 6})
+    full, mf = run_export(monitoring, [copy.deepcopy(w)])
+    changes, mc = run_export(monitoring, [copy.deepcopy(w)], truth_mode="changes")
     assert mc["truth_mode"] == "changes" and len(changes.rows["truth"]) < len(full.rows["truth"])
     current, rebuilt = {}, {}
     rows_by_index = {}

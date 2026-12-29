@@ -1,0 +1,14 @@
+# CI: Illness Y through the whole batch pipeline - as ci-smoke.yaml.
+name: ci-illness-y
+scenario: illness_y
+seeds: [0, 1]
+worlds:
+  patients: [2]
+  spacing_min: [0]
+agents: [test_first, scan_all]
+branching:
+  of_agents: [test_first]
+  depths: [0.5]
+  alternatives: [scan_all]
+concurrency: 8
+max_moments: 90

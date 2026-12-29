@@ -8,13 +8,38 @@ import sys
 import pytest
 from pydantic import ValidationError
 
+import on_request
 from planspiel import core, dataset, stats
-from planspiel.experiment import Experiment, coupling_statement
+from planspiel.experiment import Experiment, coupling_statements
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "reference"))
 import exposure_reference as ex  # noqa: E402
 
+
+def confirmed_paired(*args, **kw):
+    """stats.paired as the prespecified primary contrast of an experiment whose checks passed - what a
+    comparison within the tested conditions needs to show its interval and a direction (0.5.5) - with the
+    interval that is there on request beside it (`interval_computed`, on_request)."""
+    return on_request.paired(*args, **{**on_request.CONFIRMED, **kw})
+
+
+def confirmed_compare(rows, engine, analysis, agents, **kw):
+    return on_request.compare(rows, engine, analysis, agents, **{"checks": on_request.PASSED, **kw})
+
+
+def confirmed_axis(rows, engine, analysis, **kw):
+    return on_request.compare_axis(rows, engine, analysis, **{"checks": on_request.PASSED, **kw})
+
+
 AXIS = {"primary": "revision", "compare": {"axis": "intervention", "reference": "none"}}
+
+
+def starts_of(rows):
+    """The start producer of each world: these worlds take no step (nobody decides), so a comparison needs the
+    producer of their start (S12 G6). They were started here, by this process's own engine - through a service
+    the runner records it from the start task (Runner.starts)."""
+    from planspiel import identity
+    return {r["id"]: identity.engine_identity() for r in rows}
 
 
 def rows_for(seeds, conditions, patients=(50,)):
@@ -54,7 +79,8 @@ def test_the_closed_form_and_identical_baselines_across_conditions():
 
 
 def test_the_paired_comparison_finds_the_known_difference():
-    res = stats.compare_axis(rows_for(range(60), ("none", "low_exposure")), ex, AXIS)
+    rows = rows_for(range(60), ("none", "low_exposure"))
+    res = confirmed_axis(rows, ex, AXIS, starts=starts_of(rows))
     (st,) = res["strata"]
     (c,) = st["primary"]
     assert c["agent"] == "intervention=low_exposure" and c["reference"] == "intervention=none"
@@ -67,13 +93,13 @@ def test_a_no_effect_control_gives_identical_worlds():
     by = {(r["config"]["seed"], r["config"]["intervention"]): r["start"] for r in rows}
     for seed in range(10):
         assert core.digest(by[(seed, "none")]["patients"]) == core.digest(by[(seed, "same")]["patients"])
-    c = stats.compare_axis(rows, ex, {**AXIS})["strata"][0]["primary"][0]
-    assert c["difference"] == 0 and c["interval_computed"] == [0, 0]
+    c = confirmed_axis(rows, ex, {**AXIS}, starts=starts_of(rows))["strata"][0]["primary"][0]
+    assert c["difference"] == 0 and c["between_seed_spread"] == "zero" and c["favours"] is None
 
 
 def test_other_axes_give_separate_comparisons_never_pooled():
     rows = rows_for(range(30), ("none", "low_exposure"), patients=(10, 40))
-    res = stats.compare_axis(rows, ex, AXIS)
+    res = confirmed_axis(rows, ex, AXIS, starts=starts_of(rows))
     assert [s["stratum"] for s in res["strata"]] == [{"patients": 10}, {"patients": 40}]
     assert [s["primary"][0]["patients"] for s in res["strata"]] == [300, 1200]
 
@@ -81,13 +107,14 @@ def test_other_axes_give_separate_comparisons_never_pooled():
 def test_a_missing_paired_world_is_counted():
     rows = rows_for(range(12), ("none", "low_exposure"))
     rows[3]["ok"] = False                                   # one world of seed 1 did not complete
-    c = stats.compare_axis(rows, ex, AXIS)["strata"][0]["primary"][0]
+    c = confirmed_axis(rows, ex, AXIS, starts=starts_of(rows))["strata"][0]["primary"][0]
     assert c["incomplete_worlds"] >= 1 and c["seeds"] == 11
 
 
 def test_coupling_is_stated_apart_from_seed_pairing():
-    assert coupling_statement(ex, [{"check": "E7 scenario oracle", "status": "passed"}]).startswith("established")
-    assert coupling_statement(ex, []).startswith("assumed, not established")
+    passed = coupling_statements(ex, [{"check": "E7 scenario oracle", "status": "passed"}])
+    assert passed["within_world"]["status"] == "verified" and passed["baseline_state"]["status"] == "not_verified"
+    assert coupling_statements(ex, [])["within_world"]["status"] == "not_verified"
 
 
 def test_a_dataset_exports_worlds_without_decisions():
@@ -96,7 +123,9 @@ def test_a_dataset_exports_worlds_without_decisions():
         final = ex.initial_state(seed, patients=5)
         worlds.append({"world_id": f"s{seed}", "seed": seed, "start": final, "steps": [], "agent": "none",
                        "spec": "none", "config": {"seed": seed, "patients": 5}, "branch_of": None,
-                       "final_hash": core.digest(final), "runs": ["r"]})
+                       "final_hash": core.digest(final), "runs": ["r"],
+                       # who made the start, as load_worlds reads it from admit (0.5.5, S5): its only producer
+                       "start_producer": __import__("planspiel.identity", fromlist=["x"]).engine_identity()})
     writer = dataset.MemoryWriter()
     manifest = dataset.export(iter(worlds), ex, writer, "exp", dataset.assign_splits([0, 1, 2], None))
     assert manifest["worlds"] and len(writer.rows["outcomes"]) == 3 * 5

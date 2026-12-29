@@ -1,0 +1,221 @@
+{
+  "what": "the normal-inverse measurement of 26 December 2026 (selection S1): recorded facts, not assertions about other builds",
+  "selection": "scipy.special.ndtri",
+  "anchors_sha256": "031742f4dc38ee04441f718bb3ee3cd5e644641a6a273cbe4f9bd21092064717",
+  "mpmath": "1.4.1",
+  "x86_64_was_emulated": true,
+  "builds": [
+    "linux-amd64-3.11",
+    "linux-amd64-3.12",
+    "linux-arm64-3.11",
+    "linux-arm64-3.12",
+    "macos-arm64-311",
+    "macos-arm64-312"
+  ],
+  "points": {
+    "G": 10025,
+    "M": 1000000
+  },
+  "outside_the_anchor_tolerance": {
+    "linux-amd64-3.11": {
+      "ndtri": 0,
+      "norm_ppf": 0,
+      "normaldist": 0
+    },
+    "linux-amd64-3.12": {
+      "ndtri": 0,
+      "norm_ppf": 0,
+      "normaldist": 0
+    },
+    "linux-arm64-3.11": {
+      "ndtri": 0,
+      "norm_ppf": 0,
+      "normaldist": 0
+    },
+    "linux-arm64-3.12": {
+      "ndtri": 0,
+      "norm_ppf": 0,
+      "normaldist": 0
+    },
+    "macos-arm64-311": {
+      "ndtri": 0,
+      "norm_ppf": 0,
+      "normaldist": 0
+    },
+    "macos-arm64-312": {
+      "ndtri": 0,
+      "norm_ppf": 0,
+      "normaldist": 0
+    }
+  },
+  "cross_build_mismatches": {
+    "ndtri-G": {
+      "linux-amd64-3.11 | linux-amd64-3.12": 0,
+      "linux-amd64-3.11 | linux-arm64-3.11": 1587,
+      "linux-amd64-3.11 | linux-arm64-3.12": 1587,
+      "linux-amd64-3.11 | macos-arm64-311": 1587,
+      "linux-amd64-3.11 | macos-arm64-312": 1587,
+      "linux-amd64-3.12 | linux-arm64-3.11": 1587,
+      "linux-amd64-3.12 | linux-arm64-3.12": 1587,
+      "linux-amd64-3.12 | macos-arm64-311": 1587,
+      "linux-amd64-3.12 | macos-arm64-312": 1587,
+      "linux-arm64-3.11 | linux-arm64-3.12": 0,
+      "linux-arm64-3.11 | macos-arm64-311": 0,
+      "linux-arm64-3.11 | macos-arm64-312": 0,
+      "linux-arm64-3.12 | macos-arm64-311": 0,
+      "linux-arm64-3.12 | macos-arm64-312": 0,
+      "macos-arm64-311 | macos-arm64-312": 0
+    },
+    "ndtri-M": {
+      "linux-amd64-3.11 | linux-amd64-3.12": 0,
+      "linux-amd64-3.11 | linux-arm64-3.11": 161716,
+      "linux-amd64-3.11 | linux-arm64-3.12": 161716,
+      "linux-amd64-3.11 | macos-arm64-311": 161770,
+      "linux-amd64-3.11 | macos-arm64-312": 161770,
+      "linux-amd64-3.12 | linux-arm64-3.11": 161716,
+      "linux-amd64-3.12 | linux-arm64-3.12": 161716,
+      "linux-amd64-3.12 | macos-arm64-311": 161770,
+      "linux-amd64-3.12 | macos-arm64-312": 161770,
+      "linux-arm64-3.11 | linux-arm64-3.12": 0,
+      "linux-arm64-3.11 | macos-arm64-311": 94,
+      "linux-arm64-3.11 | macos-arm64-312": 94,
+      "linux-arm64-3.12 | macos-arm64-311": 94,
+      "linux-arm64-3.12 | macos-arm64-312": 94,
+      "macos-arm64-311 | macos-arm64-312": 0
+    },
+    "norm_ppf-G": {
+      "linux-amd64-3.11 | linux-amd64-3.12": 0,
+      "linux-amd64-3.11 | linux-arm64-3.11": 1587,
+      "linux-amd64-3.11 | linux-arm64-3.12": 1587,
+      "linux-amd64-3.11 | macos-arm64-311": 1587,
+      "linux-amd64-3.11 | macos-arm64-312": 1587,
+      "linux-amd64-3.12 | linux-arm64-3.11": 1587,
+      "linux-amd64-3.12 | linux-arm64-3.12": 1587,
+      "linux-amd64-3.12 | macos-arm64-311": 1587,
+      "linux-amd64-3.12 | macos-arm64-312": 1587,
+      "linux-arm64-3.11 | linux-arm64-3.12": 0,
+      "linux-arm64-3.11 | macos-arm64-311": 0,
+      "linux-arm64-3.11 | macos-arm64-312": 0,
+      "linux-arm64-3.12 | macos-arm64-311": 0,
+      "linux-arm64-3.12 | macos-arm64-312": 0,
+      "macos-arm64-311 | macos-arm64-312": 0
+    },
+    "norm_ppf-M": {
+      "linux-amd64-3.11 | linux-amd64-3.12": 0,
+      "linux-amd64-3.11 | linux-arm64-3.11": 161716,
+      "linux-amd64-3.11 | linux-arm64-3.12": 161716,
+      "linux-amd64-3.11 | macos-arm64-311": 161770,
+      "linux-amd64-3.11 | macos-arm64-312": 161770,
+      "linux-amd64-3.12 | linux-arm64-3.11": 161716,
+      "linux-amd64-3.12 | linux-arm64-3.12": 161716,
+      "linux-amd64-3.12 | macos-arm64-311": 161770,
+      "linux-amd64-3.12 | macos-arm64-312": 161770,
+      "linux-arm64-3.11 | linux-arm64-3.12": 0,
+      "linux-arm64-3.11 | macos-arm64-311": 94,
+      "linux-arm64-3.11 | macos-arm64-312": 94,
+      "linux-arm64-3.12 | macos-arm64-311": 94,
+      "linux-arm64-3.12 | macos-arm64-312": 94,
+      "macos-arm64-311 | macos-arm64-312": 0
+    },
+    "normaldist-G": {
+      "linux-amd64-3.11 | linux-amd64-3.12": 0,
+      "linux-amd64-3.11 | linux-arm64-3.11": 0,
+      "linux-amd64-3.11 | linux-arm64-3.12": 0,
+      "linux-amd64-3.11 | macos-arm64-311": 5178,
+      "linux-amd64-3.11 | macos-arm64-312": 5178,
+      "linux-amd64-3.12 | linux-arm64-3.11": 0,
+      "linux-amd64-3.12 | linux-arm64-3.12": 0,
+      "linux-amd64-3.12 | macos-arm64-311": 5178,
+      "linux-amd64-3.12 | macos-arm64-312": 5178,
+      "linux-arm64-3.11 | linux-arm64-3.12": 0,
+      "linux-arm64-3.11 | macos-arm64-311": 5178,
+      "linux-arm64-3.11 | macos-arm64-312": 5178,
+      "linux-arm64-3.12 | macos-arm64-311": 5178,
+      "linux-arm64-3.12 | macos-arm64-312": 5178,
+      "macos-arm64-311 | macos-arm64-312": 0
+    },
+    "normaldist-M": {
+      "linux-amd64-3.11 | linux-amd64-3.12": 0,
+      "linux-amd64-3.11 | linux-arm64-3.11": 0,
+      "linux-amd64-3.11 | linux-arm64-3.12": 0,
+      "linux-amd64-3.11 | macos-arm64-311": 513822,
+      "linux-amd64-3.11 | macos-arm64-312": 513822,
+      "linux-amd64-3.12 | linux-arm64-3.11": 0,
+      "linux-amd64-3.12 | linux-arm64-3.12": 0,
+      "linux-amd64-3.12 | macos-arm64-311": 513822,
+      "linux-amd64-3.12 | macos-arm64-312": 513822,
+      "linux-arm64-3.11 | linux-arm64-3.12": 0,
+      "linux-arm64-3.11 | macos-arm64-311": 513822,
+      "linux-arm64-3.11 | macos-arm64-312": 513822,
+      "linux-arm64-3.12 | macos-arm64-311": 513822,
+      "linux-arm64-3.12 | macos-arm64-312": 513822,
+      "macos-arm64-311 | macos-arm64-312": 0
+    }
+  },
+  "normaldist_against_ndtri_within_a_build": {
+    "linux-amd64-3.11": {
+      "G": 6871,
+      "M": 691534
+    },
+    "linux-amd64-3.12": {
+      "G": 6871,
+      "M": 691534
+    },
+    "linux-arm64-3.11": {
+      "G": 6859,
+      "M": 688230
+    },
+    "linux-arm64-3.12": {
+      "G": 6859,
+      "M": 688230
+    },
+    "macos-arm64-311": {
+      "G": 6756,
+      "M": 672917
+    },
+    "macos-arm64-312": {
+      "G": 6756,
+      "M": 672917
+    }
+  },
+  "norm_ppf_against_ndtri_within_a_build": {
+    "linux-amd64-3.11": 0,
+    "linux-amd64-3.12": 0,
+    "linux-arm64-3.11": 0,
+    "linux-arm64-3.12": 0,
+    "macos-arm64-311": 0,
+    "macos-arm64-312": 0
+  },
+  "median_microseconds_per_triplet": {
+    "linux-amd64-3.11": {
+      "ndtri": 34.833,
+      "norm_ppf": 657.041,
+      "normaldist": 15.083
+    },
+    "linux-amd64-3.12": {
+      "ndtri": 32.0,
+      "norm_ppf": 774.75,
+      "normaldist": 15.667
+    },
+    "linux-arm64-3.11": {
+      "ndtri": 2.125,
+      "norm_ppf": 44.25,
+      "normaldist": 1.708
+    },
+    "linux-arm64-3.12": {
+      "ndtri": 2.25,
+      "norm_ppf": 55.208,
+      "normaldist": 1.709
+    },
+    "macos-arm64-311": {
+      "ndtri": 1.584,
+      "norm_ppf": 36.959,
+      "normaldist": 1.209
+    },
+    "macos-arm64-312": {
+      "ndtri": 1.708,
+      "norm_ppf": 37.834,
+      "normaldist": 1.208
+    }
+  }
+}

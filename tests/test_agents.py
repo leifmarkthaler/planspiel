@@ -6,11 +6,11 @@ from planspiel.agents import model_provenance, parse_action, scripted_provenance
 
 
 @pytest.mark.parametrize("text, action", [
-    ('{"action": "order_mri"}', {"action": "order_mri"}),
+    ('{"action": "order_scan_2"}', {"action": "order_scan_2"}),
     ('Sure. {"action": "wait", "hours": 4, "why": "observe"}', {"action": "wait", "hours": 4}),
-    ("order an MRI", {"action": None}),                       # no JSON: not guessed
+    ("order a scan", {"action": None}),                       # no JSON: not guessed
     ('{"action": ', {"action": None}),
-    ('["order_mri"]', {"action": None}),
+    ('["order_scan_2"]', {"action": None}),
     ("", {"action": None}),
 ])
 def test_an_answer_is_read_not_repaired(text, action):
@@ -26,8 +26,9 @@ def test_model_provenance_names_model_settings_and_hashes():
     assert p["options"] == {"temperature": 0, "seed": 1} and p["model_parameters"]["temperature"] == 1
     assert p["prompt_hash"] == model_provenance(reply, "the prompt")["prompt_hash"]
     assert p["prompt_hash"] != model_provenance(reply, "another prompt")["prompt_hash"]
-    assert p["answer"] == '{"action": "order_labs"}' and p["tokens"] == {"prompt": 372, "answer": 9}
+    # 0.5.5: the helper keeps no copy of the answer - its hash only
+    assert "answer" not in p and p["tokens"] == {"prompt": 372, "answer": 9}
 
 
 def test_scripted_provenance():
-    assert scripted_provenance("mri_now") == {"agent": "scripted", "policy": "mri_now"}
+    assert scripted_provenance("scan_now") == {"agent": "scripted", "policy": "scan_now"}

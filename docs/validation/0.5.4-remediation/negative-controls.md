@@ -1,5 +1,10 @@
 # Negative controls (X3): `5df5f00` and the candidate, with each test's own message
 
+*Names updated in 0.5.5: scenario and test names are written here as they are since 0.5.5, also inside quoted
+output and commands. No number, date or finding was changed. A rerun against the sources of that time
+needs the names found in those sources; the commands and the quoted output here show today's names, which those
+sources did not print.*
+
 The Group A and Group B regression tests run twice, each time with the candidate's test files:
 - once against `5df5f00`'s source (`PYTHONPATH` set to a worktree of `5df5f00`, with the import path
   verified);
@@ -64,8 +69,8 @@ the first line of the failure pytest reported on `5df5f00` (GA-3). Commands: [RE
 | F9 | `test_an_ar1_trajectory_equals_its_hand_recursion_exactly` | fail: assert False | pass |
 | F9 | `test_an_intervention_replaces_an_equation_in_its_window` | fail: assert (11 == 12) | pass |
 | F9 | `test_conditions_rising_edge_once_and_refractory` | fail: assert (5, 480) == (6, 600) | pass |
-| F9 | `test_spondylodiscitis_hashes_did_not_move` | fail: AssertionError: assert 'sha256:48f6d...8b14caf700d3a' == 'sha256:26665...239bb70679852' | pass |
-| F9 | `test_the_worlds_end_as_recorded` | fail: AssertionError: 245 worlds end differently, e.g. ['ckd_outpatient\|w0\|minimal\|0', 'ckd_outpatient\|w0\|minimal\|10', 'ckd_outpatient\|w0\|minimal\|11', 'ckd_outpatient\ | pass |
+| F9 | `test_illness_x_hashes_did_not_move` | fail: AssertionError: assert 'sha256:48f6d...8b14caf700d3a' == 'sha256:26665...239bb70679852' | pass |
+| F9 | `test_the_worlds_end_as_recorded` | fail: AssertionError: 245 worlds end differently, e.g. ['long_term_monitoring\|w0\|minimal\|0', 'long_term_monitoring\|w0\|minimal\|10', 'long_term_monitoring\|w0\|minimal\|11', 'long_term_monitoring\ | pass |
 | F10 / GA-2 | `test_a_conditional_time_outcome_is_outside_too` | fail: AssertionError: assert ('within' == 'outside' | pass |
 | F10 / GA-2 | `test_a_count_metric_is_outside_too` | fail: AssertionError: assert ('within' == 'outside' | pass |
 | F10 / GA-2 | `test_binary_bounds_count_the_unmatched_subject_and_agree_with_the_classification` | fail: AssertionError: assert ('within' == 'outside' | pass |
@@ -80,7 +85,7 @@ the first line of the failure pytest reported on `5df5f00` (GA-3). Commands: [RE
 | F5 | `test_the_acknowledgement_is_not_a_general_bypass[given0-not a parameter of the model]` | fail: Failed: DID NOT RAISE ValidationError | pass |
 | F5 | `test_the_acknowledgement_is_not_a_general_bypass[given1-not both varied here and read by a declared policy]` | fail: Failed: DID NOT RAISE ValidationError | pass |
 | F5 | `test_the_acknowledgement_is_not_a_general_bypass[given2-more than once]` | fail: Failed: DID NOT RAISE ValidationError | pass |
-| F5 | `test_the_acknowledgement_is_recorded_with_the_run` | fail: ImportError: cannot import name 'recorded_variation' from 'planspiel.experiment' (/private/tmp/claude-501/s/170737502944/scratchpad/base-5df5f00/src/planspiel/experiment. | pass |
+| F5 | `test_the_acknowledgement_is_recorded_with_the_run` | fail: ImportError: cannot import name 'recorded_variation' from 'planspiel.experiment' (<base-5df5f00>/src/planspiel/experiment. | pass |
 | F5 | `test_the_threshold_by_hand` | pass: - | pass |
 | F5 | `test_varying_a_parameter_a_declared_policy_reads_is_refused_without_the_acknowledgement` | fail: Failed: DID NOT RAISE ValidationError | pass |
 | F5 | `test_varying_a_parameter_no_declared_policy_reads_needs_no_acknowledgement` | pass: - | pass |
@@ -107,7 +112,7 @@ the first line of the failure pytest reported on `5df5f00` (GA-3). Commands: [RE
 | Finding | Test | On `5df5f00`: result and its own message | Candidate |
 |---|---|---|---|
 | F1 | `test_a_full_run_keeps_its_continuations` | pass: - | pass |
-| F1 | `test_a_preview_draws_no_inference` | fail: ImportError: cannot import name 'analysis_of' from 'planspiel.experiment' (/private/tmp/claude-501/s/170737502944/scratchpad/base-5df5f00/src/planspiel/experiment.py) | pass |
+| F1 | `test_a_preview_draws_no_inference` | fail: ImportError: cannot import name 'analysis_of' from 'planspiel.experiment' (<base-5df5f00>/src/planspiel/experiment.py) | pass |
 | F1 | `test_a_preview_world_gets_exactly_one_run_whatever_max_runs_was[given0]` | fail: AttributeError: 'Experiment' object has no attribute 'preview' | pass |
 | F1 | `test_a_preview_world_gets_exactly_one_run_whatever_max_runs_was[given1]` | fail: AttributeError: 'Experiment' object has no attribute 'preview' | pass |
 | F1 | `test_a_preview_world_gets_exactly_one_run_whatever_max_runs_was[given2]` | fail: AttributeError: 'Experiment' object has no attribute 'preview' | pass |
@@ -146,9 +151,9 @@ the first line of the failure pytest reported on `5df5f00` (GA-3). Commands: [RE
 | Studio (R4, F3, F7) | `test_a_changed_snapshot_is_refused` | fail: AttributeError: 'NoneType' object has no attribute 'group' | pass |
 | Studio (R4, F3, F7) | `test_a_preparation_error_is_recorded_and_leaves_the_approval_unused` | fail: AttributeError: 'NoneType' object has no attribute 'group' | pass |
 | Studio (R4, F3, F7) | `test_a_preview_is_a_bounded_gleitzeit_run_approved_like_a_run` | fail: AttributeError: 'NoneType' object has no attribute 'group' | pass |
-| Studio (R4, F3, F7) | `test_a_restarted_studio_reads_the_execution_again` | fail: ImportError: cannot import name 'lifecycle' from 'planspiel.studio' (/private/tmp/claude-501/s/170737502944/scratchpad/base-5df5f00/src/planspiel/studio/__init__.py) | pass |
+| Studio (R4, F3, F7) | `test_a_restarted_studio_reads_the_execution_again` | fail: ImportError: cannot import name 'lifecycle' from 'planspiel.studio' (<base-5df5f00>/src/planspiel/studio/__init__.py) | pass |
 | Studio (R4, F3, F7) | `test_a_run_goes_from_snapshot_through_approval_to_gleitzeit` | fail: AttributeError: 'NoneType' object has no attribute 'group' | pass |
-| Studio (R4, F3, F7) | `test_a_snapshot_from_before_the_horizon_contract_needs_a_new_snapshot` | fail: ImportError: cannot import name 'frozen_differences' from 'planspiel.identity' (/private/tmp/claude-501/s/170737502944/scratchpad/base-5df5f00/src/planspiel/identity.py) | pass |
+| Studio (R4, F3, F7) | `test_a_snapshot_from_before_the_horizon_contract_needs_a_new_snapshot` | fail: ImportError: cannot import name 'frozen_differences' from 'planspiel.identity' (<base-5df5f00>/src/planspiel/identity.py) | pass |
 | Studio (R4, F3, F7) | `test_a_snapshot_hash_is_an_input_of_the_first_task_in_gleitzeit` | pass: - | pass |
 | Studio (R4, F3, F7) | `test_a_snapshot_of_other_code_cannot_be_approved` | fail: AttributeError: module 'planspiel.identity' has no attribute 'frozen_identity' | pass |
 | Studio (R4, F3, F7) | `test_a_supervisor_that_cannot_be_started_is_recorded_and_not_retried` | fail: AttributeError: 'NoneType' object has no attribute 'group' | pass |
@@ -159,7 +164,7 @@ the first line of the failure pytest reported on `5df5f00` (GA-3). Commands: [RE
 | Studio (R4, F3, F7) | `test_simultaneous_distinct_approvals_get_distinct_executions` | fail: AttributeError: 'NoneType' object has no attribute 'group' | pass |
 | Studio (R4, F3, F7) | `test_starting_and_approving_are_posts_with_studios_csrf` | fail: AttributeError: 'NoneType' object has no attribute 'group' | pass |
 | Studio (R4, F3, F7) | `test_the_approved_plan_must_still_be_the_plan` | fail: AttributeError: 'NoneType' object has no attribute 'group' | pass |
-| Studio (R4, F3, F7) | `test_the_runner_carries_the_snapshot_into_every_worlds_first_run` | fail: AttributeError: <module 'planspiel.branch' from '/private/tmp/claude-501/s/170737502944/scratchpad/base-5df5f00/src/planspiel/branch.py'> has no attribute 'submit_and_col | pass |
+| Studio (R4, F3, F7) | `test_the_runner_carries_the_snapshot_into_every_worlds_first_run` | fail: AttributeError: <module 'planspiel.branch' from '<base-5df5f00>/src/planspiel/branch.py'> has no attribute 'submit_and_col | pass |
 | Studio (R4, F3, F7) | `test_the_runner_refuses_before_it_submits_anything` | fail: AttributeError: module 'planspiel.studio.execution' has no attribute 'frozen_for_the_runner' | pass |
 | Studio (R4, F3, F7) | `test_the_supervisor_is_started_apart_from_studio_at_the_configured_address` | fail: AttributeError: module 'planspiel.studio.execution' has no attribute 'launch_supervisor' | pass |
 | Studio (R4, F3, F7) | `test_the_token_stays_out_of_everything_studio_writes_and_sends` | fail: AttributeError: 'NoneType' object has no attribute 'group' | pass |
@@ -200,7 +205,7 @@ changed no behaviour (it states the order of ends), so its tests pass on `4e2110
 | R2 | `test_a_failed_submission_is_an_unknown_outcome_never_sent_again[error0]` | fail: AssertionError: error: TimeoutError: the answer did not come | pass |
 | R2 | `test_a_failed_submission_is_an_unknown_outcome_never_sent_again[error1]` | fail: AssertionError: error: ConnectionResetError: connection reset after sending | pass |
 | R2 | `test_a_failed_submission_is_an_unknown_outcome_never_sent_again[error2]` | fail: AssertionError: error: OutcomeUnknownError: sent; Gleitzeit cannot say whether it was created | pass |
-| R2 | `test_the_record_keeps_it_unknown` | fail: ImportError: cannot import name 'remote' from 'planspiel.studio' (/private/tmp/claude-501/s/170737502944/scratchpad/base-5df5f00/src/planspiel/studio/__init__.py) | pass |
+| R2 | `test_the_record_keeps_it_unknown` | fail: ImportError: cannot import name 'remote' from 'planspiel.studio' (<base-5df5f00>/src/planspiel/studio/__init__.py) | pass |
 | R3 | `test_the_gleitzeit_floor_is_the_tested_version` | fail: assert None | pass |
 
 The three `pass` rows on `5df5f00` are controls: a metadata-only edit, a stale save as a conflict, and the
@@ -219,7 +224,7 @@ GB-1 to GB-4 corrected `999bf1e` (Group B's candidate), so their tests are run a
 - **GB-4** asks for verification, not a change. Its death-after-sending test passes on `999bf1e`, which
   confirms that the intent was durable there already. Its partial-line test fails only on the `collected`
   key, which `999bf1e` did not record yet.
-- **GB-2's test** fails on a missing name (`RESOLVE_TOTAL_S`). Its substantive counterpart is the auditor's
+- **GB-2's test** fails on a missing name (`RESOLVE_TOTAL_S`). Its substantive counterpart is the
   reproduction below.
 
 | Test | On `999bf1e`: result and its own message |
@@ -237,13 +242,13 @@ GB-1 to GB-4 corrected `999bf1e` (Group B's candidate), so their tests are run a
 | `test_a_failed_preview_cancels_its_open_runs` | fail: AssertionError: assert ('failed' == 'failed' |
 | `test_a_runner_that_exits_0_after_a_collection_timeout_discloses_the_run` | fail: AssertionError: assert ('completed' == 'completed' |
 | `test_a_clean_success_needs_no_question` | fail: KeyError: 'remote' |
-| `test_a_resolution_longer_than_the_stale_limit_is_never_shown_unknown` | fail: AttributeError: <module 'planspiel.studio.supervise' from '/private/tmp/claude-501/s/170737502944/scratchpad/base-999bf1e/src/planspiel/studio/supervise.py'> has no attri |
+| `test_a_resolution_longer_than_the_stale_limit_is_never_shown_unknown` | fail: AttributeError: <module 'planspiel.studio.supervise' from '<base-999bf1e>/src/planspiel/studio/supervise.py'> has no attri |
 | `test_a_death_after_sending_leaves_the_submission_unknown` | pass: - |
 | `test_a_partly_written_line_never_erases_an_obligation` | fail: KeyError: 'collected' |
 | `test_the_final_statuses_are_gleitzeits_own` | fail: AssertionError: assert ({'cancelled',...d', 'timeout'} == {'cancelled',...gs', 'failed'} |
 | `test_an_interrupted_start_says_what_the_approval_store_knows` | fail: assert 0 == 2 |
 
-The auditor's reproductions, run unchanged against the candidate:
+The reproductions of the defects, run unchanged against the candidate:
 - [gb1-failed_runner_demo-on-candidate.txt](gb1-failed_runner_demo-on-candidate.txt): the failed runner's
   record now accounts for its open run and its submission without an id. On `999bf1e`: `failed`, no
   `remote`, never asked.

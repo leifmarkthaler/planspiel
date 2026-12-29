@@ -8,10 +8,10 @@ import os
 from planspiel import core
 from planspiel.scenarios import load
 
-MRI_WORLDS = [{"patients": 1}, {"patients": 2, "spacing_min": 0}, {"patients": 3, "spacing_min": 0, "mri_units": 2}]
-WORLDS = {"spondylodiscitis": MRI_WORLDS, "cauda_equina": MRI_WORLDS,
+SCAN_WORLDS = [{"patients": 1}, {"patients": 2, "spacing_min": 0}, {"patients": 3, "spacing_min": 0, "scan_2_units": 2}]
+WORLDS = {"illness_x": SCAN_WORLDS, "illness_y": SCAN_WORLDS,
           "triage_desk": [{"patients": 4}, {"patients": 8, "spacing_min": 0, "doctors": 2}],
-          "ckd_outpatient": [{}, {"patients": 2, "months": 24}, {"adherence": 0.0}]}
+          "long_term_monitoring": [{}, {"patients": 2, "months": 24}, {"adherence": 0.0}]}
 SCENARIOS = list(WORLDS)
 SEEDS = range(20)
 

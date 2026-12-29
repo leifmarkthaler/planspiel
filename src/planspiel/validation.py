@@ -2,7 +2,7 @@
 """
 Monte Carlo validation of Planspiel's paired statistics - a permanent,
 re-runnable benchmark of the estimator and interval the experiments use
-(stats.estimate, stats.cluster_bootstrap), on generated data with known
+(stats.estimate, stats.percentile_interval), on generated data with known
 answers. Pure statistics: no worlds, no kernel, no Gleitzeit (worlds are
 validated by the causal reference through Gleitzeit - experiments/).
 
@@ -12,7 +12,7 @@ validated by the causal reference through Gleitzeit - experiments/).
 
 Settings (per repetition: `seeds` clusters of paired differences, generated
 with their own RNG namespace "<setting>|data|<rep>"; the bootstrap uses
-rng_seed = rep - the two never share a stream):
+seed = rep - the two never share a stream):
 
   null_independent     both agents Bernoulli(0.3), independent - true difference 0
   reference_effect     the causal reference: X ~ Bern(0.5), shared U, risks
@@ -119,6 +119,12 @@ SETTINGS: Dict[str, Tuple] = {
 
 
 def _one(args) -> Dict:
+    """One repetition of the default benchmark: the estimate and the production percentile interval, each as it
+    came out. `est` is null with `est_reason` when the point estimate cannot be formed; the interval is computed
+    all the same. `ci` is null with `ci_reason` when the interval is unavailable (too few contributing seeds, a
+    value that is not finite, a bootstrap replicate that cannot be computed, an end that is not finite) - no
+    replicate is redrawn, replaced or dropped. `degenerate` (every replicate equal) and `zero_width` (the two
+    reported ends coincide) are the interval's own flags; both are false without an interval."""
     name, rep, alpha, boot = args
     gen, estimand, transform, pick, _neg = SETTINGS[name]
     clusters, truth = gen(random.Random(f"{name}|data|{rep}"))
@@ -126,13 +132,78 @@ def _one(args) -> Dict:
         truth = truth[pick]
     if transform:
         clusters = transform(clusters)
-    est = stats.estimate(clusters, estimand)
-    ci = stats.cluster_bootstrap(clusters, estimand, alpha, boot, rng_seed=rep)
-    return {"est": est, "truth": truth, "ci": ci}
+    out = {"est": None, "truth": truth}
+    try:
+        out["est"] = stats.estimate(clusters, estimand)
+    except stats.Unavailable as e:                       # null with its reason; the interval is its own question
+        out["est_reason"] = e.reason
+    # the production percentile interval, this repetition's index as its seed
+    drawn = stats.percentile_interval(clusters, estimand, alpha, boot, seed=rep, batch=stats.BATCH)
+    out.update(ci=list(drawn.interval) if drawn.interval is not None else None,
+               degenerate=bool(drawn.degenerate), zero_width=bool(drawn.zero_width),
+               bootstrap={"requested": drawn.requested, "failed": drawn.failed} if drawn.seeds >= 2 else None)
+    if drawn.interval is None:
+        out["ci_reason"] = drawn.reason or "not recorded"
+    return out
+
+
+INCOMPLETE = "incomplete"
+ONE_AVAILABLE_ESTIMATE = "one available estimate among several repetitions"
+NO_INTERVAL = "no interval available"
+DEFAULT_DENOMINATORS = {
+    "mean_estimate": "available estimates", "bias": "available estimates", "empirical_sd": "available estimates",
+    "coverage": "available intervals", "coverage_mcse": "available intervals", "mean_width": "available intervals",
+    "excludes_zero": "available intervals", "zero_width": "available intervals",
+    "coverage_unconditional": "all repetitions", "excludes_zero_unconditional": "all repetitions",
+    "degenerate": "all repetitions"}
+
+
+def _counted(reasons) -> Dict[str, int]:
+    out: Dict[str, int] = {}
+    for why in reasons:
+        out[why] = out.get(why, 0) + 1
+    return out
+
+
+def _incomplete_reason(reps: int, n_ci: int, ci_why: Dict[str, int], n_est: int, est_why: Dict[str, int],
+                       gaps: Dict[str, str]) -> Optional[str]:
+    """Why a setting of the default benchmark has no overall verdict, or None when it is complete."""
+    parts = []
+    if n_ci < reps:
+        parts.append(f"{reps - n_ci} of {reps} intervals unavailable ("
+                     + ", ".join(f"{why}: {k}" for why, k in sorted(ci_why.items())) + ")")
+    if n_est < reps:
+        parts.append(f"{reps - n_est} of {reps} estimates unavailable ("
+                     + ", ".join(f"{why}: {k}" for why, k in sorted(est_why.items())) + ")")
+    if not parts and gaps:                               # every repetition is there, but a required figure is not
+        parts.append("a summary cannot be formed (" + ", ".join(f"{f}: {why}" for f, why in sorted(gaps.items())) + ")")
+    return f"{INCOMPLETE}: " + "; ".join(parts) if parts else None
 
 
 def run_setting(name: str, reps: int = 5000, alpha: float = 0.05, bootstrap: int = 2000,
                 workers: int = 1) -> Dict:
+    """One setting of the default benchmark. Every repetition is kept and counted.
+
+    The empirical SD needs two estimates: with one estimate available among several repetitions it is null
+    with its reason (a complete one-repetition control keeps its SD of 0, as before).
+
+    `estimates` / `estimate_failures` / `estimate_failure_reasons` and `intervals` / `interval_failures` /
+    `failure_reasons` say what was available and why something was not. The mean, bias and empirical SD use
+    the available estimates; `coverage`, `coverage_mcse`, `mean_width`, `excludes_zero` and `zero_width` are
+    among the available intervals; `coverage_unconditional`, `excludes_zero_unconditional` and `degenerate`
+    are over all repetitions - a failed interval is in no numerator. `denominators` states this by field. A
+    figure that cannot be formed is null and `summary_reasons` gives the reason by field; nothing that is not
+    finite is saved.
+
+    `degenerate` is the share of repetitions whose bootstrap distribution is constant; `zero_width` the share
+    of reported intervals whose two ends coincide. In summaries saved before 0.5.5, which have no `zero_width`,
+    `degenerate` recorded coincident ends and says nothing about the distribution.
+
+    The verdict (ok / UNDERCOVERS, detected / NOT DETECTED for a negative control) is the comparison of the
+    coverage among available intervals with the nominal level less the tolerance, as before - for a complete
+    setting. If an estimate or an interval is missing, or a required summary cannot be formed, the setting is
+    incomplete: `complete` is false, `verdict` is null and `verdict_reason` says why. That is neither
+    undercoverage nor a detected negative control."""
     t0 = time.perf_counter()
     jobs = [(name, rep, alpha, bootstrap) for rep in range(reps)]
     if workers > 1:
@@ -142,37 +213,136 @@ def run_setting(name: str, reps: int = 5000, alpha: float = 0.05, bootstrap: int
     else:
         res = [_one(j) for j in jobs]
     truth = res[0]["truth"]
-    ests = [r["est"] for r in res]
-    mean = sum(ests) / reps
-    sd = (sum((e - mean) ** 2 for e in ests) / (reps - 1)) ** 0.5 if reps > 1 else 0.0
+    gaps: Dict[str, str] = {}                            # field -> why this summary is unavailable
+    ests = [r["est"] for r in res if r["est"] is not None]
+    n_est = len(ests)
+    est_why = _counted(r.get("est_reason") or "not recorded" for r in res if r["est"] is None)
+    mean, sd = None, None
+    if not n_est:
+        gaps.update(mean_estimate=NO_ESTIMATE, bias=NO_ESTIMATE, empirical_sd=NO_ESTIMATE)
+    else:
+        total, why = _added(ests, "the estimates")
+        if total is None:
+            gaps.update(mean_estimate=why, bias=why, empirical_sd=why)
+        else:
+            mean = total / n_est
+            if n_est > 1:
+                squares, why = _squares(ests, mean, "deviation")
+                sd = (squares / (n_est - 1)) ** 0.5 if squares is not None else None
+                if sd is None:
+                    gaps["empirical_sd"] = why
+            elif reps == 1:
+                sd = 0.0                                 # a complete one-repetition control: the earlier convention
+            else:                                        # one survivor among several: no spread to report
+                gaps["empirical_sd"] = ONE_AVAILABLE_ESTIMATE
+    bias = _finite(mean - truth, "the bias exceeds binary64", gaps, "bias") if mean is not None else None
     cis = [r["ci"] for r in res if r["ci"]]
-    cover = sum(1 for lo, hi in cis if lo <= truth <= hi) / len(cis)
-    mcse = math.sqrt(cover * (1 - cover) / len(cis)) if cis else None
+    n_ci = len(cis)
+    ci_why = _counted(r.get("ci_reason") or "not recorded" for r in res if not r["ci"])
+    covered = sum(1 for lo, hi in cis if lo <= truth <= hi)
+    excluded = sum(1 for lo, hi in cis if lo > 0 or hi < 0)
     nominal = 1 - alpha
-    tolerance = 3 * math.sqrt(nominal * alpha / len(cis)) + SMALL_SAMPLE
+    cover = mcse = tolerance = width = exclusion = zero_width = None
+    if not n_ci:
+        for field in ("coverage", "coverage_mcse", "tolerance", "mean_width", "excludes_zero", "zero_width"):
+            gaps[field] = NO_INTERVAL
+    else:
+        cover = covered / n_ci
+        mcse = math.sqrt(cover * (1 - cover) / n_ci)
+        tolerance = 3 * math.sqrt(nominal * alpha / n_ci) + SMALL_SAMPLE
+        exclusion = excluded / n_ci
+        zero_width = sum(1 for lo, hi in cis if lo == hi) / n_ci
+        widths = [hi - lo for lo, hi in cis]
+        if not all(math.isfinite(w) for w in widths):
+            gaps["mean_width"] = "an interval's width exceeds binary64"
+        else:
+            total, why = _added(widths, "the widths")
+            width = total / n_ci if total is not None else None
+            if width is None:
+                gaps["mean_width"] = why
     negative = SETTINGS[name][4]
-    covers = cover >= nominal - tolerance
-    return {"setting": name, "negative_control": negative, "reps": reps, "bootstrap": bootstrap, "alpha": alpha,
-            "estimand": SETTINGS[name][1], "truth": truth, "mean_estimate": mean, "bias": mean - truth,
-            "empirical_sd": sd, "mean_width": sum(hi - lo for lo, hi in cis) / len(cis),
-            "coverage": cover, "coverage_mcse": mcse, "nominal": nominal, "tolerance": tolerance,
-            "excludes_zero": sum(1 for lo, hi in cis if lo > 0 or hi < 0) / len(cis),
-            "degenerate": sum(1 for lo, hi in cis if lo == hi) / len(cis),
-            "verdict": ("detected" if not covers else "NOT DETECTED") if negative else
-                       ("ok" if covers else "UNDERCOVERS"),
-            "runtime_s": round(time.perf_counter() - t0, 1)}
+    withheld = _incomplete_reason(reps, n_ci, ci_why, n_est, est_why, gaps)
+    verdict = None
+    if withheld is None:                                 # complete: the comparison and the labels as before
+        covers = cover >= nominal - tolerance
+        verdict = ("detected" if not covers else "NOT DETECTED") if negative else ("ok" if covers else "UNDERCOVERS")
+    out = {"setting": name, "negative_control": negative, "reps": reps, "bootstrap": bootstrap, "alpha": alpha,
+           "estimand": SETTINGS[name][1], "truth": truth, "mean_estimate": mean, "bias": bias,
+           "empirical_sd": sd, "mean_width": width,
+           "coverage": cover, "coverage_mcse": mcse, "nominal": nominal, "tolerance": tolerance,
+           "excludes_zero": exclusion,
+           "degenerate": sum(1 for r in res if r.get("degenerate")) / reps,
+           "zero_width": zero_width,
+           "coverage_unconditional": covered / reps, "excludes_zero_unconditional": excluded / reps,
+           "estimates": n_est, "estimate_failures": reps - n_est, "estimate_failure_reasons": est_why,
+           "intervals": n_ci, "interval_failures": reps - n_ci, "failure_reasons": ci_why,
+           "denominators": dict(DEFAULT_DENOMINATORS),
+           "complete": withheld is None, "verdict": verdict,
+           "runtime_s": round(time.perf_counter() - t0, 1)}
+    if withheld:
+        out["verdict_reason"] = withheld
+    if gaps:
+        out["summary_reasons"] = gaps
+    return out
+
+
+def _cell(value, form: str) -> str:
+    """A figure of the default table, or a dash where it is unavailable."""
+    return "-" if value is None else format(value, form)
+
+
+def default_status(results: List[Dict]) -> int:
+    """The exit status of the default benchmark: 1 for an adverse verdict, as before, and 1 for a setting that
+    is incomplete (no verdict); 0 otherwise. Summaries saved before 0.5.5 have no `complete` and count by their
+    verdict alone."""
+    adverse = [r for r in results if r.get("verdict") in ("UNDERCOVERS", "NOT DETECTED")]
+    incomplete = [r for r in results if r.get("complete") is False]
+    return 1 if adverse or incomplete else 0
 
 
 def report(results: List[Dict], educational: bool = False, identity: Optional[Dict] = None,
            renderer: Optional[Dict] = None) -> str:
-    """The Monte Carlo benchmark's table; educational adds the explanations (opt-in)."""
-    lines = ["| Setting | estimand | truth | bias | emp. SD | width | coverage (MCSE) | excl. 0 | degenerate | verdict |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
+    """The Monte Carlo benchmark's table; educational adds the explanations (opt-in). Rows saved before 0.5.5
+    (without `zero_width`) are shown with the fields they have and are named below the table."""
+    lines = ["| Setting | estimand | truth | bias | emp. SD | intervals | width | coverage (MCSE) | coverage, all reps "
+             "| excl. 0, available intervals | excl. 0, all reps | constant dist. | zero width | verdict |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    earlier, incomplete, unavailable = [], [], []
     for r in results:
-        lines.append(f"| {r['setting']}{' (negative control)' if r['negative_control'] else ''} | {r['estimand']} | "
-                     f"{r['truth']:+.4f} | {r['bias']:+.4f} | {r['empirical_sd']:.4f} | {r['mean_width']:.4f} | "
-                     f"{r['coverage']:.4f} ({r['coverage_mcse']:.4f}) | {r['excludes_zero']:.3f} | "
-                     f"{r['degenerate']:.3f} | {r['verdict']} |")
+        new = "zero_width" in r                        # the marker of a summary of this form
+        if not new:
+            earlier.append(r["setting"])
+        if r.get("complete") is False:
+            incomplete.append(r)
+        unavailable += [(r["setting"], f, why) for f, why in sorted((r.get("summary_reasons") or {}).items())]
+        mcse = _cell(r.get("coverage_mcse"), ".4f")
+        lines.append(
+            f"| {r['setting']}{' (negative control)' if r['negative_control'] else ''} | {r['estimand']} | "
+            f"{r['truth']:+.4f} | {_cell(r.get('bias'), '+.4f')} | {_cell(r.get('empirical_sd'), '.4f')} | "
+            f"{(str(r['intervals']) + '/' + str(r['reps'])) if new else '-'} | {_cell(r.get('mean_width'), '.4f')} | "
+            f"{_cell(r.get('coverage'), '.4f')} ({mcse}) | {_cell(r.get('coverage_unconditional'), '.4f')} | "
+            f"{_cell(r.get('excludes_zero'), '.3f')} | {_cell(r.get('excludes_zero_unconditional'), '.3f')} | "
+            f"{_cell(r.get('degenerate'), '.3f') if new else '-'} | "
+            f"{_cell(r.get('zero_width'), '.3f') if new else _cell(r.get('degenerate'), '.3f') + ' (earlier)'} | "
+            f"{r['verdict'] if r.get('verdict') else INCOMPLETE} |")
+    lines += ["", "Denominators: bias and emp. SD use the available estimates; width, coverage (MCSE), excl. 0, available intervals, "
+                  "and zero width are among available intervals; coverage, all reps, excl. 0, all reps, and constant "
+                  "dist. are over all repetitions - a repetition without an interval is in no numerator. A dash is a figure that is "
+                  "unavailable.",
+              "Constant dist.: every bootstrap replicate equal. Zero width: the two reported ends coincide - the "
+              "replicates may differ."]
+    if incomplete:
+        lines += ["", "Incomplete settings - no overall verdict (this is neither undercoverage nor a detected negative "
+                      "control):"]
+        lines += [f"- {r['setting']}: {r.get('verdict_reason') or INCOMPLETE}" for r in incomplete]
+    if unavailable:
+        lines += ["", "Unavailable figures - setting, field: reason"]
+        lines += [f"- {s}, {f}: {why}" for s, f, why in unavailable]
+    if earlier:
+        lines += ["", "Earlier summaries (saved before 0.5.5; shown with the fields they have): "
+                      + ", ".join(earlier) + ". Their `degenerate` counted intervals with coincident ends among the "
+                      "intervals - shown under zero width, marked (earlier); it does not establish a constant "
+                      "distribution, and no count of repetitions, failures or reasons was recorded."]
     lines += _footer(identity, renderer, [(explain.VALIDATION, None, "Validation results"),
                                           (explain.FOUNDATIONS, None, "Statistical foundations")])
     if educational:
@@ -273,21 +443,49 @@ def _ademp_one(args) -> Dict:
 
 
 def _intervals(clusters, spec: Dict, alpha: float, boot: int, rep: int) -> Dict:
-    """One repetition: the estimate and each method's interval (ADEMP 1 and 2B share it)."""
-    est = stats.estimate(clusters, spec["estimand"])
-    res = {"est": est, "ci": {}, "se": {}, "degenerate": {}}
-    dist = stats.bootstrap_distribution(clusters, spec["estimand"], boot, rng_seed=rep)
+    """One repetition: the estimate and each method's interval (ADEMP 1 and 2B share it).
+
+    The t interval is called on the generated totals - here the totals are the data, so the spread of the
+    supplied totals is the right basis. `res["t"]` says how the interval came about: the state of the spread,
+    the kind of zero standard error if one was computed ("exact": the spread is exactly zero; "rounded": the
+    spread is positive and the computed SE is 0.0 - no interval), and the reason an interval is missing. An SD
+    beyond binary64 or an interval never computed is a failure with its reason and no zero-SE observation.
+    `res["degenerate"]["t"]` keeps its earlier meaning: a computed SE of 0."""
+    res = {"est": None, "ci": {}, "se": {}, "degenerate": {}, "reason": {}}
+    try:
+        res["est"] = stats.estimate(clusters, spec["estimand"])
+    except stats.Unavailable as e:                       # null with its reason; the repetition stays counted
+        res["est_reason"] = e.reason
+    # the distribution is valid only when every requested replicate was computed; an interval that needs an
+    # invalid one is a failure with the reason - nothing is removed or redrawn, and no degeneracy is claimed
+    # (the production function, once per repetition, with the repetition's index as its seed; BCa - an evaluated
+    # alternative - reads the same resamples from the sorted copy)
+    drawn = stats.percentile_interval(clusters, spec["estimand"], alpha, boot, seed=rep, batch=stats.BATCH)
+    dist = drawn.distribution_sorted
     for m in spec["methods"]:
-        if m == "percentile":
-            res["ci"][m] = None if dist is None else [stats.quantile(dist, alpha / 2), stats.quantile(dist, 1 - alpha / 2)]
-            res["degenerate"][m] = dist is not None and dist[0] == dist[-1]
-        elif m == "bca":
-            res["ci"][m] = stats.bca_interval(clusters, spec["estimand"], alpha, dist=dist)
-            res["degenerate"][m] = dist is not None and dist[0] == dist[-1]
+        if m in ("percentile", "bca"):
+            res["degenerate"][m] = drawn.degenerate            # the common rule; False without a valid distribution
+            ci, why = None, drawn.reason
+            if dist is not None:
+                if m == "percentile":                          # its own end may fail: only this method's interval
+                    ci = list(drawn.interval) if drawn.interval is not None else None
+                else:
+                    try:
+                        ci, why = stats.bca_interval(clusters, spec["estimand"], alpha, dist=dist), None
+                    except stats.Unavailable as e:       # a later step failed: only this method's interval
+                        why = e.reason
+            res["ci"][m] = ci
+            if why:
+                res["reason"][m] = why
         else:
-            t = stats.t_interval(clusters, spec["estimand"], alpha)
-            res["ci"][m], res["se"][m] = (t if t else (None, None))
+            t = stats.t_details(clusters, spec["estimand"], alpha)
+            res["ci"][m], res["se"][m] = t["ci"], t["se"]
             res["degenerate"][m] = res["se"][m] == 0
+            zero_se = "exact" if t["between_seed_spread"] == "zero" else "rounded" if t["se"] == 0 else None
+            res["t"] = {"between_seed_spread": t["between_seed_spread"], "zero_se": zero_se,
+                        "reason": t["interval_reason"]}
+            if t["interval_reason"]:
+                res["reason"][m] = t["interval_reason"]
     return res
 
 
@@ -315,33 +513,137 @@ def _threshold(alpha: float, reps: int) -> float:
     return nominal - 3 * math.sqrt(nominal * alpha / reps) - 0.01
 
 
+NO_ESTIMATE = "no estimate available"
+TOO_FEW_ESTIMATES = "fewer than two estimates"
+
+
+def _added(terms, what: str):
+    """(the sum of the terms in their order, None), or (None, why) when it is not a finite binary64."""
+    total = sum(terms)
+    return (total, None) if math.isfinite(total) else (None, f"the sum of {what} exceeds binary64")
+
+
+def _finite(value: float, reason: str, why: Dict[str, str], field: str) -> Optional[float]:
+    if math.isfinite(value):
+        return value
+    why[field] = reason
+    return None
+
+
+def _squares(values, centre: float, what: str):
+    """(the sum of the squared differences from `centre`, None), or (None, why): one square, or their sum, can
+    leave binary64 although every value is finite."""
+    squares = []
+    for v in values:
+        try:
+            square = (v - centre) ** 2
+        except OverflowError:
+            square = float("inf")
+        if not math.isfinite(square):
+            return None, f"a squared {what} exceeds binary64"
+        squares.append(square)
+    return _added(squares, f"the squared {what}s")
+
+
+def _summary_reason_lines(rows: List[Dict]) -> List[str]:
+    """Beside a table: every summary that is unavailable (a dash in its cell), with setting, method, field and
+    reason. Nothing for results without any, or saved before the reasons were recorded."""
+    found = [(r["setting"], r["method"], field, reason) for r in rows
+             for field, reason in sorted((r.get("summary_reasons") or {}).items())]
+    if not found:
+        return []
+    return ["", "Unavailable summaries (a dash in the table) - setting, method, field: reason"] + [
+        f"- {s}, {m}, {field}: {reason}" for s, m, field, reason in found]
+
+
 def _method_rows(name: str, spec: Dict, part: List[Dict], reps: int, threshold: float,
                  extra: Optional[Dict] = None) -> List[Dict]:
-    """The ADEMP measures of one setting, per method (ADEMP 1 and 2B share them)."""
+    """The ADEMP measures of one setting, per method (ADEMP 1, 2B and 2C share them).
+
+    Each summary keeps its order, arithmetic and denominator. Where an operation it needs leaves binary64, or
+    too few estimates exist, that summary alone is null and `summary_reasons` gives the reason by field - kept
+    apart from `failure_reasons`, which counts why repetitions have no interval. Bias and RMSE need one
+    estimate; the empirical SD and the bias MCSE need two (an observed SD of 0 is a number). An interval with
+    two finite ends counts for coverage, rejection and the width denominator even when the mean width cannot be
+    formed. No term is removed or replaced and nothing is rescaled."""
     rows = []
-    ests = [r["est"] for r in part]
-    mean = sum(ests) / reps
-    emp_se = (sum((e - mean) ** 2 for e in ests) / (reps - 1)) ** 0.5 if reps > 1 else 0.0
+    # estimates that could not be computed are counted (estimate_failures) and take no part in bias, empirical
+    # SE or RMSE; the repetition itself stays in `reps` and in every unconditional rate
+    ests = [r["est"] for r in part if r["est"] is not None]
+    n_est = len(ests)
     truth = spec["truth"]
+    gaps: Dict[str, str] = {}                          # field -> why this summary is unavailable
+    mean, mean_why = _added(ests, "the estimates") if n_est else (None, NO_ESTIMATE)
+    mean = mean / n_est if mean is not None else None
+    bias = _finite(mean - truth, "the bias exceeds binary64", gaps, "bias") if mean is not None else None
+    if mean is None:
+        gaps["bias"] = mean_why
+    if n_est < 2:
+        emp_se, gaps["empirical_se"] = None, TOO_FEW_ESTIMATES
+    elif mean is None:
+        emp_se, gaps["empirical_se"] = None, mean_why
+    else:
+        squares, squares_why = _squares(ests, mean, "deviation")
+        emp_se = (squares / (n_est - 1)) ** 0.5 if squares is not None else None
+        if emp_se is None:
+            gaps["empirical_se"] = squares_why
+    bias_mcse = emp_se / math.sqrt(n_est) if emp_se is not None else None
+    if bias_mcse is None:
+        gaps["bias_mcse"] = gaps["empirical_se"]
+    squares, squares_why = _squares(ests, truth, "deviation from the truth") if n_est else (None, NO_ESTIMATE)
+    rmse = math.sqrt(squares / n_est) if squares is not None else None
+    if rmse is None:
+        gaps["rmse"] = squares_why
     for m in spec["methods"]:
         cis = [r["ci"][m] for r in part]
         ok = [c for c in cis if c]
         cover = sum(1 for lo, hi in ok if lo <= truth <= hi) / len(ok) if ok else None
         ses = [r["se"][m] for r in part if r["se"].get(m) is not None]
+        mine = dict(gaps)                                # this method's own: the model SE and the width
+        model_se, se_why = _added(ses, "the model SEs") if ses else (None, None)
+        if ses and model_se is None:
+            mine["mean_model_se"] = se_why
+        widths = [hi - lo for lo, hi in ok]
+        if not all(math.isfinite(x) for x in widths):    # both ends are finite and stay counted
+            width, mine["mean_width"] = None, "an interval's width exceeds binary64"
+        else:
+            width, width_why = _added(widths, "the widths") if ok else (None, None)
+            if ok and width is None:
+                mine["mean_width"] = width_why
         rows.append({
             "setting": name, "method": m, "negative_control": spec["negative"], "seeds": spec["seeds"],
             "estimand": spec["estimand"], "truth": truth, "reps": reps,
-            "bias": mean - truth, "bias_mcse": emp_se / math.sqrt(reps), "empirical_se": emp_se,
-            "mean_model_se": sum(ses) / len(ses) if ses else None,
-            "rmse": math.sqrt(sum((e - truth) ** 2 for e in ests) / reps),
+            "bias": bias, "bias_mcse": bias_mcse,
+            "empirical_se": emp_se, "estimate_failures": reps - n_est,
+            "mean_model_se": model_se / len(ses) if model_se is not None else None,
+            "rmse": rmse,
             "coverage": cover, "coverage_mcse": math.sqrt(cover * (1 - cover) / len(ok)) if ok else None,
             "coverage_unconditional": sum(1 for c in cis if c and c[0] <= truth <= c[1]) / len(cis),
-            "mean_width": sum(hi - lo for lo, hi in ok) / len(ok) if ok else None,
+            "mean_width": width / len(ok) if width is not None else None,
             "rejection": sum(1 for lo, hi in ok if lo > 0 or hi < 0) / len(ok) if ok else None,
             "degenerate": sum(1 for r in part if r["degenerate"].get(m)) / reps,
             "zero_width": sum(1 for lo, hi in ok if lo == hi) / len(ok) if ok else None,
             "failures": len(cis) - len(ok),
             "adequate": cover is not None and cover >= threshold, **(extra or {})})
+        if mine:                                         # only where a summary is unavailable: by field
+            rows[-1]["summary_reasons"] = mine
+        if m != "t" and any("reason" in r for r in part):        # why an interval is missing, by reason
+            reasons: Dict[str, int] = {}
+            for r in part:
+                if not r["ci"][m]:
+                    why = (r.get("reason") or {}).get(m) or "not recorded"
+                    reasons[why] = reasons.get(why, 0) + 1
+            rows[-1]["failure_reasons"] = reasons
+        if m == "t" and any("t" in r for r in part):
+            # the two kinds of a computed zero SE, apart; "degenerate" above stays their sum (its earlier meaning)
+            kinds = [(r.get("t") or {}).get("zero_se") for r in part]
+            reasons: Dict[str, int] = {}
+            for r in part:
+                if not r["ci"][m]:
+                    why = (r.get("t") or {}).get("reason") or "not recorded"
+                    reasons[why] = reasons.get(why, 0) + 1
+            rows[-1].update(t_zero_se_exact=kinds.count("exact") / reps, t_zero_se_rounded=kinds.count("rounded") / reps,
+                            failure_reasons=reasons)
     return rows
 
 
@@ -366,9 +668,52 @@ def decide(rows: List[Dict]) -> Dict:
     q = [a for a, v in out["alternatives"].items() if v["qualifies"]]
     if not q:
         out["verdict"] = "the percentile interval stays the default" + ("" if weak else " (adequate everywhere, S >= 30)")
+    elif len(q) == 1:                                    # one qualifier: no width comparison is needed
+        out["verdict"] = f"{q[0]} qualifies to replace the percentile interval"
     else:
-        widths = {a: sum(by[s][a]["mean_width"] for s in by) / len(by) for a in q}
-        out["verdict"] = f"{min(widths, key=widths.get)} qualifies to replace the percentile interval"
+        # several qualify: the mean width over the assessed settings breaks the tie - only if every width it
+        # needs, and their sum, is available and finite. A missing width is not ranked, and order never decides
+        widths, problems = {}, []
+        for a in q:
+            missing = [s for s in by if not _is_finite(by[s][a].get("mean_width"))]
+            if missing:
+                problems.append(f"{a}: mean width unavailable in " + ", ".join(
+                    f"{s} ({(by[s][a].get('summary_reasons') or {}).get('mean_width', 'not a finite number')})"
+                    for s in sorted(missing)))
+                continue
+            total = sum(by[s][a]["mean_width"] for s in by)
+            if not math.isfinite(total):
+                problems.append(f"{a}: the sum of its mean widths over the settings exceeds binary64")
+            else:
+                widths[a] = total / len(by)
+        if problems:
+            out["undetermined"] = problems
+            out["verdict"] = (f"{', '.join(q)} qualify; no winner can be determined ({'; '.join(problems)}) - "
+                              "the percentile interval stays the default")
+        else:
+            out["verdict"] = f"{min(widths, key=widths.get)} qualifies to replace the percentile interval"
+    return out
+
+
+def _is_finite(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def _t_zero_se_lines(rows: List[Dict]) -> List[str]:
+    """Below the table, for results that recorded them: the two kinds of a zero standard error of the t interval
+    and the reasons of its failures. The table's 'degenerate' column keeps its earlier meaning for t rows."""
+    new = [r for r in rows if "t_zero_se_exact" in r]
+    if not new:
+        return []
+    out = ["", "t rows: the degenerate column is 't: SE 0', the share of repetitions with a computed standard error "
+               "of 0, as in earlier results. Its two kinds, and the intervals that could not be computed:"]
+    for r in new:
+        if r["t_zero_se_exact"] or r["t_zero_se_rounded"] or r["failure_reasons"]:
+            why = ", ".join(f"{k} {v}" for k, v in sorted(r["failure_reasons"].items())) or "none"
+            out.append(f"- {r['setting']}: SE 0 by exact zero spread {r['t_zero_se_exact']:.3f}, SE rounded to 0 "
+                       f"with positive spread {r['t_zero_se_rounded']:.3f}; no interval: {why}")
+    if len(out) == 2:
+        out.append("- none in any setting")
     return out
 
 
@@ -380,12 +725,15 @@ def ademp_report(res: Dict, educational: bool = False, identity: Optional[Dict] 
              "rejects 0 | degenerate | zero-width | fail | adequate |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     f = lambda x, d=4: "-" if x is None else f"{x:.{d}f}"  # noqa: E731
+    signed = lambda x: "-" if x is None else f"{x:+.4f}"     # noqa: E731 - a row without an estimate has no bias
     for r in res["rows"]:
-        lines.append(f"| {r['setting']} | {r['method']} | {r['truth']:+.4f} | {r['bias']:+.4f} ({f(r['bias_mcse'])}) | "
+        lines.append(f"| {r['setting']} | {r['method']} | {r['truth']:+.4f} | {signed(r['bias'])} ({f(r['bias_mcse'])}) | "
                      f"{f(r['empirical_se'])} | {f(r['mean_model_se'])} | {f(r['rmse'])} | {f(r['coverage'])} "
                      f"({f(r['coverage_mcse'])}) | {f(r['coverage_unconditional'])} | {f(r['mean_width'])} | "
                      f"{f(r['rejection'], 3)} | {f(r['degenerate'], 3)} | {f(r['zero_width'], 3)} | {r['failures']} | "
                      f"{'yes' if r['adequate'] else 'NO'} |")
+    lines += _summary_reason_lines(res["rows"])
+    lines += _t_zero_se_lines(res["rows"])
     d = res["decision"]
     lines += ["", f"Decision (rule fixed before the run): {d['verdict']}.",
               f"Percentile inadequate (S >= 30): {', '.join(d['percentile_inadequate']) or 'none'}."]
@@ -503,17 +851,25 @@ def a_analyse(data, mask, alpha: float, boot: int, rep: int) -> Dict:
     out["complete_seeds"] = len(cc)
     for e in ("patient_weighted", "seed_weighted"):
         if not cc:
-            out[e] = {"est": None, "ci": None, "favours": False, "zero_width": False}
+            out[e] = {"est": None, "ci": None, "favours": False, "zero_width": False, "ci_reason": A_NO_ESTIMATE}
             continue
         est = stats.estimate(cc, e)
-        dist = stats.bootstrap_distribution(cc, e, boot, rng_seed=rep)
-        ci = None if dist is None else [stats.quantile(dist, alpha / 2), stats.quantile(dist, 1 - alpha / 2)]
+        drawn = stats.percentile_interval(cc, e, alpha, boot, seed=rep, batch=stats.BATCH)
+        ci = list(drawn.interval) if drawn.interval is not None else None
         zero = bool(ci) and ci[0] == ci[1]
-        favours = bool(ci) and not zero and len(cc) >= stats.FEW_SEEDS and (ci[0] > 0 or ci[1] < 0)
+        # the report's rule, copied: also a positive spread between seeds - identical contrasts in every seed
+        # give no preference, whatever the interval. Here the complete-case totals are the data (integer counts)
+        varies = stats.spread(cc, e)["between_seed_spread"] == "positive"
+        favours = bool(ci) and not zero and varies and len(cc) >= stats.FEW_SEEDS and (ci[0] > 0 or ci[1] < 0)
         out[e] = {"est": est, "ci": ci, "favours": favours, "zero_width": zero}
+        if ci is None and drawn.reason:                     # why there is no interval, kept with the repetition
+            out[e]["ci_reason"] = drawn.reason
     # bounds: patient-weighted only; unavailable when a world is lost under both agents
     out["bounds"] = None if out["lost_both"] else stats.bounds_from_values(a_vals, b_vals)
     return out
+
+
+A_NO_ESTIMATE = "no complete estimate"          # 2A: no seed has a complete pair - nothing to estimate from
 
 
 def a_settings(seed_counts=A_SEEDS) -> Dict[str, Dict]:
@@ -575,6 +931,10 @@ def run_ademp2a(reps: int = 5000, alpha: float = 0.05, bootstrap: int = 2000, wo
                 "rmse": math.sqrt(sum((x - truth) ** 2 for x in ests) / len(ests)) if ests else None,
                 "coverage": sum(cover) / len(cover) if cover else None,
                 "coverage_unconditional": sum(cover) / reps,
+                # diagnostic, additive: how many intervals there were, and why the others are missing
+                "intervals": len(with_ci),
+                "interval_failure_reasons": _counted(r[e].get("ci_reason") or "not recorded" for r in part
+                                                     if not r[e]["ci"]),
                 "excludes_zero": sum(1 for r in with_ci if r[e]["ci"][0] > 0 or r[e]["ci"][1] < 0) / reps,
                 "favours": sum(1 for r in part if r[e]["favours"]) / reps,
                 "zero_width": sum(1 for r in part if r[e]["zero_width"]) / reps,
@@ -930,6 +1290,7 @@ def ademp2b_report(res: Dict, educational: bool = False, identity: Optional[Dict
                      f"{f(r['rmse'])} | {f(r['coverage'])} ({f(r['coverage_mcse'])}) | "
                      f"{f(r['coverage_unconditional'])} | {f(r['mean_width'])} | {f(r['rejection'], 3)} | "
                      f"{f(r['degenerate'], 3)} | {r['failures']} | {'yes' if r['adequate'] else 'NO'} |")
+    lines += _summary_reason_lines(res["rows"])
     d = res["decision"]
     lines += ["", f"Decision 1 (validated conditions, percentile adequate in every setting of the group): {d['verdict']}."]
     lines += ["", "Decision 2 - settings where the percentile interval is not adequate:", ""]
@@ -1125,10 +1486,11 @@ def _c_one(args) -> Dict:
     clusters = [(sum(ds), len(ds)) for ds in data]
     est = stats.estimate(clusters, spec["estimand"])
     res = {"est": est, "ci": {}, "se": {}, "degenerate": {}, "reason": {}, "disconnected": {}}
-    dist = stats.bootstrap_distribution(clusters, spec["estimand"], boot, rng_seed=rep)
-    res["ci"]["percentile"] = (None if dist is None else
-                               [stats.quantile(dist, alpha / 2), stats.quantile(dist, 1 - alpha / 2)])
-    res["degenerate"]["percentile"] = dist is not None and dist[0] == dist[-1]
+    drawn = stats.percentile_interval(clusters, spec["estimand"], alpha, boot, seed=rep, batch=stats.BATCH)
+    res["ci"]["percentile"] = list(drawn.interval) if drawn.interval is not None else None
+    res["degenerate"]["percentile"] = drawn.degenerate
+    if drawn.interval is None and drawn.reason:
+        res["reason"]["percentile"] = drawn.reason
     ci, why = studentized_interval(clusters, spec["estimand"], alpha, boot, rep)
     res["ci"]["studentized"], res["reason"]["studentized"] = ci, why
     for m, w in (("wild_rademacher", RADEMACHER), ("wild_webb", WEBB)):
@@ -1219,6 +1581,7 @@ def ademp2c_report(res: Dict, educational: bool = False, identity: Optional[Dict
                      f"{f(r['coverage'])} ({f(r['coverage_mcse'])}) | {f(r['coverage_unconditional'])} | "
                      f"{f(r['mean_width'])} | {f(r['rejection'], 3)} | {r['failures']} | {reasons} | "
                      f"{f(r['disconnected'], 3)} | {'yes' if r['adequate'] else 'NO'} |")
+    lines += _summary_reason_lines(res["rows"])
     d = res["decision"]
     lines += ["", "Decision 1 - the ADEMP 1 replacement rule per outcome kind (S >= 30):"]
     for k, v in d["replacement"].items():
@@ -1297,25 +1660,37 @@ def d_settings(seed_counts=(30, 100)) -> Dict[str, Dict]:
     return out
 
 
+D_NO_DATA = "no data"                         # 2D: a contrast without any value in any seed
+
+
 def _d_one(args) -> Dict:
     name, spec, rep, alpha, boot, phase = args
     data = d_data(random.Random(f"{phase}|{name}|data|{rep}"), spec)
     truth = (0.0, 0.0, 0.3) if spec["pattern"] == "partial" else (0.0, 0.0, 0.0)
-    out = {m: {"reject": [], "cover": [], "fail": []} for m in D_METHODS}
+    out = {m: {"reject": [], "cover": [], "fail": [], "reason": []} for m in D_METHODS}
     for j in range(3):
         clusters = []
         for world in data:
             vals = [row[j] for row in world if row[j] is not None]
             if vals:
                 clusters.append((sum(vals), len(vals)))
-        dist = stats.bootstrap_distribution(clusters, "patient_weighted", boot, rng_seed=rep) if clusters else None
-        for m, a in (("bonferroni", alpha / 3), ("unadjusted", alpha)):      # the family stays 3
-            if dist is None:
+        # the adjusted level first; the unadjusted level is read from the same resamples by reuse - zero new
+        # draws - where the first call drew any. A result is reused for its own contrast only: the same
+        # clusters in the same order, estimand, resamples, batch and seed; only the level differs
+        first = (stats.percentile_interval(clusters, "patient_weighted", alpha / 3, boot, seed=rep, batch=stats.BATCH)
+                 if clusters else None)
+        second = (stats.percentile_interval(clusters, "patient_weighted", alpha, boot, seed=rep, batch=stats.BATCH,
+                                            reuse=first)
+                  if first is not None and first.raw is not None else first)
+        for m, drawn in (("bonferroni", first), ("unadjusted", second)):     # the family stays 3
+            if drawn is None or drawn.interval is None:
                 out[m]["reject"].append(False)
                 out[m]["cover"].append(False)
                 out[m]["fail"].append(True)
+                out[m]["reason"].append(D_NO_DATA if drawn is None else drawn.reason or "not recorded")
                 continue
-            lo, hi = stats.quantile(dist, a / 2), stats.quantile(dist, 1 - a / 2)
+            out[m]["reason"].append(None)
+            lo, hi = drawn.interval
             out[m]["reject"].append(lo > 0 or hi < 0)
             out[m]["cover"].append(lo <= truth[j] <= hi)
             out[m]["fail"].append(False)
@@ -1347,6 +1722,8 @@ def run_ademp2d(reps: int = 5000, alpha: float = 0.05, bootstrap: int = 2000, wo
                    "coverage": [sum(1 for r in part if r[m]["cover"][j]) / reps for j in range(3)],
                    "power": (sum(1 for r in part if r[m]["reject"][2]) / reps) if spec["pattern"] == "partial" else None,
                    "failures": sum(sum(r[m]["fail"]) for r in part),
+                   # diagnostic, additive: the failures above by reason (results saved before have none)
+                   "failure_reasons": _counted(why for r in part for why in r[m].get("reason", []) if why),
                    "fwer_ok": fwer <= limit, "simultaneous_adequate": simult >= threshold}
             rows.append(row)
     return {"module": "2d", "phase": phase, "reps": reps, "bootstrap": bootstrap, "alpha": alpha,
@@ -1478,5 +1855,4 @@ if __name__ == "__main__":
     if args.json:
         with open(args.json, "w") as f:
             json.dump({"engine": identity, "results": results}, f, indent=1)
-    bad = [r for r in results if r["verdict"] in ("UNDERCOVERS", "NOT DETECTED")]
-    sys.exit(1 if bad else 0)
+    sys.exit(default_status(results))      # an adverse verdict, or a setting without one because it is incomplete

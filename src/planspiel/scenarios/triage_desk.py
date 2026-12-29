@@ -25,6 +25,18 @@ from typing import Dict, List, Optional, Tuple
 
 from .. import core, dist, resources
 
+# What a reader is shown (Studio, reports, documentation) - outside the state and the records: the module, its
+# fields, policy ids, prompts and trajectories keep their names (docs/scenarios.md, Display labels).
+DISPLAY = {
+    "label": "priority queue",
+    "summary": (
+        "A priority queue with several roles: an intake desk assigns each arrival a priority category; "
+        "servers from a pool see the waiting subjects in priority order, then arrival, and decide an outcome "
+        "for each; a companion is an informant who decides nothing. A hidden grade sets how long service "
+        "takes and whether a long wait does harm. Illustrative only: invented parameters."
+    ),
+}
+
 SCENARIO = {
     "name": "emergency department with a triage desk and doctors (example of several roles)",
     "version": "0.1.0-illustrative",
@@ -237,3 +249,10 @@ POLICIES = {
         "discharge_all": lambda obs: {"disposition": "discharge"},
     },
 }
+
+
+def MAX_PENDING(state):
+    """At most one pending decision per patient and role at any moment - the desk about an arrival, a doctor about
+    the patient it sees (one seen per patient): the declared maximum of pending decision keys (planspiel.capacity)."""
+    n = len(state["patients"])
+    return {"triage": n, "doctor": n}
