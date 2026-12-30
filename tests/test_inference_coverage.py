@@ -74,3 +74,15 @@ def test_complete_or_wider_table_and_unrelated_runs():
         c = result(engine, rows, records)
         assert c["state"]["state"] == "confirmatory"
         assert c["ci"] and c["favours"]
+
+
+@pytest.mark.parametrize("n", [1, 199, 200, 201])
+def test_oracle_must_cover_every_complete_world_when_defined(n):
+    engine, rows, records = evidence()
+    engine.oracle = lambda *args: {}
+    records["e7_oracle"] = check("e7_oracle", [None] * n)
+    c = result(engine, rows, records)
+    if n < 200:
+        withheld(c, "e7_oracle")
+    else:
+        assert c["state"]["state"] == "confirmatory"
