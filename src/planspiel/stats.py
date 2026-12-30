@@ -1118,7 +1118,7 @@ def _run_count(rows):
     return len(known) + unlabelled
 
 
-def checks_in_scope(checks, row_ids, *, engine=None, configs=(), run_count=None):
+def checks_in_scope(checks, row_ids, *, engine=None, configs=(), run_count=None, complete_count=None):
     """Require one record for each world check before interpreting scoped results.
 
     Branch checks cannot establish world coverage. A nonempty malformed or partial table
@@ -1178,6 +1178,8 @@ def checks_in_scope(checks, row_ids, *, engine=None, configs=(), run_count=None)
     verdict = _case_verdict(valid, row_ids) or {"status": "not executed", "failed": [], "not_executed": []}
     # A wider table can cover a subset. Failed cases elsewhere cannot count towards its minimum.
     minimum = dict.fromkeys(("runs_completed", "e1_playback", "e5_invariants"), len(row_ids))
+    if hasattr(engine, "oracle"):
+        minimum["e7_oracle"] = len(row_ids) if complete_count is None else complete_count
     minimum["e6_verified"] = len(row_ids) if run_count is None else run_count
     for c in valid:
         name = c["id"]
@@ -1357,7 +1359,7 @@ def _paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, a
     configs = [original_configs[r["id"]] if original_configs is not None else r.get("config") or {}
                for r in compared]
     verdict = checks_in_scope(checks, [r.get("id") for r in compared], engine=engine, configs=configs,
-                              run_count=_run_count(compared))
+                              run_count=_run_count(compared), complete_count=sum(1 for r in compared if r.get("ok")))
     # the numerical environments: of the worlds this comparison reads (their records) and of this analysis. A
     # combination known to give other numbers stops here, before anything is computed
     from . import identity

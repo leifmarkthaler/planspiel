@@ -742,6 +742,7 @@ or malformed record in a supplied nonempty table blocks all intervals and prefer
 without branches can exempt isolation, a scenario without an oracle can exempt the oracle, and a
 temporal record must list each compared configuration in `by_configuration`, including exemptions.
 Completion, playback and invariants each need at least one passing case per compared world.
+If the scenario defines an oracle, E7 needs one pass per complete compared world.
 Gleitzeit verification needs enough passes for all distinct run IDs, including continuations.
 For rows without a `runs` field the minimum is one run per such row. These counts can expose
 shortfalls, but cannot prove which worlds passed. Supply the actual evidence for these worlds.
@@ -761,7 +762,7 @@ planspiel.analysis.payload(summary)
 planspiel.analysis.comparison_payload(c)
 planspiel.conditions.environment_problems(table=None)
 planspiel.stats.environments_of(rows, starts)
-planspiel.stats.checks_in_scope(checks, row_ids, engine=None, configs=(), run_count=None)
+planspiel.stats.checks_in_scope(checks, row_ids, engine=None, configs=(), run_count=None, complete_count=None)
 planspiel.stats.state_note(c)
 planspiel.stats.tested_note(c)
 planspiel.stats.sensitivity_note(c)
