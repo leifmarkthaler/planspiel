@@ -96,8 +96,11 @@ An original world and its branches as Gleitzeit replays (`illness_x`, Illness X 
 ### `python -m planspiel.experiment <experiment.yaml>`
 
 A batch experiment: every world, branch and full rerun as Gleitzeit runs, the checks E1-E7, outcomes,
-comparisons ([tutorial, batch experiments](tutorial-scenarios.md#batch-experiments)). Exits 1 when a
-check fails or was not executed.
+comparisons ([tutorial, batch experiments](tutorial-scenarios.md#batch-experiments)). A failed check or an applicable check that did not run
+normally gives exit code 1. Missing temporal evidence is the exception. The run can succeed
+while `temporal_integrity` is marked `not executed`. A comparison that reads any affected
+world then has no interval or policy preference. A failed temporal check still fails the experiment.
+A check marked `not applicable` does not affect the exit code.
 
 A scenario without decisions (`DECIDES = False`, or a declarative model without actions) runs without
 agents; its conditions are compared by world axis with `analysis.compare: {axis, reference}`, paired by

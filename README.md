@@ -23,20 +23,30 @@ Execution, persistence, replay and provenance are handled by [Gleitzeit](https:/
 ## Quickstart
 
 ```bash
-uv pip install planspiel               # brings Gleitzeit along
+uv venv --python 3.12
+source .venv/bin/activate
+uv pip install planspiel
 ```
 
-**For confirmatory analyses**, use a tested numerical environment on both the simulation workers
-and the analysis machine. For example, from this source checkout in a fresh Python 3.12 environment
-on Apple silicon macOS or Linux (x86-64 or aarch64), run
+**Research environment.** For the example below, use the same tested libraries on
+the workers and the analysis machine. In a fresh virtual environment, from the
+source checkout, install the package with the optional Parquet support used at
+the end of the example.
 
 ```bash
-python -m pip install . "gleitzeit==0.6.0" "numpy==2.5.5" "scipy==1.18.1"
+uv pip install ".[dataset]" "gleitzeit==0.6.0" "numpy==2.5.5" "scipy==1.18.1"
 ```
 
-The general install can select newer libraries. An unlisted combination permits exploratory results
-at most. A [tested environment](src/planspiel/tested_environments.json) is only one of the
-[requirements for confirmatory inference](docs/api.md). Use the complete experiment checks.
+| Python | NumPy | SciPy |
+|---|---|---|
+| 3.12 | 2.5.5 | 1.18.1 |
+| 3.11 | 2.4.6 | 1.17.1 |
+
+The [environment table](src/planspiel/tested_environments.json) lists what was measured
+on Apple silicon macOS, Linux ARM64 and Linux x86-64. The standard installation may
+select newer libraries. An unlisted combination permits exploratory results at most.
+A listed environment is one of the [requirements for inference](docs/api.md).
+Run the example in a fresh directory with that environment active.
 
 **1. Describe a world.** Patients arrive one an hour, each in a high- or
 low-risk group the agent can see; the agent treats or not; 30 minutes later
@@ -191,11 +201,22 @@ calibration - every measure per scripted policy, pooled over the worlds (...):
   treat_none: adverse 32%
 ```
 
+Calibration above uses the scenario defaults. The experiment below uses five patients
+per world. Before running it, check whether changing later draws alters earlier decisions
+in that configuration.
+
+```bash
+python -m planspiel.temporal make treatment --world '{"patients":5}' --out temporal.json
+```
+
+The procedure passed with 225 draws preserved and 225 perturbed. This is evidence for
+the tested configuration and cuts. It does not establish validity for every trajectory.
+
 **3. Run an experiment in Gleitzeit.** Start Gleitzeit from the same folder -
 its workers import `treatment.py` from there:
 
 ```bash
-docker run -d --name redis -p 6379:6379 redis:7-alpine   # optional: if no Redis is running yet
+docker run -d --name redis -p 127.0.0.1:6379:6379 redis:7-alpine   # optional: if no Redis is running yet
 gleitzeit serve
 ```
 
@@ -215,7 +236,8 @@ should have the same Planspiel version, because the runs record the engine that 
 
 > The Planspiel Studio user interface is still under active development. Screens, controls and workflows may change between releases.
 
-Save as `treatment.yaml` and run it:
+In a second terminal, activate the same environment and open the same directory.
+Save the following as `treatment.yaml` and run it.
 
 ```yaml
 name: treatment
@@ -230,31 +252,38 @@ analysis:                         # fixed before the run
 ```
 
 ```bash
-python -m planspiel.experiment treatment.yaml --out out/treatment
+python -m planspiel.experiment treatment.yaml --temporal-record temporal.json --out out/treatment
 ```
 
-Every world is a Gleitzeit run, recorded, replayed and verified;
-`out/treatment/summary.md` reports the checks (exact playback, invariants,
-every run verified against its seal), the outcomes per agent and the paired
-comparisons against the reference - the same seeds, so the same patients,
-under each policy:
+Open `out/treatment/summary.md`. All 90 worlds completed, replayed exactly and
+passed Gleitzeit verification. Each policy saw 150 simulated patients across
+30 independent seeds. In this example the baseline risk group is drawn before
+treatment and the outcome draw is keyed to the patient. In another scenario,
+matching seeds alone may leave different patients or different disturbances
+on the two sides.
 
-| Comparison | Measure | Seeds | Patients (paired) | Difference | 97.5 % CI (over seeds) | Favours |
-|---|---|---|---|---|---|---|
-| treat_all - treat_none | adverse | 30 | 150 | -0.127 | [-0.187, -0.073] | treat_all |
-| treat_high_risk - treat_none | adverse | 30 | 150 | -0.073 | [-0.113, -0.033] | treat_high_risk |
+| Policy | Adverse outcomes | Rate | Paired difference from `treat_none` |
+|---|---:|---:|---:|
+| `treat_none` | 48/150 | 32.00% | Reference |
+| `treat_all` | 22/150 | 14.67% | −17.33 percentage points |
+| `treat_high_risk` | 33/150 | 22.00% | −10.00 percentage points |
 
-The true differences are -0.15 and -0.10. The seeds are the independent units
-(the patients of one seed share a world). The Bonferroni-adjusted intervals
-target 95 % simultaneous coverage across the two comparisons - a nominal
-target; the validation benchmarks report where the coverage achieved falls
-short (for several comparisons, at 30 seeds). Synthetic numbers, illustrative only.
+**Both comparisons are descriptive.** The experiment specifies two primary
+contrasts. This family of binary outcomes falls outside the tested conditions,
+and the experiment requests no exploratory intervals. The temporal check
+passed, but it answers a different question. Planspiel shows the paired
+estimates without an interval or a policy preference. The bootstrap intervals
+in the per-policy table describe the individual rates.
 
-From here: add `branching:` to switch a policy part-way through a world and
-compare the branch with a fresh rerun, or export the worlds as datasets with
-their hidden truth (`python -m planspiel.dataset export out/treatment`). Every
-command and option:
-[docs/cli.md](https://github.com/leifmarkthaler/planspiel/blob/v0.5.5/docs/cli.md).
+These simulated results used Python 3.12.7, Gleitzeit 0.6.0, NumPy 2.5.5 and
+SciPy 1.18.1 on macOS ARM64. The calibration and experiment use different world
+sizes, so their rates need not agree.
+
+To compare a switch with a fresh rerun, add `branching` to the experiment.
+To export the completed worlds with their hidden truth, run
+`python -m planspiel.dataset export out/treatment`. The default Parquet format
+requires the `dataset` extra on the client and workers. With the standard
+installation, append `--format jsonl` instead. See the [CLI reference](docs/cli.md).
 
 ## What is in it
 
@@ -277,10 +306,16 @@ command and option:
   temporal integrity: everything after a cut is replaced and nothing earlier
   may change - evidence against information from the future, not a proof that
   none can exist.
+- **Multiple roles and agents** can combine scripts with Ollama or OpenAI-compatible
+  models. Each role can have its own settings. A scripted prefix can also supply a
+  verified checkpoint for several model continuations.
+- **Offline verification** with `python -m planspiel.verify` compares the plan,
+  submission record and saved run manifests, including Gleitzeit’s decision checks.
+  See [required evidence](docs/cli.md#python--m-planspielverify-experimentyaml).
 - **Experiments in Gleitzeit** (`planspiel.experiment`) - worlds, branches and
-  full reruns as recorded Gleitzeit runs, verified (playback, branch = rerun,
-  invariants, Gleitzeit's own seal), compared with paired, seed-clustered
-  statistics fixed before the run. Policies, single decisions (action-level
+  full reruns as recorded Gleitzeit runs, checked for playback, invariants and run seals.
+  Deterministic branches are compared with fresh reruns. Reporting rules are
+  prespecified and applied to the evidence from each comparison. Policies, single decisions (action-level
   interventions) or - in worlds where nobody decides - world conditions can
   be compared; each comparison says whether it lies within the empirically
   tested operating conditions.
@@ -373,13 +408,13 @@ statistics of finished worlds are Planspiel's.
 - A Gleitzeit run holds at most `max_moments` decision moments (90 by
   default); a longer world continues in further runs. A branch starts fresh
   from the original's verified state after decision k, in whichever run k lies.
-- Branching switches a whole policy from decision k on (`A>B@k`);
-  interventions replace one decision while a scripted policy continues
-  (`A!k=<action>`) - their effects without intervals so far.
-- Within one world an agent may switch between scripted policies, or keep
-  one model; switching between a scripted and a model agent is refused.
-- A branch equals a fresh rerun only for deterministic agents; model agents
-  at a non-zero temperature may legitimately differ.
+- A branch `A>B@k` uses policy A through decision k and policy B from k + 1.
+  An intervention changes the targeted action at k + 1 and then resumes the
+  scripted policy. Intervention effects are descriptive.
+- A policy switch within a world can change scripts or retain the same model.
+  Use a separate checkpoint continuation for a scripted prefix with model children.
+- Playback uses recorded decisions. A fresh model request can produce a different
+  answer even at temperature zero.
 
 ## Statistical methodology
 
@@ -390,7 +425,7 @@ Alternative policies encounter matched simulated populations under comparable in
 The statistical framework is based on:
 
 - **Paired experimental comparisons** using common random numbers to reduce sampling variance.
-- **Cluster-aware inference** with bootstrap resampling over independent simulation seeds, accounting for dependencies between individuals sharing an environment.
+- **Cluster-aware inference** uses independent seeds as the units of uncertainty, with a bootstrap or a t interval according to the outcome and reporting rules.
 - **Explicit estimands** defining how policy effects are measured and aggregated.
 - **Prespecified analysis** with primary outcomes, reference policies, effect sizes and statistical power considerations.
 - **Counterfactual experimentation** through branching from recorded decision trajectories.
@@ -426,27 +461,26 @@ This enables the reconstruction of decision pathways and the identification of p
 
 Counterfactual branching provides an intervention-based approach to interpreting agent behavior.
 
-Let $H_t$ represent the recorded history before decision $t$, and let $\pi_0$ and $\pi_1$ represent alternative continuation policies.
-
-The conditional policy effect - what Planspiel's branches estimate today - can be expressed as:
-
-```math
-\Delta_t(H_t) = Y(H_t,\pi_1) - Y(H_t,\pi_0)
-```
-
-The comparison holds the preceding history fixed and continues it under each policy from decision $t$ on (a branch `A>B@t` against the original), with the same disturbances wherever the scenario defines corresponding stochastic opportunities.
-
-A finer contrast replaces a single decision while the original policy continues afterwards:
+Let $H_k$ be the recorded history through decision $k$. Both policies start
+their continuations at decision $k+1$ from the same verified checkpoint.
 
 ```math
-\Delta_t(H_t) = Y(H_t,do(A_t=a)) - Y(H_t,do(A_t=a'))
+\Delta_k(H_k) = Y(H_k,\pi_1) - Y(H_k,\pi_0)
 ```
 
-Planspiel runs these action-level interventions too (`interventions:` in an
-experiment, the agent `A!k=<action>`): a replay of the original with the
-decisions before t reused, checked like branches and, where a scenario has a
-closed form, against it. Their effects are reported descriptively for now -
-statistical intervals for them need their own validated estimand.
+For example, `A>B@k` switches from A to B after decision k, while the original
+continues with A. Disturbances remain aligned wherever the scenario defines
+corresponding stochastic opportunities.
+
+An action-level intervention changes a targeted action at the next decision
+and then continues with the original policy.
+
+```math
+\Delta_k(H_k) = Y(H_k,do(A_{k+1}=a)) - Y(H_k,do(A_{k+1}=a'))
+```
+
+Planspiel reports these effects descriptively. A scenario with a closed-form
+oracle can also check the resulting outcomes.
 
 Policy branching answers questions such as:
 

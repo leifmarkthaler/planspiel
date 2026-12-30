@@ -83,7 +83,7 @@ Consequences:
 - Keying a shifting stream by its moment (hour, week, contact time) aligns it. Doing so changes the
   scenario's courses - its reference hashes are regenerated in their own commit.
 
-Cross-platform: the reference hashes (`tests/data/reference_hashes.json`) are generated on macOS and
-checked in CI on Linux and macOS; the kernel draws through SHA-256 and rounds explicitly, but
-`math.log`/`cos` (gauss) are the platform's - identical hashes on both are evidence, not a guarantee
-for every platform.
+Sampling protocol 2 uses one uniform and the normal quantile (`scipy.special.ndtri`).
+A sequential normal still advances its counter by two. CI checks the macOS-generated
+reference hashes (`tests/data/reference_hashes.json`) on Linux and macOS. Matching hashes
+establish agreement for those cases. They do not guarantee identical results for every platform.

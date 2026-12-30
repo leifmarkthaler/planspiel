@@ -8,12 +8,21 @@ reported, no longer makes recorded worlds "another engine".
 | Fingerprint | Covers | Decides |
 |---|---|---|
 | `simulation_digest` | everything that can influence a world: initial states, scenarios and the declarative model, randomness, event scheduling, transitions, actions and observations, resources, interventions, and the orchestration that runs worlds (`core`, `dist`, `resources`, `actions`, `agents`, `geo`, `regions/`, `scenarios/`, `model/`, `workflow`, `branch`, `experiment`, `dataset`, `checks`, `leakage`, `identity`) - and **every file not listed below** | whether a recorded world may be played back (`identity.same_engine`, `core.playback`, check E1) |
-| `analysis_digest` | the analysis and its reporting: `analysis.py` (outcomes, comparisons, interventions, the report), `stats.py`, `conditions.py`, `tested_conditions.json`, `report.py`, `explain.py`, `validation.py`, `validation3.py` | whether a later rendering is the original analysis; never blocks playback |
+| `analysis_digest` | the analysis and its reporting: `analysis.py` (outcomes, comparisons, interventions, the report), `stats.py`, `conditions.py`, `tested_conditions.json`, `tested_environments.json`, `report.py`, `explain.py`, `validation.py`, `validation3.py` | whether a later rendering is the original analysis; never blocks playback |
 | `application_digest` | Studio - every file under `studio/`, templates, styles, scripts and images included - and the package version (`__init__.py`) | nothing for playback |
 
 Each fingerprint is a SHA-256 over its files' sorted relative paths and bytes (the same rule as the
 legacy digest), so a checkout, a wheel and a container with the same files have the same
 fingerprints (tested: a wheel built from the source tree).
+
+The packaged temporal records under `evidence/` have a separate digest. Each record names the
+simulation fingerprint it tested. Run `python -m planspiel.temporal digest` to identify the records
+and `python -m planspiel.temporal compare` to regenerate and check them.
+
+Playback also requires the same horizon contract and sampling protocol. An explicit protocol must
+agree with the producer identity. A missing field identifies protocol 1 only for a recognised
+release with matching version, simulation digest and source digest. Comparisons cannot pool
+worlds from different sampling protocols.
 
 ## What each kind of change does
 
@@ -54,10 +63,12 @@ Nothing is migrated and nothing is reinterpreted:
 
 - New records carry `fingerprint_schema: 2`, the three fingerprints **and** the legacy
   `source_digest`, computed exactly as before.
-- `same_engine(a, b)` compares `simulation_digest` only when **both** identities have one; otherwise
-  the legacy rule applies unchanged (the same `source_digest`; before that, the same commit and
-  uncommitted changes). A record from before 0.5.3 is therefore "another engine" for any code that
-  differs from its own in any file - exactly as it was.
+- `same_engine(a, b)` rejects differing horizon contracts or sampling protocols.
+  An unreadable explicit protocol prevents playback. If both records lack the field and the
+  protocol cannot be established, the legacy comparison still applies to those two records.
+  After these checks, compare simulation digests if both exist, otherwise source digests
+  if both exist, otherwise the commits and uncommitted changes. This legacy fallback does
+  not admit an unknown producer to a new analysis.
 - `same_analysis(a, b)` is unknown (`None`) for a record without an analysis digest; a report rendered
   later says the analysis code "cannot be compared".
 - Archived experiments keep their meaning; re-running them under 0.5.3 records schema 2.

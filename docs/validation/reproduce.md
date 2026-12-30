@@ -125,7 +125,10 @@ results: `python -m planspiel.conditions --write` regenerates the table, and
 
 ### Computational reproducibility and execution integrity
 
-Checked on every run of every experiment (E1-E3, E6) - nothing to rerun separately. To see the tamper
+Inspect the check table in `checks.json`. E1 checks playback of the original worlds and E6
+checks the Gleitzeit runs against their seals. E2 and E3 cover branch comparisons and isolation
+when applicable. For example, a run without branches has no branch comparisons to verify.
+A check marked `not applicable` or `not executed` supplies no passing cases. To see the tamper
 detection: with a running `gleitzeit serve`, `python tests/live/check_evidence.py` changes a sealed
 record behind an intact history and expects verification to reject it.
 

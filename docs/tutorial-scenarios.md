@@ -80,7 +80,7 @@ records, branches, compares and archives.
 |---|---|---|
 | **The world** - its rules | the scenario module, called by the kernel (`core.py`) | - |
 | **Running** worlds - agents decide, the world advances | the workflow definitions (`workflow.py`, `experiment.py`) | every world is a run; every step a recorded task |
-| **Branching** - another agent from decision k on | the changed definition (agent `A>B@k`) | `replay_workflow`: only what gets a different input runs again; `get_lineage` |
+| **Experiment branches** | verify the checkpoint after decision k and change policy at k + 1 | execute a fresh continuation linked to the checkpoint |
 | **Comparing** two worlds | - | `diff_runs` - task by task |
 | **Verifying, archiving, exporting** | - | history against the seal, archive (S3), PROV / RO-Crate |
 | **Checking** a scenario while you write it | `checks.py`, `leakage.py` | (to run as Gleitzeit runs - being moved) |
@@ -591,7 +591,8 @@ $ python -m planspiel.workflow --scenario illness_y \
       --world '{"patients": 2, "spacing_min": 0}' --seed 176 --agent test_first
 ```
 
-or from Python, with a branch - a Gleitzeit replay with a changed agent:
+For a low-level Gleitzeit replay with a changed scripted agent, use the Python example below.
+The batch experiment runner instead starts a fresh continuation from a verified checkpoint.
 
 ```python
 import asyncio
@@ -623,14 +624,14 @@ state from task to task. Gleitzeit workers import the scenario module, so it
 has to be importable where the workers run (see section 7).
 
 A model agent: `--agent ollama:qwen3.5:4b --options '{"temperature": 0, "seed": 1}'`.
-Model, digest, settings and the prompt's hash are recorded per decision.
+Model, digest, settings and the prompt's hash are recorded per decision. Playback uses the
+recorded decision. A new request can return another answer even at temperature zero.
 
 ### Batch experiments
 
-`experiment.py` runs many worlds, branches them and checks every run (exact
-playback, branch = full rerun, isolation, the scenario's invariants), then
-archives and verifies them. It knows no clinic - a scenario declares what it
-needs:
+`experiment.py` runs many worlds and checks playback, invariants and run seals.
+When branches are requested it checks isolation and compares deterministic
+branches with fresh full reruns. The scenario declares the inputs and outcomes it needs.
 
 ```python
 WORLD = {    # the keyword arguments of initial_state an experiment varies
@@ -684,7 +685,7 @@ $ python -m planspiel.experiment experiments/illness-y-smoke.yaml
 ```
 
 **Replacing one decision.** `branching` switches the whole policy from
-decision k on (`A>B@k`). `interventions` replaces a single decision while the
+decision k + 1 on (`A>B@k`). `interventions` replaces a single decision while the
 policy continues - after decision k, the next decision gets a given action,
 do(A_k+1 = a), and the agent goes on as before:
 
@@ -696,18 +697,20 @@ interventions:
   decider: first                   # the first decider due at k+1 (default: all of them)
 ```
 
-Each becomes a Gleitzeit replay of the original - decisions 1..k reused - and
-a fresh full run of the same agent spec (`test_first!k|<decider>=<action>`),
+Each placed intervention starts from the verified state after decision k. The experiment
+compares that continuation with a fresh full run of the same agent spec (`test_first!k|<decider>=<action>`),
 checked like branches (E2, E3; E7 where the scenario has an oracle). The
 summary lists per action how many subjects' outcomes changed against the
 original world and the mean difference - descriptive, without an interval:
 the estimand's inference is not validated yet.
 
-With two or more agents the summary also compares them, **paired**: the
-same seed and world give the same patients (common random numbers), so each
-patient yields a difference, agent minus reference, and the 95 % interval is
-a bootstrap over seeds (a seed's patients are not independent). What is to be
-shown is fixed before the run, in the experiment file:
+With two or more agents the summary compares each agent with a reference. It pairs
+subjects by identifier within a seed and world configuration. Check that the scenario
+preserves the intended population and aligns the relevant random disturbances.
+A common seed alone cannot establish either property. Patients within a world can
+share exposures, so uncertainty calculations use independent seed groups.
+
+Specify the comparison before running the experiment.
 
 ```yaml
 analysis:
@@ -717,16 +720,21 @@ analysis:
   alpha: 0.05                   # optional, as power (0.8)
 ```
 
-The primary comparison comes first, with its digest, per world configuration
-and with the seeds the minimal difference needs (from the spread of the
-per-seed differences - a pilot sizes the real experiment); all other
-measures follow as exploratory, without correction for multiple
-comparisons. A time reached under one agent only is counted, not compared.
+Read the state beside each comparison.
 
-An axis the scenario lacks, a value of the wrong type or an agent the
-scenario does not have is refused before anything runs. The summary reports
-every measure per agent in its own terms - a rate with its 95 % interval, a
-mean and range, counts - safety measures first, never one score across them.
+- **Confirmatory** comparisons report a primary interval. A direction appears only when
+  the interval excludes zero and the remaining safeguards permit it.
+- **Exploratory** comparisons can show an explicitly requested, permitted interval.
+  They give no confirmatory preference.
+- **Descriptive** comparisons report the estimate when available, without an interval.
+
+The outcome type and tested conditions determine the interval method. A time reached
+under only one agent is counted separately. The summary describes each agent's
+outcomes using rates, means, ranges or counts. It lists safety measures first.
+For a flag, a per-agent rate can carry its own 95% bootstrap interval over seeds.
+That interval describes one policy. To compare policies, read the paired difference
+and its eligibility reasons. The comparison can be descriptive even when both
+individual rates have intervals.
 
 ## 6. Inspect it - in Gleitzeit
 
@@ -852,8 +860,8 @@ guarantees.
   checkpoints between: a long world is one long task, lost whole if its worker is interrupted, its
   intermediate states not recorded by Gleitzeit (playback reproduces them). Measure representative
   world sizes before relying on it.
-- **Branching and interventions** start within the original's first Gleitzeit
-  run only. Interventions continue a scripted policy (not a model agent yet);
+- **Branching and interventions** use decision indices across the entire original trajectory,
+  including continuations. Interventions continue a scripted policy (not a model agent yet);
   their effects are reported descriptively - intervals for them need their own
   validated estimand.
 

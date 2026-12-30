@@ -119,7 +119,7 @@ The reliability of these intervals depends on the number of independent seeds, t
 
 ### Reporting within empirically tested operating conditions
 
-Which interval is reported, and whether one is reported at all, follows fixed rules derived from Planspiel's own simulation studies (ADEMP 1-3), never from the results of the experiment at hand. The table of [tested operating conditions](validation/conditions.md) is generated from the archived study results. Each comparison is placed in one of three states:
+The reporting rules are fixed in advance using the simulation studies (ADEMP 1–3). Eligibility is evaluated on the recorded experiment. For example, missing outcomes can withhold an interval and zero spread can withhold a direction. The analyst does not choose a different interval method after seeing the estimate. The table of [tested operating conditions](validation/conditions.md) is generated from the archived study results. Each comparison is placed in one of three states:
 
 | State | Reported |
 |---|---|
