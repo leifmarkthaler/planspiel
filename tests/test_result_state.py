@@ -136,9 +136,9 @@ def test_the_checks_verdict_is_part_of_the_state():
     assert state(checks=None)["checks"] == {"status": "not executed", "failed": [], "not_executed": []}
 
 
-def test_not_applicable_checks_do_not_stand_in_the_way():
+def test_no_applicable_checks_cannot_confirm():
     s = state(checks={"status": "not applicable", "failed": [], "not_executed": []})
-    assert s["state"] == "confirmatory"
+    assert s["state"] == "descriptive" and codes(s) == ["invalid_checks"]
 
 
 def test_a_direction_is_never_shown_outside_the_confirmatory_state():
@@ -188,23 +188,23 @@ def test_no_list_of_checks_is_no_verdict():
 
 
 def test_passed_and_not_applicable():
-    assert stats.checks_in_scope([chk("e1_playback", "passed")], {"a"}) == OK
-    v = stats.checks_in_scope([chk("e7_oracle", "not applicable")], {"a"})
+    assert stats._case_verdict([chk("e1_playback", "passed")], {"a"}) == OK
+    v = stats._case_verdict([chk("e7_oracle", "not applicable")], {"a"})
     assert v == {"status": "not applicable", "failed": [], "not_executed": []}
-    mixed = stats.checks_in_scope([chk("e1_playback", "passed"), chk("e7_oracle", "not applicable")], {"a"})
+    mixed = stats._case_verdict([chk("e1_playback", "passed"), chk("e7_oracle", "not applicable")], {"a"})
     assert mixed["status"] == "passed"
 
 
 def test_a_world_check_that_failed_for_a_row_the_comparison_reads_is_in_scope():
     checks = [chk("e1_playback", "failed", [{"row": "a"}])]
-    assert stats.checks_in_scope(checks, {"a", "b"})["failed"] == ["e1_playback"]
-    assert stats.checks_in_scope(checks, {"c", "d"}) == OK            # another agent's world: independent
+    assert stats._case_verdict(checks, {"a", "b"})["failed"] == ["e1_playback"]
+    assert stats._case_verdict(checks, {"c", "d"}) == OK            # another agent's world: independent
 
 
 def test_a_failed_run_is_in_scope_through_the_row_that_holds_it():
     checks = [chk("e6_verified", "failed", [{"run": "r1", "row": "a"}])]
-    assert stats.checks_in_scope(checks, {"a"})["status"] == "failed"
-    assert stats.checks_in_scope(checks, {"b"}) == OK
+    assert stats._case_verdict(checks, {"a"})["status"] == "failed"
+    assert stats._case_verdict(checks, {"b"}) == OK
 
 
 def test_a_failure_that_cannot_be_confined_reaches_every_comparison():
@@ -212,12 +212,12 @@ def test_a_failure_that_cannot_be_confined_reaches_every_comparison():
                   chk("e5_invariants", "failed", [], unidentified=2),
                   {"check": "a check of my own", "id": None, "scope": None, "status": "failed", "affected": [],
                    "unidentified": 1}):
-        v = stats.checks_in_scope([check], {"z"})
+        v = stats._case_verdict([check], {"z"})
         assert v["status"] == "failed" and len(v["failed"]) == 1
 
 
 def test_a_check_without_a_scope_counts_for_the_whole_experiment_and_is_named():
-    v = stats.checks_in_scope([{"check": "a check of my own", "id": None, "scope": None, "status": "failed",
+    v = stats._case_verdict([{"check": "a check of my own", "id": None, "scope": None, "status": "failed",
                                 "affected": [{"row": "a"}], "unidentified": 0}], {"z"})
     assert v["failed"] == ["a check of my own"]
 
@@ -226,25 +226,25 @@ def test_a_branch_check_is_not_in_scope_of_a_comparison_of_originals():
     checks = [chk("e2_shared_prefix", "failed", [{"original": "a", "branch": "a>x@2", "alt": "x", "k": 2}],
                   scope="branch"),
               chk("e2_placed", "not executed", scope="branch")]
-    assert stats.checks_in_scope(checks, {"a"}) == {"status": "not applicable", "failed": [], "not_executed": []}
+    assert stats._case_verdict(checks, {"a"}) == {"status": "not applicable", "failed": [], "not_executed": []}
 
 
 def test_e3_names_an_original_and_is_in_scope():
     checks = [chk("e3_untouched", "failed", [{"row": "a"}])]
-    assert stats.checks_in_scope(checks, {"a"})["failed"] == ["e3_untouched"]
+    assert stats._case_verdict(checks, {"a"})["failed"] == ["e3_untouched"]
 
 
 def test_a_world_check_that_was_not_executed_reaches_every_comparison():
-    v = stats.checks_in_scope([chk("e6_verified", "not executed"), chk("e1_playback", "passed")], {"a"})
+    v = stats._case_verdict([chk("e6_verified", "not executed"), chk("e1_playback", "passed")], {"a"})
     assert v == {"status": "not executed", "failed": [], "not_executed": ["e6_verified"]}
 
 
 def test_failed_wins_over_not_executed():
-    v = stats.checks_in_scope([chk("e6_verified", "not executed"), chk("e1_playback", "failed", [{"row": "a"}])], {"a"})
+    v = stats._case_verdict([chk("e6_verified", "not executed"), chk("e1_playback", "failed", [{"row": "a"}])], {"a"})
     assert v["status"] == "failed" and v["failed"] == ["e1_playback"] and v["not_executed"] == ["e6_verified"]
 
 
 def test_a_check_saved_without_a_scope_or_affected_cases_counts_for_everything():
     """A summary written before checks had ids: a failure cannot be confined."""
     old = [{"check": "E1 exact playback", "status": "failed", "n": 2, "passed": 1, "failures": ["a: differs"]}]
-    assert stats.checks_in_scope(old, {"z"})["failed"] == ["E1 exact playback"]
+    assert stats._case_verdict(old, {"z"})["failed"] == ["E1 exact playback"]

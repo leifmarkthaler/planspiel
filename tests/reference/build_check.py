@@ -75,8 +75,10 @@ assert sorted(got) == sorted(recorded)
 worlds_equal = sum(1 for k in recorded if got[k] == recorded[k])
 
 producer = identity.engine_identity()
-PASSED = [{"check": "runs completed", "id": "runs_completed", "scope": "world", "status": "passed", "n": 1,
-           "passed": 1, "failures": [], "affected": [], "unidentified": 0}]
+from planspiel.experiment import CHECKS  # noqa: E402
+PASSED = [{"check": spec["name"], "id": name, "scope": "world", "status": "passed", "n": 1,
+           "passed": 1, "failures": [], "affected": [], "unidentified": 0}
+          for name, spec in CHECKS.items() if spec["scope"] == "world"]
 
 
 def row(agent, config, final):

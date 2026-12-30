@@ -1075,12 +1075,105 @@ def environments_of(rows: Sequence[Dict], starts: Optional[Dict]) -> List:
 RULE = "result-state/1"
 # reasons that forbid every interval, also one asked for with exploratory_intervals
 NO_INTERVAL = ("known_inadequate", "outcome_missing", "execution_missing", "population_mismatch", "check_failed",
-               "check_not_executed", "conditional_on_reaching", "estimate_unavailable", "interval_unavailable")
+               "check_not_executed", "invalid_checks", "conditional_on_reaching", "estimate_unavailable", "interval_unavailable")
 CHECK_ORDER = ("failed", "not executed", "passed", "not applicable")
 
 
-def checks_in_scope(checks: Optional[List[Dict]], row_ids) -> Optional[Dict]:
-    """The verdict of an experiment's checks for one comparison of original worlds, or None without checks (no
+def _temporal_coverage(record, engine, configs):
+    """Where the experiment recorded individual configurations, require evidence for each one read."""
+    from .experiment import STATUSES
+    entries = record.get("by_configuration")
+    if "by_configuration" not in record:
+        return record["status"] == "passed"
+    if not isinstance(entries, list) or not entries or len(entries) != record.get("n"):
+        return False
+    from .temporal import complete, _same
+    if any(not isinstance(c, dict) or not isinstance(c.get("world"), dict)
+           or c.get("status") not in STATUSES for c in entries):
+        return False
+    statuses = [c["status"] for c in entries]
+    if record["status"] != next(s for s in CHECK_ORDER if s in statuses):
+        return False
+    if record.get("passed") != sum(s in ("passed", "not applicable") for s in statuses):
+        return False
+    for config in configs:
+        world = complete(engine, config)
+        matches = [c["status"] for c in entries if _same(c["world"], world)]
+        if matches not in (["passed"], ["not applicable"]):
+            return False
+    return True
+
+
+def checks_in_scope(checks, row_ids, *, engine=None, configs=()):
+    """Require one record for each world check before interpreting scoped results.
+
+    Branch checks cannot establish world coverage. A nonempty malformed or partial table
+    blocks intervals even when exploratory intervals were requested.
+    """
+    if checks is None or (isinstance(checks, list) and not checks):
+        return None
+    from .experiment import CHECKS, STATUSES
+    seen, invalid, valid = set(), [], []
+    if not isinstance(checks, list):
+        checks = [None]
+    for c in checks:
+        name = c.get("id") if isinstance(c, dict) else None
+        if not isinstance(name, str) or name not in CHECKS:
+            invalid.append("unknown check")
+            continue
+        status = c.get("status")
+        scope = CHECKS[name]["scope"]
+        experiment_failure = name == "e6_verified" and status == "failed" and c.get("scope") == "experiment"
+        if (name in seen or status not in STATUSES
+                or (c.get("scope") != scope and not experiment_failure)):
+            invalid.append(name)
+        seen.add(name)
+        if scope == "branch":
+            continue
+        if status == "passed":
+            n = c.get("n")
+            if (type(n) is not int or n <= 0 or type(c.get("passed")) is not int or c["passed"] != n
+                    or c.get("failures") or c.get("affected") or c.get("unidentified") or c.get("not_executed_for")):
+                invalid.append(name)
+        elif status == "not applicable":
+            exempt = ((name == "e7_oracle" and engine is not None and not hasattr(engine, "oracle"))
+                      or (name == "e3_untouched" and c.get("reason") == "the experiment has no branches"
+                          and not any(isinstance(b, dict) and b.get("scope") == "branch"
+                                      and b.get("status") != "not applicable" for b in checks))
+                      or name == "temporal_integrity")
+            if (not exempt or not c.get("reason") or c.get("failures") or c.get("affected")
+                    or c.get("unidentified") or c.get("not_executed_for")
+                    or (name != "temporal_integrity" and (c.get("n") != 0 or c.get("passed") != 0))):
+                invalid.append(name)
+        if status == "failed":
+            cases = c.get("affected")
+            if (not isinstance(cases, list) or not cases or c.get("unidentified")
+                    or type(c.get("passed")) is not int or c["passed"] <= 0
+                    or type(c.get("n")) is not int or c["n"] <= c["passed"]
+                    or (name != "temporal_integrity" and len(cases) != c["n"] - c["passed"])
+                    or any(not isinstance(a, dict) or not isinstance(a.get("row"), str) for a in cases)):
+                c = {**c, "scope": "experiment"}
+        if status == "not executed" and "not_executed_for" in c:
+            ids = c["not_executed_for"]
+            if name != "temporal_integrity" or not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+                c = {**c, "not_executed_for": []}
+        valid.append(c)
+
+    invalid.extend(k for k, spec in CHECKS.items() if spec["scope"] == "world" and k not in seen)
+    verdict = _case_verdict(valid, row_ids) or {"status": "not executed", "failed": [], "not_executed": []}
+    for c in valid:
+        if (c["id"] == "temporal_integrity" and c["id"] not in verdict["failed"] + verdict["not_executed"]
+                and not _temporal_coverage(c, engine, configs)):
+            invalid.append(c["id"])
+    if invalid:
+        verdict["invalid"] = list(dict.fromkeys(invalid))
+        if not verdict["failed"]:
+            verdict["status"] = "not executed"
+    return verdict
+
+
+def _case_verdict(checks: Optional[List[Dict]], row_ids) -> Optional[Dict]:
+    """Reduce individual cases by row after table validation. Return None without checks (no
     list, or an empty one: nothing shows that anything passed). `row_ids`: the ids of the rows the comparison
     reads. A world-scope check that failed is in scope when one of its affected cases names such a row - or when
     it cannot be confined: a failed case that names nothing, the scope "experiment", or a check without a scope
@@ -1142,6 +1235,9 @@ def result_state(facts: Dict) -> Dict:
     if verdict is None:
         reasons.append({"code": "no_checks"})
     else:
+        if verdict.get("invalid") or (verdict.get("status") != "passed"
+                                      and not verdict.get("failed") and not verdict.get("not_executed")):
+            reasons.append({"code": "invalid_checks", "checks": verdict.get("invalid") or ["world evidence"]})
         # a lost world always fails `runs_completed`: one finding, reported as execution missingness
         failed = [c for c in verdict["failed"] if not (lost and c == "runs_completed")]
         if failed:
@@ -1206,7 +1302,8 @@ def _paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, a
             comparison: str = "agents", exploratory_intervals: bool = False,
             bootstrap_seed: int = RNG_SEED, family: Optional[Dict] = None,
             role: str = "other", checks: Optional[List[Dict]] = None, scope_not_stated: bool = False,
-            stratum_missing: int = 0, starts: Optional[Dict] = None) -> Dict:
+            stratum_missing: int = 0, starts: Optional[Dict] = None,
+            original_configs: Optional[Dict] = None) -> Dict:
     """One comparison with its state. `role`: primary (a prespecified primary contrast), other (another metric)
     or by_world (the primary in one world configuration); `checks`: the experiment's checks, or None;
     `scope_not_stated`, `stratum_missing`: of a comparison by world axis (`_compare_axis`). The state is decided
@@ -1233,8 +1330,10 @@ def _paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, a
                          "generator": PCG64_GENERATOR, "bootstrap_seed": bootstrap_seed, "reps": reps,
                          "batch": BATCH, "alpha": alpha, "quantile": SCIPY_QUANTILE}}
     # the checks in scope: those of the rows this comparison reads (the original worlds of its two sides)
-    verdict = checks_in_scope(checks, {r.get("id") for r in rows
-                                       if r.get("method") == "original" and r.get("agent") in (agent, reference)})
+    compared = [r for r in rows if r.get("method") == "original" and r.get("agent") in (agent, reference)]
+    configs = [original_configs[r["id"]] if original_configs is not None else r.get("config") or {}
+               for r in compared]
+    verdict = checks_in_scope(checks, {r.get("id") for r in compared}, engine=engine, configs=configs)
     # the numerical environments: of the worlds this comparison reads (their records) and of this analysis. A
     # combination known to give other numbers stops here, before anything is computed
     from . import identity
@@ -1411,7 +1510,7 @@ def _operating_conditions(rows: List[Dict], engine, primary: Optional[str], agen
 
 def _compare(rows: List[Dict], engine, analysis: Optional[Dict], agents: List[str], strata_in_family: int = 1,
              checks: Optional[List[Dict]] = None, scope_not_stated: bool = False, stratum_missing: int = 0,
-             starts: Optional[Dict] = None) -> Dict:
+             starts: Optional[Dict] = None, original_configs: Optional[Dict] = None) -> Dict:
     """The experiment's comparisons: the primary (if an analysis was fixed),
     then every other comparable metric as exploratory; per world
     configuration for the primary. `strata_in_family`: for a comparison by world axis whose strata are one
@@ -1461,7 +1560,7 @@ def _compare(rows: List[Dict], engine, analysis: Optional[Dict], agents: List[st
                        else None,
                        role="primary" if is_primary else "other", checks=checks,
                        scope_not_stated=scope_not_stated, stratum_missing=stratum_missing if is_primary else 0,
-                       starts=starts)
+                       starts=starts, original_configs=original_configs)
             out["primary" if is_primary else "exploratory"].append(c)
         if primary:
             worlds = sorted({tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed")) for r in rows},
@@ -1472,7 +1571,7 @@ def _compare(rows: List[Dict], engine, analysis: Optional[Dict], agents: List[st
                 out["primary_by_world"].append({"world": dict(w), **_paired(
                     sub, engine, agent, reference, primary, alpha, None, 0.8, estimand, reps,
                     rare=primary in rare, exploratory_intervals=explore, bootstrap_seed=seed,
-                    role="by_world", checks=checks, starts=starts)})
+                    role="by_world", checks=checks, starts=starts, original_configs=original_configs)})
     out["exploratory"].sort(key=lambda c: not c["safety"])
     # outcomes missing among matched subjects: the same warning as for a lost world - a complete-case estimate,
     # and the mechanisms the validation found outside the tested conditions
@@ -1523,7 +1622,10 @@ def _compare_axis(rows: List[Dict], engine, analysis: Dict, strata_declared: Opt
     analysis.compare.axis against its reference, paired by seed - one comparison per combination
     of the other world axes, never pooled across them."""
     axis, reference = analysis["compare"]["axis"], analysis["compare"]["reference"]
-    labelled = relabel([r for r in rows if r["method"] == "original"], axis)
+    # Pair after removing the axis, but check temporal records against the actual worlds on both sides.
+    originals = [r for r in rows if r["method"] == "original"]
+    original_configs = {r["id"]: r["config"] for r in originals}
+    labelled = relabel(originals, axis)
     names = [f"{axis}={reference}"] + sorted({r["agent"] for r in labelled} - {f"{axis}={reference}"}, key=str)
     strata = sorted({tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed")) for r in labelled}, key=str)
     # the family: the contrasts named in advance (values of the axis; default: every value but the reference),
@@ -1548,7 +1650,7 @@ def _compare_axis(rows: List[Dict], engine, analysis: Dict, strata_declared: Opt
         sub = [r for r in labelled if tuple(sorted((k, v) for k, v in r["config"].items() if k != "seed")) == st]
         res = _compare(sub, engine, {**analysis, "compare": names, "primary_contrasts": named}, names,
                        strata_in_family=n if scope == "across_strata" else 1, checks=checks,
-                       scope_not_stated=n > 1 and scope is None,
+                       scope_not_stated=n > 1 and scope is None, original_configs=original_configs,
                        stratum_missing=(n - len(strata)) if scope == "across_strata" else 0, starts=starts)
         if n > 1:
             res["multiplicity"]["scope"] = out["family_scope"]["scope"]
@@ -1812,6 +1914,8 @@ def reason_text(r: Dict) -> str:
     if code == "not_primary":
         return ("the primary outcome in one world configuration, not the prespecified contrast"
                 if r.get("role") == "by_world" else "not a prespecified primary contrast")
+    if code == "invalid_checks":
+        return "missing or invalid experiment checks (" + ", ".join(r["checks"]) + ")"
     if code == "no_checks":
         return "computed without the checks of an experiment"
     if code == "check_failed":

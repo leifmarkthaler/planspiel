@@ -11,12 +11,13 @@ result (0.5.5). A test of the arithmetic still has to see it. Two ways, neither 
   (`exploratory_intervals`); `interval_computed` is then what that request shows (None where the state forbids
   every interval)."""
 from planspiel import stats
+from planspiel.experiment import CHECKS
 
 LISTS = ("primary", "exploratory", "primary_by_world")
 # the checks of an experiment in which every check passed - for a test of what a confirmatory comparison shows
-PASSED = [{"check": "runs completed (world ended, every Gleitzeit run succeeded)", "id": "runs_completed",
-           "scope": "world", "status": "passed", "n": 1, "passed": 1, "failures": [], "affected": [],
-           "unidentified": 0}]
+PASSED = [{"check": spec["name"], "id": name, "scope": "world", "status": "passed", "n": 1,
+           "passed": 1, "failures": [], "affected": [], "unidentified": 0}
+          for name, spec in CHECKS.items() if spec["scope"] == "world"]
 CONFIRMED = {"primary": True, "checks": PASSED}       # stats.paired(..., **CONFIRMED): the prespecified primary
 
 

@@ -110,10 +110,7 @@ def test_criterion_5_every_claim_is_limited_to_what_was_verified(many):
     from planspiel import temporal
     from planspiel.experiment import check
     from planspiel.scenarios import load
-    checks = passed(many) + [{"check": "E7 scenario oracle (every complete world against its closed form)",
-                              "id": "e7_oracle", "scope": "world", "status": "passed", "n": len(many),
-                              "passed": len(many), "seeds": 300, "configurations": 2, "failures": [], "affected": [],
-                              "unidentified": 0}]
+    checks = passed(many)
     cond = axis(many, checks)
     coupling = "\n".join(analysis.coupling_lines(analysis.coupling_statements(ex, checks, None, cond, many))).lower()
     assert "within-world correctness: verified" in coupling            # what the oracle shows ...

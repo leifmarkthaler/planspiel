@@ -669,6 +669,7 @@ is in no field of the result** (`interval_available` says whether one could be c
 | `environment_untested`, `environment_unknown` | the numerical environment of the worlds or of the analysis is not a tested combination, or is not recorded | yes |
 | `outside_tested_conditions`, `family_not_validated` | no tested condition matches; a family of primary contrasts has no matching evidence | yes |
 | `known_inadequate` | tested and found inadequate | no |
+| `invalid_checks` | incomplete or inconsistent verification table | no |
 | `check_failed`, `check_not_executed` | a check in scope failed, or applied and did not run | no |
 | `outcome_missing`, `execution_missing`, `population_mismatch` | an outcome missing among matched subjects; a world not complete under both sides; a subject under one side only | no |
 | `conditional_on_reaching` | a time, compared among the subjects who reached the event under both sides | no |
@@ -734,6 +735,14 @@ comparison and no direction (`no_checks`); pass the `checks` of the experiment's
 `primary=True`, to get the state the experiment itself reports. A summary saved before states existed is shown
 as recorded, with a line that says so.
 
+Pass the original check table unchanged. Each world check must appear once with its registered scope
+and status. This includes completion, playback, isolation of originals, invariants, the scenario oracle,
+Gleitzeit verification and temporal integrity. A branch check cannot replace a world check. A missing
+or malformed record in a supplied nonempty table blocks all intervals and preferences. An experiment
+without branches can exempt isolation, a scenario without an oracle can exempt the oracle, and a
+temporal exemption must cover the configurations being compared. These checks validate the supplied
+summary. The caller remains responsible for using the actual evidence for these worlds.
+
 The same functions in Python:
 
 ```python
@@ -749,7 +758,7 @@ planspiel.analysis.payload(summary)
 planspiel.analysis.comparison_payload(c)
 planspiel.conditions.environment_problems(table=None)
 planspiel.stats.environments_of(rows, starts)
-planspiel.stats.checks_in_scope(checks, row_ids)
+planspiel.stats.checks_in_scope(checks, row_ids, engine=None, configs=())
 planspiel.stats.state_note(c)
 planspiel.stats.tested_note(c)
 planspiel.stats.sensitivity_note(c)

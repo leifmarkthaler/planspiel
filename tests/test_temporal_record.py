@@ -359,10 +359,11 @@ def test_without_the_check_passed_no_comparison_is_confirmatory(bay_record):
     with_record = [r["id"] for r in bay_rows([{"jobs": 1}])]
     rows = bay_rows([{"jobs": 1}, {"jobs": 3}])
     c = temporal_check(rows, [bay_record])
-    other = check("runs_completed", [None] * len(rows), rows)
-    ok = stats.checks_in_scope([other, c], {i for i in (r["id"] for r in rows) if i.endswith("-0")})
+    other = [check(name, [None] * len(rows), rows) for name, spec in CHECKS.items()
+             if spec["scope"] == "world" and name != "temporal_integrity"]
+    ok = stats.checks_in_scope(other + [c], {i for i in (r["id"] for r in rows) if i.endswith("-0")})
     assert ok == {"status": "passed", "failed": [], "not_executed": []}
-    blocked = stats.checks_in_scope([other, c], {i for i in (r["id"] for r in rows) if i.endswith("-1")})
+    blocked = stats.checks_in_scope(other + [c], {i for i in (r["id"] for r in rows) if i.endswith("-1")})
     assert blocked == {"status": "not executed", "failed": [], "not_executed": ["temporal_integrity"]}
     assert with_record
 

@@ -9,7 +9,7 @@ import pytest
 
 import spread_reference as ref
 from planspiel import analysis, identity, stats
-from planspiel.experiment import Experiment, check
+from planspiel.experiment import CHECKS, Experiment, check
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "reference"))
 import exposure_reference as ex  # noqa: E402
@@ -34,7 +34,8 @@ def starts(rows):
 
 
 def passed(rows):
-    return [check("runs_completed", [None] * len(rows), rows), check("e1_playback", [None] * len(rows), rows)]
+    return [check(name, [None] * len(rows), rows) for name, spec in CHECKS.items()
+            if spec["scope"] == "world"]
 
 
 def axis(rows, checks=None, **spec):
@@ -112,7 +113,7 @@ def test_a_failed_check_in_another_stratum_leaves_this_one_confirmatory():
     ten = [r for r in rows if r["config"]["patients"] == 10]
     checks = [check("runs_completed", [None] * len(rows), rows),
               check("e1_playback", [f"{ten[0]['id']}: differs"] + [None] * (len(rows) - 1), [ten[0]] +
-                    [r for r in rows if r is not ten[0]])]
+                    [r for r in rows if r is not ten[0]])] + passed(rows)[2:]
     res = axis(rows, checks, family_scope="per_stratum")
     by = {st["stratum"]["patients"]: st["primary"][0] for st in res["strata"]}
     assert codes(by[10]) == ["check_failed"] and by[10]["ci"] is None
@@ -120,7 +121,7 @@ def test_a_failed_check_in_another_stratum_leaves_this_one_confirmatory():
 
 
 def test_a_check_that_was_not_executed_stands_in_the_way_of_every_comparison(many):
-    checks = passed(many) + [check("e6_verified", [], [])]
+    checks = [check("e6_verified", [], []) if c["id"] == "e6_verified" else c for c in passed(many)]
     c = primary(axis(many, checks, exploratory_intervals=True))
     assert c["state"]["state"] == "descriptive" and codes(c) == ["check_not_executed"] and c["ci"] is None
 
@@ -229,7 +230,7 @@ def test_a_lost_world_that_failed_runs_completed_is_one_reason():
     engine, rows = flag_rows(lost=True)
     lost = next(r for r in rows if not r["ok"])
     checks = [check("runs_completed", [None if r["ok"] else f"{r['id']}: lost" for r in rows], rows),
-              check("e1_playback", [None] * len(rows), rows)]
+              check("e1_playback", [None] * len(rows), rows)] + passed(rows)[2:]
     c = one(engine, rows, checks)
     assert codes(c) == ["execution_missing"] and lost["id"]
 

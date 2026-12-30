@@ -42,7 +42,7 @@ def test_an_exploratory_interval_is_marked(many):
 
 
 def test_every_reason_has_its_sentence():
-    for code in ("not_primary", "no_checks", "check_failed", "check_not_executed", "family_scope_not_stated",
+    for code in ("not_primary", "no_checks", "invalid_checks", "check_failed", "check_not_executed", "family_scope_not_stated",
                  "stratum_missing", "known_inadequate", "outside_tested_conditions", "family_not_validated",
                  "outcome_missing", "execution_missing", "population_mismatch", "conditional_on_reaching",
                  "estimate_unavailable", "interval_unavailable"):
