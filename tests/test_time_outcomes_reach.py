@@ -15,7 +15,8 @@ from pydantic import ValidationError
 
 import spread_reference as ref
 from planspiel import stats
-from planspiel.experiment import CHECKS, Experiment, check
+from on_request import passed
+from planspiel.experiment import Experiment
 
 ABSENT = object()
 
@@ -37,11 +38,6 @@ def rows_for(a, b):
             rows.append(ref.recorded({"method": "original", "agent": agent, "ok": True, "config": {"seed": seed},
                                       "start": final, "steps": []}))
     return rows
-
-
-def passed(rows):
-    return [check(name, [None] * len(rows), rows) for name, spec in CHECKS.items()
-            if spec["scope"] == "world"]
 
 
 def many(seeds=120, absent=False):

@@ -740,8 +740,11 @@ and status. This includes completion, playback, isolation of originals, invarian
 Gleitzeit verification and temporal integrity. A branch check cannot replace a world check. A missing
 or malformed record in a supplied nonempty table blocks all intervals and preferences. An experiment
 without branches can exempt isolation, a scenario without an oracle can exempt the oracle, and a
-temporal exemption must cover the configurations being compared. These checks validate the supplied
-summary. The caller remains responsible for using the actual evidence for these worlds.
+temporal record must list each compared configuration in `by_configuration`, including exemptions.
+Completion, playback and invariants each need at least one passing case per compared world.
+Gleitzeit verification needs enough passes for all distinct run IDs, including continuations.
+For rows without a `runs` field the minimum is one run per such row. These counts can expose
+shortfalls, but cannot prove which worlds passed. Supply the actual evidence for these worlds.
 
 The same functions in Python:
 
@@ -758,7 +761,7 @@ planspiel.analysis.payload(summary)
 planspiel.analysis.comparison_payload(c)
 planspiel.conditions.environment_problems(table=None)
 planspiel.stats.environments_of(rows, starts)
-planspiel.stats.checks_in_scope(checks, row_ids, engine=None, configs=())
+planspiel.stats.checks_in_scope(checks, row_ids, engine=None, configs=(), run_count=None)
 planspiel.stats.state_note(c)
 planspiel.stats.tested_note(c)
 planspiel.stats.sensitivity_note(c)

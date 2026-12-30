@@ -1080,11 +1080,11 @@ CHECK_ORDER = ("failed", "not executed", "passed", "not applicable")
 
 
 def _temporal_coverage(record, engine, configs):
-    """Where the experiment recorded individual configurations, require evidence for each one read."""
+    """Require evidence for each configuration read."""
     from .experiment import STATUSES
     entries = record.get("by_configuration")
-    if "by_configuration" not in record:
-        return record["status"] == "passed"
+    if type(record.get("n")) is not int or type(record.get("passed")) is not int:
+        return False
     if not isinstance(entries, list) or not entries or len(entries) != record.get("n"):
         return False
     from .temporal import complete, _same
@@ -1104,7 +1104,21 @@ def _temporal_coverage(record, engine, configs):
     return True
 
 
-def checks_in_scope(checks, row_ids, *, engine=None, configs=()):
+def _run_count(rows):
+    """Count distinct workflow IDs, including continuations. Assume one run per unlabelled world."""
+    known, unlabelled = set(), 0
+    for row in rows:
+        if "runs" not in row:
+            unlabelled += 1
+            continue
+        runs = row["runs"]
+        if not isinstance(runs, list) or not runs or not all(isinstance(r, str) and r for r in runs):
+            return -1
+        known.update(runs)
+    return len(known) + unlabelled
+
+
+def checks_in_scope(checks, row_ids, *, engine=None, configs=(), run_count=None):
     """Require one record for each world check before interpreting scoped results.
 
     Branch checks cannot establish world coverage. A nonempty malformed or partial table
@@ -1160,11 +1174,20 @@ def checks_in_scope(checks, row_ids, *, engine=None, configs=()):
         valid.append(c)
 
     invalid.extend(k for k, spec in CHECKS.items() if spec["scope"] == "world" and k not in seen)
+    row_ids = list(row_ids)
     verdict = _case_verdict(valid, row_ids) or {"status": "not executed", "failed": [], "not_executed": []}
+    # A wider table can cover a subset. Failed cases elsewhere cannot count towards its minimum.
+    minimum = dict.fromkeys(("runs_completed", "e1_playback", "e5_invariants"), len(row_ids))
+    minimum["e6_verified"] = len(row_ids) if run_count is None else run_count
     for c in valid:
-        if (c["id"] == "temporal_integrity" and c["id"] not in verdict["failed"] + verdict["not_executed"]
-                and not _temporal_coverage(c, engine, configs)):
-            invalid.append(c["id"])
+        name = c["id"]
+        if name in verdict["failed"] or name in verdict["not_executed"]:
+            continue
+        if name == "temporal_integrity" and not _temporal_coverage(c, engine, configs):
+            invalid.append(name)
+        if name in minimum and (type(minimum[name]) is not int or minimum[name] < 0
+                                or type(c.get("passed")) is not int or c["passed"] < minimum[name]):
+            invalid.append(name)
     if invalid:
         verdict["invalid"] = list(dict.fromkeys(invalid))
         if not verdict["failed"]:
@@ -1333,7 +1356,8 @@ def _paired(rows: List[Dict], engine, agent: str, reference: str, metric: str, a
     compared = [r for r in rows if r.get("method") == "original" and r.get("agent") in (agent, reference)]
     configs = [original_configs[r["id"]] if original_configs is not None else r.get("config") or {}
                for r in compared]
-    verdict = checks_in_scope(checks, {r.get("id") for r in compared}, engine=engine, configs=configs)
+    verdict = checks_in_scope(checks, [r.get("id") for r in compared], engine=engine, configs=configs,
+                              run_count=_run_count(compared))
     # the numerical environments: of the worlds this comparison reads (their records) and of this analysis. A
     # combination known to give other numbers stops here, before anything is computed
     from . import identity

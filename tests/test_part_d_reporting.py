@@ -48,7 +48,7 @@ def test_the_percentile_range_beside_an_exploratory_interval_is_marked_explorato
 def test_the_range_beside_a_primary_interval_has_no_such_mark():
     import on_request
     e, rows = grade_rows(30)
-    c = stats.paired(rows, e, "A", "B", "y", **on_request.CONFIRMED)
+    c = stats.paired(rows, e, "A", "B", "y", primary=True, checks=on_request.passed(rows, e))
     assert c["state"]["state"] == "confirmatory" and "exploratory" not in c
     assert "sensitivity (percentile): [" in row_of(c) and "percentile, exploratory" not in row_of(c)
     assert [t for _, t in plots.notes(c) if t.startswith("sensitivity (percentile): [")]

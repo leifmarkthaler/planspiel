@@ -9,7 +9,8 @@ import pytest
 
 import spread_reference as ref
 from planspiel import analysis, identity, stats
-from planspiel.experiment import CHECKS, Experiment, check
+from on_request import passed
+from planspiel.experiment import Experiment, check
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "reference"))
 import exposure_reference as ex  # noqa: E402
@@ -31,11 +32,6 @@ def rows_for(seeds, conditions=("none", "low_exposure"), patients=(50,)):
 
 def starts(rows):
     return {r["id"]: identity.engine_identity() for r in rows}
-
-
-def passed(rows):
-    return [check(name, [None] * len(rows), rows) for name, spec in CHECKS.items()
-            if spec["scope"] == "world"]
 
 
 def axis(rows, checks=None, **spec):

@@ -9,8 +9,10 @@ WORLD = ("runs_completed", "e1_playback", "e3_untouched", "e5_invariants",
          "e6_verified", "e7_oracle", "temporal_integrity")
 
 
-def complete():
-    return [check(name, [None]) for name in WORLD]
+def complete(worlds=200):
+    records = [check(name, [None] * worlds) for name in WORLD[:-1]]
+    return records + [dict(check("temporal_integrity", [None]),
+                           by_configuration=[{"world": {}, "status": "passed"}])]
 
 
 def compare(checks, oracle=False):
@@ -104,7 +106,7 @@ def test_partial_checks_cannot_unlock_an_exploratory_interval():
 def test_axis_checks_use_both_original_world_configurations():
     from test_result_state_comparisons import axis, primary, rows_for
     rows = rows_for(range(300))
-    records = complete()
+    records = complete(len(rows))
     entries = [{"world": {"patients": 50, "intervention": iv}, "status": "passed"}
                for iv in ("none", "low_exposure")]
     records[-1].update(n=2, passed=2, by_configuration=entries)

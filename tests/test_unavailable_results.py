@@ -764,7 +764,8 @@ def test_a_confirmatory_comparison_with_an_unavailable_percentile_range_keeps_it
     stands beside it with its own reason when it cannot be formed."""
     a = {s: [1.0 + (s % 5) / 10, 2.0] for s in range(30)}
     b = {s: [1.0, 1.0] for s in range(30)}
-    c = stats.paired(ref.rows(a, b), ref.engine("grade"), "A", "B", "y", **on_request.CONFIRMED)
+    rows, engine = ref.rows(a, b), ref.engine("grade")
+    c = stats.paired(rows, engine, "A", "B", "y", primary=True, checks=on_request.passed(rows, engine))
     assert c["state"]["state"] == "confirmatory" and c["state"]["shows"]["interval"] == "primary"
     assert "exploratory" not in c and c["tested"]["method"] == "t"
     assert c["ci"][0] < c["difference"] < c["ci"][1] and c["sensitivity_ci"] is not None

@@ -546,7 +546,7 @@ def test_a_confirmatory_comparison_reports_the_percentile_interval_it_computed_u
     the reviewed function on the same clusters at the same level."""
     rows = hundred_rows()
     res = stats.compare(rows, ref.engine("flag"), {"compare": ["base", "A"], "primary": "y", "bootstrap": 2000},
-                        ["base", "A"], checks=on_request.PASSED)
+                        ["base", "A"], checks=on_request.passed(rows, ref.engine("flag")))
     (c,) = res["primary"]
     assert c["state"]["state"] == "confirmatory" and c["state"]["shows"]["interval"] == "primary"
     assert "exploratory" not in c and c["tested"]["state"] == "within"

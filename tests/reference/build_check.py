@@ -76,9 +76,27 @@ worlds_equal = sum(1 for k in recorded if got[k] == recorded[k])
 
 producer = identity.engine_identity()
 from planspiel.experiment import CHECKS  # noqa: E402
-PASSED = [{"check": spec["name"], "id": name, "scope": "world", "status": "passed", "n": 1,
-           "passed": 1, "failures": [], "affected": [], "unidentified": 0}
-          for name, spec in CHECKS.items() if spec["scope"] == "world"]
+
+
+def passed(rows, engine=None):
+    """Synthetic all-pass evidence covering these worlds and their configurations."""
+    from planspiel.experiment import check
+    from planspiel.temporal import complete
+    worlds = []
+    for row in rows:
+        world = complete(engine, row.get("config"))
+        if world not in worlds:
+            worlds.append(world)
+    records = []
+    for name, spec in CHECKS.items():
+        if spec["scope"] != "world":
+            continue
+        if name == "temporal_integrity":
+            records.append(dict(check(name, [None] * len(worlds)),
+                                by_configuration=[{"world": w, "status": "passed"} for w in worlds]))
+        else:
+            records.append(check(name, [None] * len(rows), rows))
+    return records
 
 
 def row(agent, config, final):
@@ -95,7 +113,7 @@ for agent in ("scan_now", "no_scan"):
             final, _ = core.run(x.initial_state(seed, **world), POLICIES[agent], x)
             rows_a.append(row(agent, {"seed": seed, **world}, final))
 a = stats.compare(rows_a, x, {"primary": "grade_1", "exploratory_intervals": True, "bootstrap": 2000},
-                  ["scan_now", "no_scan"], checks=PASSED)
+                  ["scan_now", "no_scan"], checks=passed(rows_a, x))
 table_a = analysis.outcomes(rows_a, x)
 
 rows_b, starts = [], {}
@@ -107,7 +125,7 @@ for seed in range(100):
         rows_b.append(r)
         starts[r["id"]] = producer
 b = stats.compare_axis(rows_b, ex, {"primary": "revision", "compare": {"axis": "intervention", "reference": "none"},
-                                    "exploratory_intervals": True, "bootstrap": 2000}, starts=starts, checks=PASSED)
+                                    "exploratory_intervals": True, "bootstrap": 2000}, starts=starts, checks=passed(rows_b, ex))
 
 
 def comparisons(result):

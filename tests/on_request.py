@@ -14,14 +14,38 @@ from planspiel import stats
 from planspiel.experiment import CHECKS
 
 LISTS = ("primary", "exploratory", "primary_by_world")
-# the checks of an experiment in which every check passed - for a test of what a confirmatory comparison shows
-PASSED = [{"check": spec["name"], "id": name, "scope": "world", "status": "passed", "n": 1,
-           "passed": 1, "failures": [], "affected": [], "unidentified": 0}
-          for name, spec in CHECKS.items() if spec["scope"] == "world"]
-CONFIRMED = {"primary": True, "checks": PASSED}       # stats.paired(..., **CONFIRMED): the prespecified primary
+PASSED = object()  # request comparison-specific evidence in the wrappers below
+CONFIRMED = {"primary": True, "checks": PASSED}
+
+
+def passed(rows, engine=None):
+    """Synthetic all-pass evidence covering these worlds and their configurations."""
+    from planspiel.experiment import check
+    from planspiel.temporal import complete
+    worlds = []
+    for row in rows:
+        world = complete(engine, row.get("config"))
+        if world not in worlds:
+            worlds.append(world)
+    records = []
+    for name, spec in CHECKS.items():
+        if spec["scope"] != "world":
+            continue
+        if name == "temporal_integrity":
+            records.append(dict(check(name, [None] * len(worlds)),
+                                by_configuration=[{"world": w, "status": "passed"} for w in worlds]))
+        else:
+            records.append(check(name, [None] * len(rows), rows))
+    return records
+
+
+def _evidence(kw, rows, engine):
+    if kw.get("checks") is PASSED:
+        kw["checks"] = passed(rows, engine)
 
 
 def paired(*args, **kw):
+    _evidence(kw, *args[:2])
     seen = {}
     real_t, real_p = stats.t_details, stats.percentile_interval
 
@@ -52,12 +76,14 @@ def _beside(plain, asked):
 
 
 def compare(rows, engine, analysis, agents, **kw):
+    _evidence(kw, rows, engine)
     plain = stats.compare(rows, engine, analysis, agents, **kw)
     asked = stats.compare(rows, engine, {**(analysis or {}), "exploratory_intervals": True}, agents, **kw)
     return {**plain, **{key: [_beside(a, b) for a, b in zip(plain[key], asked[key])] for key in LISTS}}
 
 
 def compare_axis(rows, engine, analysis, **kw):
+    _evidence(kw, rows, engine)
     plain = stats.compare_axis(rows, engine, analysis, **kw)
     asked = stats.compare_axis(rows, engine, {**analysis, "exploratory_intervals": True}, **kw)
     return {**plain, "strata": [{**p, **{key: [_beside(a, b) for a, b in zip(p[key], q[key])] for key in LISTS}}
@@ -66,5 +92,6 @@ def compare_axis(rows, engine, analysis, **kw):
 
 def asked_compare(rows, engine, analysis, agents, **kw):
     """One call, with the interval requested: for tests that count what a comparison calls."""
+    _evidence(kw, rows, engine)
     res = stats.compare(rows, engine, {"exploratory_intervals": True, **(analysis or {})}, agents, **kw)
     return {**res, **{key: [{**c, "interval_computed": c.get("ci")} for c in res[key]] for key in LISTS}}

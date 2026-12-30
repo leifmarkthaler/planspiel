@@ -517,7 +517,7 @@ def test_a_plain_direct_call_within_the_tested_conditions_shows_the_estimate_onl
     assert "interval_computed" not in plain and "sensitivity_ci" not in plain and plain["interval_available"] is True
     assert [r["code"] for r in plain["state"]["reasons"]] == ["not_primary", "no_checks"]
     assert plain["direction"] == "scan_now"                      # the descriptive direction of the estimate
-    confirmed = stats.paired(more, engine, "no_scan", "scan_now", "grade_1", **on_request.CONFIRMED)
+    confirmed = stats.paired(more, engine, "no_scan", "scan_now", "grade_1", primary=True, checks=on_request.passed(more, engine))
     assert confirmed["state"]["state"] == "confirmatory" and confirmed["favours"] == "scan_now"
     assert confirmed["difference"] == plain["difference"] and confirmed["ci"][0] > 0
     res = stats.compare(more, engine, {"primary": "grade_1"}, ["scan_now", "no_scan"])
