@@ -1,8 +1,10 @@
 # Planspiel Studio
 
-A local, read-only view of Planspiel's results in the browser. Studio is a layer: it
-reads result folders and calls existing Planspiel functions; it computes no statistic, runs no
-simulation and never writes into a result folder. The core never imports it.
+Planspiel Studio is an experimental browser interface for authoring scenarios, controlling
+execution and inspecting results. You can configure experiments, approve snapshots and
+monitor runs executed by Gleitzeit. Inspection of saved results is read-only. Studio displays
+the recorded estimates without recomputing them.
+
 
     uv pip install "planspiel[studio]"
     python -m planspiel.studio [DIR ...]          # http://127.0.0.1:8765

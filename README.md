@@ -321,11 +321,10 @@ installation, append `--format jsonl` instead. See the [CLI reference](docs/cli.
   tested operating conditions.
 - **Datasets** (`planspiel.dataset`) - recorded worlds exported as verified
   tables (observations, hidden truth, events, outcomes), split by seed.
-- **Studio** (`python -m planspiel.studio`, extra `planspiel[studio]`) - the
-  results in the browser, read-only: reports and figures of the saved
-  comparisons, every world's timeline with its runs verified, counterfactual
-  families side by side. It computes nothing:
-  [Planspiel Studio](https://github.com/leifmarkthaler/planspiel/blob/v0.5.5/docs/studio.md).
+- **Studio** (`python -m planspiel.studio`, extra `planspiel[studio]`) is an experimental
+  browser interface. Author scenarios, approve snapshots, launch and monitor experiments
+  through Gleitzeit, and inspect saved results. Compare counterfactual timelines side by side.
+  See [Planspiel Studio](https://github.com/leifmarkthaler/planspiel/blob/v0.5.5/docs/studio.md).
 - **Computational identity** - every record names its simulation, analysis
   and application code by separate fingerprints: a new report wording or a
   Studio update leaves recorded worlds replayable, and a later report says
@@ -386,7 +385,7 @@ scenario's content against the real system it stands for.
 | [Writing a scenario](https://github.com/leifmarkthaler/planspiel/blob/v0.5.5/docs/tutorial-scenarios.md) | the rules every scenario lives by, checks, calibration, experiments, inspection |
 | [API reference](https://github.com/leifmarkthaler/planspiel/blob/v0.5.5/docs/api.md) | the scenario contract, the declarative model, the experiment file and analysis, dataset export |
 | [Command line](https://github.com/leifmarkthaler/planspiel/blob/v0.5.5/docs/cli.md) | every command and option |
-| [Planspiel Studio](https://github.com/leifmarkthaler/planspiel/blob/v0.5.5/docs/studio.md) | the read-only browser view: pages, guarantees, how figures treat intervals |
+| [Planspiel Studio](https://github.com/leifmarkthaler/planspiel/blob/v0.5.5/docs/studio.md) | experimental browser interface for authoring, execution control and result inspection |
 | [Computational identity](https://github.com/leifmarkthaler/planspiel/blob/v0.5.5/docs/identity.md) | simulation, analysis and application fingerprints; records from before 0.5.3 |
 | [Statistical foundations](https://github.com/leifmarkthaler/planspiel/blob/v0.5.5/docs/statistical-foundations.md) | estimands, inference, assumptions |
 | [Validation](https://github.com/leifmarkthaler/planspiel/blob/v0.5.5/docs/validation/README.md) | the ADEMP benchmarks and what they validate |
