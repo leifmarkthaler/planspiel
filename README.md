@@ -26,11 +26,17 @@ Execution, persistence, replay and provenance are handled by [Gleitzeit](https:/
 uv pip install planspiel               # brings Gleitzeit along
 ```
 
-This page describes 0.5.5. The package index may hold an earlier version; to install exactly this one:
+**For confirmatory analyses**, use a tested numerical environment on both the simulation workers
+and the analysis machine. For example, from this source checkout in a fresh Python 3.12 environment
+on Apple silicon macOS or Linux (x86-64 or aarch64), run
 
 ```bash
-uv pip install "planspiel @ git+https://github.com/leifmarkthaler/planspiel@v0.5.5"
+python -m pip install . "gleitzeit==0.6.0" "numpy==2.5.5" "scipy==1.18.1"
 ```
+
+The general install can select newer libraries. An unlisted combination permits exploratory results
+at most. A [tested environment](src/planspiel/tested_environments.json) is only one of the
+[requirements for confirmatory inference](docs/api.md). Use the complete experiment checks.
 
 **1. Describe a world.** Patients arrive one an hour, each in a high- or
 low-risk group the agent can see; the agent treats or not; 30 minutes later
